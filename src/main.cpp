@@ -18,6 +18,7 @@ int main(int argc, char* argv[])
     const QApplication app{argc, argv};
     QApplication::setApplicationName(QString::fromUtf8(trimark::config::progLongName));
     QApplication::setApplicationVersion(QString::fromUtf8(trimark::config::projectVersion));
+    QApplication::setOrganizationName(QString::fromUtf8(trimark::config::progOrganizationName));
     QApplication::setOrganizationDomain(QString::fromUtf8(trimark::config::progOrganizationDomain));
 
     QLabel label{QApplication::translate("main", "TriMark %1 (cmark-gfm %2)")

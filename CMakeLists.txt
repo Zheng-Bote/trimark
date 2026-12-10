@@ -8,6 +8,7 @@
 #         [-DCMAKE_TOOLCHAIN_FILE=build/conan_toolchain.cmake]
 #   cmake --build build -j
 #   ctest --test-dir build            # with -DBUILD_TESTING=ON
+#   (tests start with the mvp-reader feature; until then ctest reports "No tests were found")
 
 cmake_minimum_required(VERSION 3.28)
 
@@ -32,11 +33,13 @@ find_package(
   COMPONENTS Core
              Gui
              Widgets
+             Svg
              Concurrent
              WebEngineWidgets
              WebChannel
              LinguistTools)
 qt_standard_project_setup(REQUIRES 6.10 I18N_TRANSLATED_LANGUAGES de en)
+set(CMAKE_AUTORCC ON)
 
 # --- Third-party: Conan first, FetchContent fallback (constitution, rule 6) ---
 include(cmake/Dependencies.cmake)

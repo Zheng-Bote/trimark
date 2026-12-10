@@ -13,6 +13,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
 target_link_libraries(
   ${PROJECT_NAME}
   PRIVATE Qt6::Widgets
+          Qt6::Svg
           Qt6::Concurrent
           Qt6::WebEngineWidgets
           Qt6::WebChannel
@@ -25,6 +26,8 @@ set_target_properties(
              MACOSX_BUNDLE_GUI_IDENTIFIER "${PROG_ORGANIZATION_DOMAIN}.trimark"
              MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
              MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
+
+# Once trimark_core / trimark_extensions exist, add: SOURCE_TARGETS ${PROJECT_NAME} trimark_core trimark_extensions
 
 qt_add_translations(${PROJECT_NAME} TS_FILE_DIR ${PROJECT_SOURCE_DIR}/i18n
                     TS_FILE_BASE trimark)

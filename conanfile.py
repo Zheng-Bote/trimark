@@ -9,6 +9,7 @@ FetchContent (cmake/Dependencies.cmake). Add requirements here only with an ADR.
 """
 
 from conan import ConanFile
+from conan.tools.build import check_min_cppstd
 
 
 class TriMarkConan(ConanFile):
@@ -16,6 +17,9 @@ class TriMarkConan(ConanFile):
     license = "Apache-2.0"
     settings = "os", "compiler", "build_type", "arch"
     generators = "CMakeDeps", "CMakeToolchain"
+
+    def validate(self):
+        check_min_cppstd(self, "23")
 
     def requirements(self):
         # No Conan dependencies yet. Candidates for later features, each with
