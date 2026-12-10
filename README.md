@@ -93,8 +93,11 @@ protects the file even where no watcher notification arrives.
 - **macOS:** the watcher uses kqueue/FSEvents. `QSaveFile` replaces the inode
   through an atomic rename, so TriMark removes and re-adds the path after every
   save to keep the watch alive.
-- **Linux:** inotify follows the inode. Editors that save by replacing the file
-  are still detected because the path is re-added after each save.
+- **Linux:** inotify follows the inode. The path is re-added after each save and
+  after every `fileChanged` notification while the file exists, so editors that
+  replace the file atomically are detected. Editors that unlink and recreate the
+  file (it briefly does not exist) lose the watch; the pre-save hash check still
+  prevents a silent overwrite.
 - **Windows:** `ReadDirectoryChangesW` reports attribute and size changes; the
   same remove/add cycle after a save re-arms the watch.
 - **Network and virtual file systems** (SMB/NFS, some cloud-sync folders) may
