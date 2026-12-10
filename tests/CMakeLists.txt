@@ -46,8 +46,23 @@ function(trimark_add_webengine_test test_name)
                "QT_QPA_PLATFORM=offscreen;QTWEBENGINE_CHROMIUM_FLAGS=--headless --disable-gpu --no-sandbox")
 endfunction()
 
+# Tests of the composition root: link trimark_app for the embedded translators
+# (and with it the widgets/WebEngine libraries).
+function(trimark_add_app_test test_name)
+  qt_add_executable(${test_name} ${test_name}.cpp)
+  target_link_libraries(${test_name} PRIVATE trimark_app Qt6::Test Qt6::Widgets)
+  trimark_set_warnings(${test_name})
+  set_target_properties(${test_name} PROPERTIES MACOSX_BUNDLE OFF)
+  add_test(NAME ${test_name} COMMAND ${test_name})
+  set_tests_properties(
+    ${test_name}
+    PROPERTIES ENVIRONMENT
+               "QT_QPA_PLATFORM=offscreen;QTWEBENGINE_CHROMIUM_FLAGS=--headless --disable-gpu --no-sandbox")
+endfunction()
+
 trimark_add_test(tst_textcodec)
 trimark_add_test(tst_documentmanager)
+trimark_add_test(tst_autosavecontroller)
 trimark_add_test(tst_markdownrenderer)
 trimark_add_test(tst_localurlrewriter)
 trimark_add_test(tst_resourcepolicy)
@@ -69,3 +84,7 @@ trimark_add_ui_test(tst_iconprovider)
 trimark_add_webengine_test(tst_previewpage)
 trimark_add_webengine_test(tst_previewwidget)
 trimark_add_webengine_test(tst_mainwindow)
+
+trimark_add_app_test(tst_translations)
+target_compile_definitions(tst_translations
+                           PRIVATE TRIMARK_I18N_DIR="${PROJECT_SOURCE_DIR}/i18n")

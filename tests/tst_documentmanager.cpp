@@ -10,14 +10,42 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QEventLoop>
 #include <QFile>
+#include <QFileInfo>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
 
 using trimark::core::Document;
 using trimark::core::DocumentManager;
 using trimark::core::LineEnding;
+using trimark::core::SaveMode;
+
+namespace {
+
+/** @brief Processes events for at least @p milliseconds without a blocking sleep. */
+void drainEvents(int milliseconds)
+{
+    QEventLoop loop;
+    QTimer timer;
+    timer.setSingleShot(true);
+    QObject::connect(&timer, &QTimer::timeout, &loop, &QEventLoop::quit);
+    timer.start(milliseconds);
+    loop.exec();
+}
+
+[[nodiscard]] QByteArray readBytes(const QString& path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return {};
+    }
+    return file.readAll();
+}
+
+} // namespace
 
 class TestDocumentManager : public QObject {
     Q_OBJECT
@@ -32,6 +60,24 @@ private Q_SLOTS:
     void staleLoadForNonCurrentPathIsDropped();
     void setTextMarksDocumentDirty();
     void loadsFiveMegabytesUnderFiveSeconds();
+
+    void savesExplicitlyAndClearsDirty();
+    void savesAsANewPath();
+    void refusesSaveWithoutDocument();
+    void readOnlyDocumentIsNeverWritten();
+    void preservesBomAndCrLfOnSave();
+    void autoSaveDoesNotRecreateRemovedFile();
+    void explicitSaveRecreatesRemovedFile();
+    void conflictAbortsSaveAndKeepsDiskContent();
+    void lateWatcherNotificationIsCaughtByPreSaveCheck();
+    void keepMineIsAuthorisedOnlyForObservedHash();
+    void ownSaveIsNotReportedAsExternalChange();
+    void externalChangeMarksLocalChanges();
+    void deletionIsReportedAsFileRemoved();
+    void savesFiveMegabytesOffTheGuiThread();
+
+private:
+    void openPath(DocumentManager& manager, const QString& path);
 };
 
 // mvp-reader-1-core AC-7: loading records the text, BOM/line-ending format and SHA-256 disk hash.
@@ -205,6 +251,350 @@ void TestDocumentManager::loadsFiveMegabytesUnderFiveSeconds()
     QTRY_COMPARE_WITH_TIMEOUT(spy.count(), 1, 5000);
     QVERIFY2(timer.elapsed() < 5000, "5 MB load must finish within 5 s");
     QCOMPARE(manager.current().text.size(), qsizetype(5 * 1024 * 1024));
+}
+
+// mvp-reader-4-persistence AC-1: an explicit save writes the text atomically,
+// clears dirty and updates the recorded disk hash.
+void TestDocumentManager::savesExplicitlyAndClearsDirty()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("doc.md"));
+    QVERIFY(trimark::test::writeFile(path, QByteArray("original\n")));
+
+    DocumentManager manager;
+    openPath(manager, path);
+    manager.setText(QStringLiteral("changed\n"));
+
+    QSignalSpy saved(&manager, &DocumentManager::saved);
+    manager.save(SaveMode::Explicit);
+    QTRY_COMPARE(saved.count(), 1);
+    QVERIFY(!manager.isDirty());
+    QCOMPARE(readBytes(path), QByteArray("changed\n"));
+    QCOMPARE(manager.current().diskHash,
+             QCryptographicHash::hash(QByteArray("changed\n"), QCryptographicHash::Sha256));
+}
+
+// mvp-reader-4-persistence AC-5: Save As writes a new file, switches the current
+// path and leaves the original file untouched; the document is no longer dirty.
+void TestDocumentManager::savesAsANewPath()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("old.md"));
+    const QString target = dir.filePath(QStringLiteral("new.md"));
+    QVERIFY(trimark::test::writeFile(path, QByteArray("original\n")));
+
+    DocumentManager manager;
+    openPath(manager, path);
+    manager.setText(QStringLiteral("as new\n"));
+
+    QSignalSpy saved(&manager, &DocumentManager::saved);
+    manager.saveAs(target);
+    QTRY_COMPARE(saved.count(), 1);
+    QVERIFY(!manager.isDirty());
+    QCOMPARE(readBytes(target), QByteArray("as new\n"));
+    QCOMPARE(readBytes(path), QByteArray("original\n"));
+    QCOMPARE(manager.currentPath(), target);
+}
+
+// mvp-reader-4-persistence AC-1: saving without an open document reports a
+// failure instead of touching any path.
+void TestDocumentManager::refusesSaveWithoutDocument()
+{
+    DocumentManager manager;
+    QSignalSpy failed(&manager, &DocumentManager::saveFailed);
+    manager.save(SaveMode::Explicit);
+    QCOMPARE(failed.count(), 1);
+    QVERIFY(!failed.at(0).at(0).toString().isEmpty());
+}
+
+// mvp-reader-4-persistence AC-4: a read-only document is never written, not even
+// through Save As, and a new target file is not created.
+void TestDocumentManager::readOnlyDocumentIsNeverWritten()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("invalid.md"));
+    const QString target = dir.filePath(QStringLiteral("copy.md"));
+    const QByteArray bytes("valid \xFF\n");
+    QVERIFY(trimark::test::writeFile(path, bytes));
+
+    DocumentManager manager;
+    openPath(manager, path);
+    QVERIFY(manager.current().readOnly);
+    manager.setText(QStringLiteral("changed\n"));
+
+    QSignalSpy failed(&manager, &DocumentManager::saveFailed);
+    manager.save(SaveMode::Explicit);
+    QCOMPARE(failed.count(), 1);
+    manager.saveAs(target);
+    QCOMPARE(failed.count(), 2);
+    QCOMPARE(readBytes(path), bytes);
+    QVERIFY(!QFile::exists(target));
+    QVERIFY(manager.isDirty());
+}
+
+// mvp-reader-4-persistence AC-4: saving keeps the UTF-8 BOM and the CRLF line
+// endings of the decoded document.
+void TestDocumentManager::preservesBomAndCrLfOnSave()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("crlf.md"));
+    QByteArray bytes("\xEF\xBB\xBF", 3);
+    bytes.append("a\r\nb\r\n");
+    QVERIFY(trimark::test::writeFile(path, bytes));
+
+    DocumentManager manager;
+    openPath(manager, path);
+    manager.setText(QStringLiteral("x\ny\n"));
+
+    QSignalSpy saved(&manager, &DocumentManager::saved);
+    manager.save(SaveMode::Explicit);
+    QTRY_COMPARE(saved.count(), 1);
+
+    QByteArray expected("\xEF\xBB\xBF", 3);
+    expected.append("x\r\ny\r\n");
+    QCOMPARE(readBytes(path), expected);
+}
+
+// mvp-reader-4-persistence AC-2: auto save never recreates a deleted file.
+void TestDocumentManager::autoSaveDoesNotRecreateRemovedFile()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("doc.md"));
+    QVERIFY(trimark::test::writeFile(path, QByteArray("original\n")));
+
+    DocumentManager manager;
+    openPath(manager, path);
+    QVERIFY(QFile::remove(path));
+    manager.setText(QStringLiteral("changed\n"));
+
+    QSignalSpy failed(&manager, &DocumentManager::saveFailed);
+    manager.save(SaveMode::Auto);
+    QTRY_COMPARE(failed.count(), 1);
+    QVERIFY(!QFile::exists(path));
+    QVERIFY(manager.isDirty());
+    QVERIFY(manager.isFileRemoved());
+}
+
+// mvp-reader-4-persistence AC-2: an explicit save recreates a deleted file.
+void TestDocumentManager::explicitSaveRecreatesRemovedFile()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("doc.md"));
+    QVERIFY(trimark::test::writeFile(path, QByteArray("original\n")));
+
+    DocumentManager manager;
+    openPath(manager, path);
+    QVERIFY(QFile::remove(path));
+    manager.setText(QStringLiteral("restored\n"));
+
+    QSignalSpy saved(&manager, &DocumentManager::saved);
+    manager.save(SaveMode::Explicit);
+    QTRY_COMPARE(saved.count(), 1);
+    QCOMPARE(readBytes(path), QByteArray("restored\n"));
+    QVERIFY(!manager.isDirty());
+    QVERIFY(!manager.isFileRemoved());
+}
+
+// mvp-reader-4-persistence AC-2: an external change aborts the save before it
+// writes; the file on disk keeps the other program's content.
+void TestDocumentManager::conflictAbortsSaveAndKeepsDiskContent()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("doc.md"));
+    QVERIFY(trimark::test::writeFile(path, QByteArray("original\n")));
+
+    DocumentManager manager;
+    openPath(manager, path);
+    QVERIFY(trimark::test::writeFile(path, QByteArray("external\n")));
+    manager.setText(QStringLiteral("mine\n"));
+
+    QSignalSpy failed(&manager, &DocumentManager::saveFailed);
+    manager.save(SaveMode::Explicit);
+    QTRY_COMPARE(failed.count(), 1);
+    QVERIFY(failed.at(0).at(0).toString().contains(QStringLiteral("doc.md")));
+    QCOMPARE(readBytes(path), QByteArray("external\n"));
+    QVERIFY(manager.isDirty());
+}
+
+// mvp-reader-4-persistence AC-2: the pre-save hash check catches a change whose
+// watcher notification has not been delivered yet.
+void TestDocumentManager::lateWatcherNotificationIsCaughtByPreSaveCheck()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("doc.md"));
+    QVERIFY(trimark::test::writeFile(path, QByteArray("original\n")));
+
+    DocumentManager manager;
+    openPath(manager, path);
+    QSignalSpy changed(&manager, &DocumentManager::externalChange);
+
+    // No event processing between the external write and the save: the watcher
+    // has not reported anything, only the hash check in the worker can notice.
+    QVERIFY(trimark::test::writeFile(path, QByteArray("late external\n")));
+    manager.setText(QStringLiteral("mine\n"));
+
+    QSignalSpy failed(&manager, &DocumentManager::saveFailed);
+    manager.save(SaveMode::Explicit);
+    QTRY_COMPARE(failed.count(), 1);
+    QCOMPARE(changed.count(), 0); // the notification was still undelivered
+    QCOMPARE(readBytes(path), QByteArray("late external\n"));
+    QVERIFY(manager.isDirty());
+}
+
+// mvp-reader-4-persistence AC-2: "Keep my version" is authorised only for the
+// hash the user was shown; a newer external write still aborts the save.
+void TestDocumentManager::keepMineIsAuthorisedOnlyForObservedHash()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("doc.md"));
+    QVERIFY(trimark::test::writeFile(path, QByteArray("original\n")));
+
+    DocumentManager manager;
+    openPath(manager, path);
+    QSignalSpy changed(&manager, &DocumentManager::externalChange);
+
+    QVERIFY(trimark::test::writeFile(path, QByteArray("observed\n")));
+    QTRY_COMPARE_WITH_TIMEOUT(changed.count(), 1, 10000);
+    manager.setText(QStringLiteral("mine\n"));
+
+    // A second external write after the observation is not authorised.
+    QVERIFY(trimark::test::writeFile(path, QByteArray("newer\n")));
+    QSignalSpy failed(&manager, &DocumentManager::saveFailed);
+    manager.save(SaveMode::KeepMine);
+    QTRY_COMPARE(failed.count(), 1);
+    QCOMPARE(readBytes(path), QByteArray("newer\n"));
+    QVERIFY(manager.isDirty());
+
+    // Authorised for the hash the failed save just reported (newer): the next
+    // "Keep my version" writes immediately.
+    QSignalSpy saved(&manager, &DocumentManager::saved);
+    manager.save(SaveMode::KeepMine);
+    QTRY_COMPARE(saved.count(), 1);
+    QCOMPARE(readBytes(path), QByteArray("mine\n"));
+    QVERIFY(!manager.isDirty());
+}
+
+// mvp-reader-4-persistence AC-2: the watcher does not report the application's
+// own write as an external change.
+void TestDocumentManager::ownSaveIsNotReportedAsExternalChange()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("doc.md"));
+    QVERIFY(trimark::test::writeFile(path, QByteArray("original\n")));
+
+    DocumentManager manager;
+    openPath(manager, path);
+    manager.setText(QStringLiteral("mine\n"));
+
+    QSignalSpy saved(&manager, &DocumentManager::saved);
+    QSignalSpy changed(&manager, &DocumentManager::externalChange);
+    manager.save(SaveMode::Explicit);
+    QTRY_COMPARE(saved.count(), 1);
+    drainEvents(400);
+    QCOMPARE(changed.count(), 0);
+}
+
+// mvp-reader-4-persistence AC-2: an external change reports whether the document
+// has local unsaved changes.
+void TestDocumentManager::externalChangeMarksLocalChanges()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("doc.md"));
+    QVERIFY(trimark::test::writeFile(path, QByteArray("original\n")));
+
+    DocumentManager manager;
+    openPath(manager, path);
+    manager.setText(QStringLiteral("mine\n"));
+
+    QSignalSpy changed(&manager, &DocumentManager::externalChange);
+    QVERIFY(trimark::test::writeFile(path, QByteArray("external dirty\n")));
+    QTRY_COMPARE_WITH_TIMEOUT(changed.count(), 1, 10000);
+    QCOMPARE(changed.at(0).at(0).toBool(), true);
+
+    openPath(manager, path); // reload the external content, no local changes
+    QSignalSpy changedClean(&manager, &DocumentManager::externalChange);
+    QVERIFY(trimark::test::writeFile(path, QByteArray("external clean\n")));
+    QTRY_COMPARE_WITH_TIMEOUT(changedClean.count(), 1, 10000);
+    QCOMPARE(changedClean.at(0).at(0).toBool(), false);
+}
+
+// mvp-reader-4-persistence AC-2: a deleted file is reported and can be written
+// again with an explicit save.
+void TestDocumentManager::deletionIsReportedAsFileRemoved()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("doc.md"));
+    QVERIFY(trimark::test::writeFile(path, QByteArray("original\n")));
+
+    DocumentManager manager;
+    openPath(manager, path);
+    QVERIFY(QFile::remove(path));
+
+    QSignalSpy removed(&manager, &DocumentManager::fileRemoved);
+    QTRY_COMPARE_WITH_TIMEOUT(removed.count(), 1, 10000);
+    QVERIFY(manager.isFileRemoved());
+    QCOMPARE(manager.current().text, QStringLiteral("original\n"));
+
+    manager.setText(QStringLiteral("again\n"));
+    QSignalSpy saved(&manager, &DocumentManager::saved);
+    manager.save(SaveMode::Explicit);
+    QTRY_COMPARE(saved.count(), 1);
+    QCOMPARE(readBytes(path), QByteArray("again\n"));
+    QVERIFY(!manager.isFileRemoved());
+}
+
+// mvp-reader-4-persistence AC-7: a 5 MB save returns to the caller immediately,
+// runs off the GUI thread and lets the GUI thread keep processing events.
+void TestDocumentManager::savesFiveMegabytesOffTheGuiThread()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("large.md"));
+    QVERIFY(trimark::test::writeFile(path, QByteArray(5 * 1024 * 1024, 'a')));
+
+    DocumentManager manager;
+    openPath(manager, path);
+    QVERIFY(manager.current().text.size() == qsizetype(5 * 1024 * 1024));
+    manager.setText(QString(5 * 1024 * 1024, QLatin1Char('b')));
+    QVERIFY(manager.isDirty());
+
+    int guiTicks = 0;
+    QTimer ticker;
+    ticker.setInterval(0);
+    QObject::connect(&ticker, &QTimer::timeout, [&guiTicks] { ++guiTicks; });
+    ticker.start();
+
+    QElapsedTimer timer;
+    timer.start();
+    QSignalSpy saved(&manager, &DocumentManager::saved);
+    manager.save(SaveMode::Explicit);
+    const qint64 scheduleTime = timer.elapsed();
+    QVERIFY2(scheduleTime < 500, "save() must not encode or write on the GUI thread");
+
+    QTRY_COMPARE_WITH_TIMEOUT(saved.count(), 1, 5000);
+    ticker.stop();
+    QVERIFY2(guiTicks > 0, "the GUI thread must keep processing events during the save");
+    QVERIFY(!manager.isDirty());
+    QCOMPARE(QFileInfo(path).size(), qint64(5 * 1024 * 1024));
+}
+
+void TestDocumentManager::openPath(DocumentManager& manager, const QString& path)
+{
+    QSignalSpy loaded(&manager, &DocumentManager::documentLoaded);
+    manager.open(path);
+    QTRY_COMPARE(loaded.count(), 1);
 }
 
 QTEST_MAIN(TestDocumentManager)
