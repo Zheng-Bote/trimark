@@ -2,7 +2,7 @@
 feature: mvp-reader-3-layout
 status: active
 archive-after:
-touches: ["src/ui/**", "src/app/**", "src/core/**", "src/widgets/**", "resources/**", "tests/**", "CMakeLists.txt", "src/CMakeLists.txt", "README.md", "CHANGELOG.md"]
+touches: ["src/ui/**", "src/app/**", "src/core/**", "src/widgets/**", "resources/**", "tests/**", "i18n/**", "cmake/**", "CMakeLists.txt", "src/CMakeLists.txt", "README.md", "CHANGELOG.md"]
 ---
 
 # Tech Spec — MVP 3 — layout, menus, toolbar and settings (`mvp-reader-3-layout`)
@@ -11,7 +11,7 @@ Setzt das PRD `docs/prd/mvp-reader-3-layout.md` um. Die Verfassung hat Vorrang; 
 
 ## Architektur
 
-This feature implements the following sections of the shared architecture `docs/notes/mvp-reader-architecture.md`; they are binding for this feature as part of this Tech Spec: "Layout management", "Schnittstellen" (shortcut table, icons, `QApplication`), "Datenmodell" (enums, settings keys), "Extension interfaces" (commands), "Testing conventions".
+This feature implements the following sections of the shared architecture `docs/notes/mvp-reader-architecture.md`; they are binding for this feature as part of this Tech Spec: "Layout management", "Menus, settings and dialogs", "Schnittstellen" (shortcut table, icons, `QApplication`), "Datenmodell" (enums, settings keys), "Extension interfaces" (commands), "Testing conventions".
 
 ## Schnittstellen
 
@@ -32,12 +32,13 @@ As specified in "Datenmodell" of `docs/notes/mvp-reader-architecture.md`, as far
 | AC-5 | `IconProvider` (`QIconEngine`) | `tst_iconprovider` |
 | AC-6 | `MainWindow` extension menu | `tst_mainwindow` |
 | AC-7 | `PreferencesDialog`, `SettingsManager` | `tst_preferencesdialog` |
+| AC-8 | `MainWindow` (Reload, `closeEvent`) | `tst_mainwindow` |
 
 Each test function carries `// mvp-reader-3-layout AC-<n>: …` in the line directly above it.
 
 ## Sicherheit
 
-No new preview capability. Settings contain no secrets (Security rule 3). Icons are bundled; no external icon packs.
+No new preview capability. Settings contain no secrets (Security rule 3). Strict rule 8 (no data loss): Reload, Exit and closing the window confirm before discarding unsaved changes; tests use their own settings file, never the user's. Icons are bundled; no external icon packs.
 
 ## Offene Punkte
 

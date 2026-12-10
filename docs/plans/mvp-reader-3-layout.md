@@ -13,7 +13,7 @@ One issue, one branch `feat/mvp-reader-3-layout`, one pull request. The PR build
 ## Tasks
 
 - [ ] AC-1 AC-2 `LayoutState` (per-panel sizes), `LayoutManager`, Swap, Reset Layout.
-- [ ] AC-4 Menus, shortcuts with platform fallbacks, `AboutDialog`.
+- [ ] AC-4 AC-8 Menus, shortcuts with platform fallbacks, `AboutDialog`, confirmation before discarding unsaved changes.
 - [ ] AC-5 `IconProvider` (`QIconEngine`) and own SVG icons.
 - [ ] AC-3 AC-7 `SettingsManager`, `PreferencesDialog`.
 - [ ] AC-6 Extension commands in the "Extensions" menu; test extension.

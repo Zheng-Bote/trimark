@@ -2,7 +2,7 @@
 feature: mvp-reader-3-layout
 status: active
 archive-after:
-touches: ["src/ui/**", "src/app/**", "src/core/**", "src/widgets/**", "resources/**", "tests/**", "CMakeLists.txt", "src/CMakeLists.txt", "README.md", "CHANGELOG.md"]
+touches: ["src/ui/**", "src/app/**", "src/core/**", "src/widgets/**", "resources/**", "tests/**", "i18n/**", "cmake/**", "CMakeLists.txt", "src/CMakeLists.txt", "README.md", "CHANGELOG.md"]
 ---
 
 # PRD — MVP 3 — layout, menus, toolbar and settings (`mvp-reader-3-layout`)
@@ -40,4 +40,5 @@ Part of the TriMark MVP (split of the former feature `mvp-reader` on 2026-12-10)
 - **AC-4** Menus File (Open Folder, Reload, Exit), View (Single Panel, Two Panel, Three Panel, Swap, Reset Layout), Settings (Preferences) and Help (About) exist with the shortcuts of the shared architecture, including platform fallbacks; About shows the TriMark, Qt and cmark-gfm versions and the third-party licence notices.
 - **AC-5** Toolbar actions (Open Folder, Explorer only, Preview only, Source only, Two Panel, Three Panel, Swap, Reload, Settings) use bundled SVG icons that render with the current palette and device pixel ratio, so they adapt to light and dark theme without being re-assigned.
 - **AC-6** Commands registered through `ExtensionRegistry` appear as actions in an "Extensions" menu and trigger their callback.
-- **AC-7** The Preferences dialog edits panel order, theme (system/light/dark), auto-save delay (500–60000 ms) and preview debounce (300–500 ms); changes take effect immediately.
+- **AC-7** The Preferences dialog edits panel order, theme (system/light/dark), auto-save delay (500–60000 ms) and preview debounce (300–500 ms); changes take effect immediately (the auto-save delay is stored and takes effect with `mvp-reader-4-persistence`).
+- **AC-8** Reload, Exit and closing the window never discard unsaved changes without asking: with unsaved changes the user confirms or cancels.
