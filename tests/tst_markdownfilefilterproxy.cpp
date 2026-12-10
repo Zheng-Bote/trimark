@@ -193,7 +193,7 @@ void TestMarkdownFileFilterProxy::doubleClickEmitsOnce()
     // double-click event. The file must be announced exactly once.
     QTest::mouseClick(explorer.view()->viewport(), Qt::LeftButton, Qt::NoModifier, center);
     QTest::mouseDClick(explorer.view()->viewport(), Qt::LeftButton, Qt::NoModifier, center);
-    QTest::qWait(50);
+    QCoreApplication::processEvents();
     QCOMPARE(activated.count(), 1);
 }
 
