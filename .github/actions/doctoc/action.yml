@@ -1,0 +1,15 @@
+name: TOC Generator
+description: GitHub Action to generate TOC in Markdown files.
+author: Zheng Robert
+
+branding:
+  icon: "Sternchen"
+  color: "red"
+
+runs:
+  using: "composite"
+  steps:
+    - name: create TOC of Markdown files
+      id: doctoc
+      run: git ls-files -z -- '*README*.md' | xargs -0 -r node ./.github/actions/doctoc/dist/index.js --github --title '**Table of Contents**'
+      shell: bash
