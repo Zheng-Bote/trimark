@@ -1,0 +1,184 @@
+/**
+ * SPDX-License-Identifier: Apache-2.0
+ * @file tst_settingsmanager.cpp
+ * @brief Tests for the validated settings access.
+ */
+#include "core/SettingsManager.hpp"
+
+#include <QSettings>
+#include <QStringList>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <memory>
+
+using trimark::core::LayoutMode;
+using trimark::core::LayoutState;
+using trimark::core::PanelId;
+using trimark::core::SettingsManager;
+using trimark::core::ThemePreference;
+
+class TestSettingsManager : public QObject {
+    Q_OBJECT
+
+private Q_SLOTS:
+    void init();
+    void cleanup();
+
+    void readsDocumentedDefaults();
+    void roundTripsWindowAndSessionValues();
+    void roundTripsLayoutAndTheme();
+    void invalidValuesFallBackToDefaults();
+    void invalidLayoutSizesFallBackPerPanel();
+    void settersClampToRanges();
+
+private:
+    std::unique_ptr<QTemporaryDir> dir_;
+    std::unique_ptr<QSettings> settings_;
+    std::unique_ptr<SettingsManager> manager_;
+};
+
+void TestSettingsManager::init()
+{
+    dir_ = std::make_unique<QTemporaryDir>();
+    QVERIFY(dir_->isValid());
+    settings_ = std::make_unique<QSettings>(dir_->path() + QStringLiteral("/trimark.ini"),
+                                            QSettings::IniFormat);
+    manager_ = std::make_unique<SettingsManager>(*settings_);
+}
+
+void TestSettingsManager::cleanup()
+{
+    manager_.reset();
+    settings_.reset();
+    dir_.reset();
+}
+
+// mvp-reader-3-layout AC-3: an empty settings file yields the documented defaults.
+void TestSettingsManager::readsDocumentedDefaults()
+{
+    QVERIFY(manager_->windowGeometry().isEmpty());
+    QCOMPARE(manager_->windowMaximized(), false);
+    QVERIFY(manager_->lastFolder().isEmpty());
+    QCOMPARE(manager_->themePreference(), ThemePreference::System);
+    QCOMPARE(manager_->autoSaveDelayMs(), SettingsManager::kAutoSaveDelayDefault);
+    QCOMPARE(manager_->previewDebounceMs(), SettingsManager::kPreviewDebounceDefault);
+
+    const LayoutState layout = manager_->layout();
+    QCOMPARE(layout.mode, LayoutMode::All);
+    QCOMPARE(layout.order[0], PanelId::Explorer);
+    QCOMPARE(layout.order[1], PanelId::Preview);
+    QCOMPARE(layout.order[2], PanelId::Source);
+    QCOMPARE(layout.sizes.at(PanelId::Explorer), 20);
+    QCOMPARE(layout.sizes.at(PanelId::Preview), 40);
+}
+
+// mvp-reader-3-layout AC-3: window geometry, maximized state and last folder persist.
+void TestSettingsManager::roundTripsWindowAndSessionValues()
+{
+    const QByteArray geometry("geometry-bytes");
+    manager_->setWindowGeometry(geometry);
+    manager_->setWindowMaximized(true);
+    manager_->setLastFolder(QStringLiteral("/tmp/notes"));
+    manager_->sync();
+
+    QCOMPARE(manager_->windowGeometry(), geometry);
+    QCOMPARE(manager_->windowMaximized(), true);
+    QCOMPARE(manager_->lastFolder(), QStringLiteral("/tmp/notes"));
+
+    // A second manager over the same file sees the same values.
+    SettingsManager other(*settings_);
+    QCOMPARE(other.windowGeometry(), geometry);
+    QCOMPARE(other.windowMaximized(), true);
+    QCOMPARE(other.lastFolder(), QStringLiteral("/tmp/notes"));
+}
+
+// mvp-reader-3-layout AC-3: layout mode, order, per-panel sizes and the theme persist.
+void TestSettingsManager::roundTripsLayoutAndTheme()
+{
+    LayoutState layout;
+    layout.mode = LayoutMode::PreviewSource;
+    layout.order = {PanelId::Preview, PanelId::Source, PanelId::Explorer};
+    layout.sizes[PanelId::Explorer] = 320;
+    layout.sizes[PanelId::Preview] = 540;
+    layout.sizes[PanelId::Source] = 280;
+
+    manager_->setLayout(layout);
+    manager_->setThemePreference(ThemePreference::Dark);
+    manager_->sync();
+
+    QCOMPARE(settings_->value(QStringLiteral("layout/mode")).toString(),
+             QStringLiteral("preview-source"));
+    QCOMPARE(settings_->value(QStringLiteral("layout/order")).toStringList(),
+             (QStringList{QStringLiteral("preview"), QStringLiteral("source"),
+                          QStringLiteral("explorer")}));
+    QCOMPARE(settings_->value(QStringLiteral("layout/sizes/explorer")).toInt(), 320);
+
+    const LayoutState restored = manager_->layout();
+    QCOMPARE(restored.mode, LayoutMode::PreviewSource);
+    QCOMPARE(restored.order[0], PanelId::Preview);
+    QCOMPARE(restored.order[1], PanelId::Source);
+    QCOMPARE(restored.order[2], PanelId::Explorer);
+    QCOMPARE(restored.sizes.at(PanelId::Explorer), 320);
+    QCOMPARE(restored.sizes.at(PanelId::Preview), 540);
+    QCOMPARE(restored.sizes.at(PanelId::Source), 280);
+    QCOMPARE(manager_->themePreference(), ThemePreference::Dark);
+}
+
+// mvp-reader-3-layout AC-3: an unknown mode, a broken order and out-of-range
+// numbers fall back to the defaults.
+void TestSettingsManager::invalidValuesFallBackToDefaults()
+{
+    settings_->setValue(QStringLiteral("layout/mode"), QStringLiteral("mosaic"));
+    settings_->setValue(QStringLiteral("layout/order"),
+                        QStringList{QStringLiteral("explorer"), QStringLiteral("explorer"),
+                                    QStringLiteral("source")});
+    settings_->setValue(QStringLiteral("appearance/theme"), QStringLiteral("neon"));
+    settings_->setValue(QStringLiteral("editor/autosaveDelayMs"), 5);
+    settings_->setValue(QStringLiteral("preview/debounceMs"), 5000);
+    settings_->setValue(QStringLiteral("window/maximized"), QStringLiteral("maybe"));
+    settings_->sync();
+
+    const LayoutState layout = manager_->layout();
+    QCOMPARE(layout.mode, LayoutMode::All);
+    QCOMPARE(layout.order[0], PanelId::Explorer);
+    QCOMPARE(layout.order[1], PanelId::Preview);
+    QCOMPARE(layout.order[2], PanelId::Source);
+
+    QCOMPARE(manager_->themePreference(), ThemePreference::System);
+    QCOMPARE(manager_->autoSaveDelayMs(), SettingsManager::kAutoSaveDelayDefault);
+    QCOMPARE(manager_->previewDebounceMs(), SettingsManager::kPreviewDebounceDefault);
+    QCOMPARE(manager_->windowMaximized(), false);
+}
+
+// mvp-reader-3-layout AC-3: a single invalid size only resets that panel.
+void TestSettingsManager::invalidLayoutSizesFallBackPerPanel()
+{
+    manager_->setLayout(trimark::core::defaultLayout());
+    settings_->setValue(QStringLiteral("layout/sizes/explorer"), 0);
+    settings_->setValue(QStringLiteral("layout/sizes/preview"), 1234);
+    settings_->setValue(QStringLiteral("layout/sizes/source"), -9);
+    settings_->sync();
+
+    const LayoutState layout = manager_->layout();
+    QCOMPARE(layout.sizes.at(PanelId::Explorer), 20);
+    QCOMPARE(layout.sizes.at(PanelId::Preview), 1234);
+    QCOMPARE(layout.sizes.at(PanelId::Source), 40);
+}
+
+// mvp-reader-3-layout AC-7: setters keep the delay and debounce in their ranges.
+void TestSettingsManager::settersClampToRanges()
+{
+    manager_->setAutoSaveDelayMs(1);
+    QCOMPARE(manager_->autoSaveDelayMs(), SettingsManager::kAutoSaveDelayMin);
+    manager_->setAutoSaveDelayMs(999999);
+    QCOMPARE(manager_->autoSaveDelayMs(), SettingsManager::kAutoSaveDelayMax);
+
+    manager_->setPreviewDebounceMs(10);
+    QCOMPARE(manager_->previewDebounceMs(), SettingsManager::kPreviewDebounceMin);
+    manager_->setPreviewDebounceMs(1000);
+    QCOMPARE(manager_->previewDebounceMs(), SettingsManager::kPreviewDebounceMax);
+}
+
+QTEST_MAIN(TestSettingsManager)
+#include "tst_settingsmanager.moc"
