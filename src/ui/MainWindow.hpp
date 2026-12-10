@@ -23,6 +23,7 @@ class QCloseEvent;
 class QDragEnterEvent;
 class QDropEvent;
 class QMenu;
+class QMessageBox;
 class QSplitter;
 
 namespace trimark::core {
@@ -119,6 +120,14 @@ public:
     /** @brief Handles dropped URLs; only one local Markdown file is accepted. */
     void dropUrls(const QList<QUrl>& urls);
 
+    /**
+     * @brief Builds the conflict dialog without running it.
+     *
+     * Production code calls exec() on it; tests inspect the buttons, the
+     * default button and the Escape button without blocking.
+     */
+    [[nodiscard]] static QMessageBox* createConflictDialog(QWidget* parent, const QString& fileName);
+
     /** @brief Builds a preferences dialog connected to this window. */
     [[nodiscard]] PreferencesDialog* createPreferencesDialog();
     void showPreferences();
@@ -170,10 +179,13 @@ private:
     void setRootFolder(const QString& path);
     void startSave(core::SaveMode mode);
     void finishPendingAction();
-    [[nodiscard]] ConflictChoice askConflict();    [[nodiscard]] SaveFailureChoice askSaveFailure();
-    [[nodiscard]] SaveFailureChoice resolveSaveFailure();
+    [[nodiscard]] ConflictChoice askConflict();
+    [[nodiscard]] SaveFailureChoice askSaveFailure();
     [[nodiscard]] QString askSaveAsPath();
-    void discardAndSwitch(const QString& path, bool switchRootIfOutside);
+    void handleSaveConflict();
+    void showConflictDialog();
+    void showSaveFailureDialog();
+    void finishModalDialogs();
     void discardAndClose();
     [[nodiscard]] bool isInsideRoot(const QString& path) const;
 
@@ -216,7 +228,9 @@ private:
     PendingAction pendingAction_{PendingAction::None};
     QString pendingOpenPath_;
     bool pendingOpenSwitchRoot_{false};
-    bool conflictDialogActive_{false};
+    bool modalDialogActive_{false};
+    bool deferredSaveFailure_{false};
+    bool saveConflictNotified_{false};
     bool discardOnClose_{false};
 };
 

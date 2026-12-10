@@ -33,13 +33,16 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QPointer>
 #include <QPushButton>
+#include <QScopedValueRollback>
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QStatusBar>
 #include <QToolBar>
 
 #include <array>
+#include <memory>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -178,6 +181,8 @@ MainWindow::MainWindow(core::DocumentManager& documentManager,
                 updateWindowTitle();
             });
     connect(&documentManager_, &core::DocumentManager::saved, this, &MainWindow::handleSaved);
+    connect(&documentManager_, &core::DocumentManager::saveConflict, this,
+            &MainWindow::handleSaveConflict);
     connect(&documentManager_, &core::DocumentManager::saveFailed, this,
             &MainWindow::handleSaveFailed);
     connect(&documentManager_, &core::DocumentManager::externalChange, this,
@@ -476,70 +481,128 @@ bool MainWindow::confirmDiscardIfDirty(const QString& question, const QString& c
     if (!documentManager_.isDirty()) {
         return true;
     }
-    if (confirmationHandler_) {
-        return confirmationHandler_(question, confirmLabel);
-    }
 
-    QMessageBox box(this);
-    box.setIcon(QMessageBox::Warning);
-    box.setWindowTitle(tr("Unsaved changes"));
-    box.setText(question);
-    QPushButton* confirmButton = box.addButton(confirmLabel, QMessageBox::DestructiveRole);
-    QPushButton* cancelButton = box.addButton(QMessageBox::Cancel);
-    box.setDefaultButton(cancelButton);
-    box.exec();
-    return box.clickedButton() == confirmButton;
+    bool confirmed = false;
+    {
+        const QScopedValueRollback<bool> modal(modalDialogActive_, true);
+        if (confirmationHandler_) {
+            const QPointer<MainWindow> self(this);
+            confirmed = confirmationHandler_(question, confirmLabel);
+            if (self.isNull()) {
+                return false;
+            }
+        } else {
+            QMessageBox box(this);
+            box.setIcon(QMessageBox::Warning);
+            box.setWindowTitle(tr("Unsaved changes"));
+            box.setText(question);
+            QPushButton* confirmButton = box.addButton(confirmLabel, QMessageBox::DestructiveRole);
+            QPushButton* cancelButton = box.addButton(QMessageBox::Cancel);
+            box.setDefaultButton(cancelButton);
+            const QPointer<MainWindow> self(this);
+            box.exec();
+            if (self.isNull()) {
+                return false;
+            }
+            confirmed = box.clickedButton() == confirmButton;
+        }
+    }
+    finishModalDialogs();
+    return confirmed;
+}
+
+QMessageBox* MainWindow::createConflictDialog(QWidget* parent, const QString& fileName)
+{
+    auto* box = new QMessageBox(parent);
+    box->setObjectName(QStringLiteral("conflictDialog"));
+    box->setIcon(QMessageBox::Warning);
+    box->setWindowTitle(tr("File changed on disk"));
+    box->setText(tr("%1 was changed on disk. Reloading discards your unsaved changes; "
+                    "keeping your version overwrites the file on disk.")
+                     .arg(fileName));
+    QPushButton* reloadButton =
+        box->addButton(tr("Reload from disk"), QMessageBox::AcceptRole);
+    reloadButton->setObjectName(QStringLiteral("conflictReloadButton"));
+    QPushButton* keepButton =
+        box->addButton(tr("Keep my version"), QMessageBox::DestructiveRole);
+    keepButton->setObjectName(QStringLiteral("conflictKeepButton"));
+    QPushButton* cancelButton = box->addButton(QMessageBox::Cancel);
+    cancelButton->setObjectName(QStringLiteral("conflictCancelButton"));
+    // Both other choices are destructive: Enter and Escape keep everything.
+    box->setDefaultButton(cancelButton);
+    box->setEscapeButton(cancelButton);
+    return box;
 }
 
 MainWindow::ConflictChoice MainWindow::askConflict()
 {
-    if (conflictHandler_) {
-        return conflictHandler_();
+    const QString path = documentManager_.currentPath();
+    ConflictChoice choice = ConflictChoice::Cancel;
+    {
+        const QScopedValueRollback<bool> modal(modalDialogActive_, true);
+        if (conflictHandler_) {
+            const QPointer<MainWindow> self(this);
+            choice = conflictHandler_();
+            if (self.isNull()) {
+                return ConflictChoice::Cancel;
+            }
+        } else {
+            const std::unique_ptr<QMessageBox> box(
+                createConflictDialog(this, QFileInfo(path).fileName()));
+            const QPointer<MainWindow> self(this);
+            box->exec();
+            if (self.isNull()) {
+                return ConflictChoice::Cancel;
+            }
+            const QString clicked =
+                box->clickedButton() != nullptr ? box->clickedButton()->objectName() : QString();
+            if (clicked == QStringLiteral("conflictReloadButton")) {
+                choice = ConflictChoice::Reload;
+            } else if (clicked == QStringLiteral("conflictKeepButton")) {
+                choice = ConflictChoice::KeepMine;
+            } else {
+                choice = ConflictChoice::Cancel;
+            }
+        }
     }
-
-    QMessageBox box(this);
-    box.setIcon(QMessageBox::Warning);
-    box.setWindowTitle(tr("File changed on disk"));
-    box.setText(tr("%1 was changed on disk. Reloading discards your unsaved changes; "
-                   "keeping your version overwrites the file on disk.")
-                    .arg(QFileInfo(documentManager_.currentPath()).fileName()));
-    QPushButton* reloadButton = box.addButton(tr("Reload from disk"), QMessageBox::AcceptRole);
-    QPushButton* keepButton = box.addButton(tr("Keep my version"), QMessageBox::DestructiveRole);
-    box.setDefaultButton(reloadButton);
-    box.exec();
-    if (box.clickedButton() == keepButton) {
-        return ConflictChoice::KeepMine;
+    if (!path.isEmpty() && !samePath(path, documentManager_.currentPath())) {
+        // The dialog was about another document; its answer must not act here.
+        return ConflictChoice::Cancel;
     }
-    if (box.clickedButton() == reloadButton) {
-        return ConflictChoice::Reload;
-    }
-    return ConflictChoice::Cancel; // Escape or window close keeps everything
+    return choice;
 }
 
 MainWindow::SaveFailureChoice MainWindow::askSaveFailure()
 {
-    if (saveFailureHandler_) {
-        return saveFailureHandler_();
-    }
+    const SaveFailureChoice choice = [this]() -> SaveFailureChoice {
+        if (saveFailureHandler_) {
+            return saveFailureHandler_();
+        }
 
-    QMessageBox box(this);
-    box.setIcon(QMessageBox::Warning);
-    box.setWindowTitle(tr("Saving failed"));
-    box.setText(tr("%1 could not be saved.")
-                    .arg(QFileInfo(documentManager_.currentPath()).fileName()));
-    QPushButton* saveAsButton = box.addButton(tr("Save As…"), QMessageBox::AcceptRole);
-    QPushButton* discardButton = box.addButton(tr("Discard changes"),
-                                               QMessageBox::DestructiveRole);
-    QPushButton* cancelButton = box.addButton(QMessageBox::Cancel);
-    box.setDefaultButton(cancelButton);
-    box.exec();
-    if (box.clickedButton() == saveAsButton) {
-        return SaveFailureChoice::SaveAs;
-    }
-    if (box.clickedButton() == discardButton) {
-        return SaveFailureChoice::Discard;
-    }
-    return SaveFailureChoice::Cancel;
+        QMessageBox box(this);
+        box.setIcon(QMessageBox::Warning);
+        box.setWindowTitle(tr("Saving failed"));
+        box.setText(tr("%1 could not be saved.")
+                        .arg(QFileInfo(documentManager_.currentPath()).fileName()));
+        QPushButton* saveAsButton = box.addButton(tr("Save As…"), QMessageBox::AcceptRole);
+        QPushButton* discardButton = box.addButton(tr("Discard changes"),
+                                                   QMessageBox::DestructiveRole);
+        QPushButton* cancelButton = box.addButton(QMessageBox::Cancel);
+        box.setDefaultButton(cancelButton);
+        const QPointer<MainWindow> self(this);
+        box.exec();
+        if (self.isNull()) {
+            return SaveFailureChoice::Cancel;
+        }
+        if (box.clickedButton() == saveAsButton) {
+            return SaveFailureChoice::SaveAs;
+        }
+        if (box.clickedButton() == discardButton) {
+            return SaveFailureChoice::Discard;
+        }
+        return SaveFailureChoice::Cancel;
+    }();
+    return choice;
 }
 
 QString MainWindow::askSaveAsPath()
@@ -551,14 +614,77 @@ QString MainWindow::askSaveAsPath()
     }
 
     QString path;
-    if (saveAsHandler_) {
-        path = saveAsHandler_(suggested);
-    } else {
-        path = QFileDialog::getSaveFileName(
-            this, tr("Save As"), suggested,
-            tr("Markdown files (*.md *.markdown *.mdown);;All files (*)"));
+    {
+        const QScopedValueRollback<bool> modal(modalDialogActive_, true);
+        if (saveAsHandler_) {
+            const QPointer<MainWindow> self(this);
+            path = saveAsHandler_(suggested);
+            if (self.isNull()) {
+                return {};
+            }
+        } else {
+            QFileDialog dialog(this, tr("Save As"), suggested,
+                               tr("Markdown files (*.md *.markdown *.mdown);;All files (*)"));
+            dialog.setAcceptMode(QFileDialog::AcceptSave);
+            dialog.setFileMode(QFileDialog::AnyFile);
+            dialog.setDefaultSuffix(QStringLiteral("md"));
+            dialog.selectFile(suggested);
+            const QPointer<MainWindow> self(this);
+            if (dialog.exec() != QDialog::Accepted) {
+                return {};
+            }
+            if (self.isNull()) {
+                return {};
+            }
+            const QStringList selected = dialog.selectedFiles();
+            path = selected.isEmpty() ? QString() : selected.first();
+        }
     }
-    return withMarkdownSuffix(path);
+
+    if (path.isEmpty()) {
+        return {};
+    }
+
+    const QString finalPath = withMarkdownSuffix(path);
+    if (finalPath != path && QFileInfo::exists(finalPath)) {
+        // Rule 6: the dialog only confirmed the name without the appended
+        // suffix, so the existing file needs its own confirmation.
+        bool replace = false;
+        {
+            const QScopedValueRollback<bool> modal(modalDialogActive_, true);
+            if (confirmationHandler_) {
+                const QPointer<MainWindow> self(this);
+                replace = confirmationHandler_(tr("Replace %1?").arg(
+                                                   QFileInfo(finalPath).fileName()),
+                                               tr("Replace"));
+                if (self.isNull()) {
+                    return {};
+                }
+            } else {
+                QMessageBox box(this);
+                box.setIcon(QMessageBox::Warning);
+                box.setWindowTitle(tr("Replace file"));
+                box.setText(tr("Replace %1?").arg(QFileInfo(finalPath).fileName()));
+                QPushButton* replaceButton =
+                    box.addButton(tr("Replace"), QMessageBox::DestructiveRole);
+                QPushButton* cancelButton = box.addButton(QMessageBox::Cancel);
+                box.setDefaultButton(cancelButton);
+                box.setEscapeButton(cancelButton);
+                const QPointer<MainWindow> self(this);
+                box.exec();
+                if (self.isNull()) {
+                    return {};
+                }
+                replace = box.clickedButton() == replaceButton;
+            }
+        }
+        finishModalDialogs();
+        if (!replace) {
+            return {};
+        }
+    }
+    finishModalDialogs();
+    return finalPath;
 }
 
 void MainWindow::reloadCurrentDocument()
@@ -570,6 +696,11 @@ void MainWindow::reloadCurrentDocument()
     if (!confirmDiscardIfDirty(tr("Discard unsaved changes and reload?"), tr("Reload"))) {
         return;
     }
+    if (!samePath(path, documentManager_.currentPath())) {
+        return; // the document changed while the confirmation was open
+    }
+    // Rule 3: a reload drops queued saves and stops the auto-save timer.
+    autoSaveController_->cancelPending();
     documentManager_.open(path);
 }
 
@@ -600,7 +731,8 @@ void MainWindow::closeEvent(QCloseEvent* event)
         pendingAction_ = PendingAction::Close;
         pendingOpenPath_.clear();
         if (!documentManager_.isSaveInFlight()) {
-            startSave(core::SaveMode::Explicit);
+            // Rule 2: a switch or quit never recreates a removed file.
+            startSave(core::SaveMode::Auto);
         }
         return;
     }
@@ -691,7 +823,8 @@ void MainWindow::requestOpenFile(const QString& path, bool switchRootIfOutside)
         pendingOpenPath_ = absolute;
         pendingOpenSwitchRoot_ = switchRootIfOutside;
         if (!documentManager_.isSaveInFlight()) {
-            startSave(core::SaveMode::Explicit);
+            // Rule 2: a switch never recreates a removed file.
+            startSave(core::SaveMode::Auto);
         }
         return;
     }
@@ -707,6 +840,9 @@ void MainWindow::performOpen(const QString& path, bool switchRootIfOutside)
     if (switchRootIfOutside && !isInsideRoot(path)) {
         setRootFolder(QFileInfo(path).absolutePath());
     }
+    // Rule 3: the switch stops the auto-save timer; the manager drops queued
+    // saves and ignores saves while the load runs.
+    autoSaveController_->cancelPending();
     documentManager_.open(QFileInfo(path).absoluteFilePath());
 }
 
@@ -715,8 +851,18 @@ bool MainWindow::isInsideRoot(const QString& path) const
     if (rootPath_.isEmpty() || path.isEmpty()) {
         return false;
     }
-    const QDir root(rootPath_);
-    const QString relative = root.relativeFilePath(path);
+    // Rule 9: compare canonical paths, falling back to absolute ones for files
+    // that do not exist. This keeps symlinked or /private-prefixed roots intact.
+    const QFileInfo rootInfo(rootPath_);
+    const QFileInfo targetInfo(path);
+    const QString rootCanonical = rootInfo.canonicalFilePath();
+    const QString targetCanonical = targetInfo.canonicalFilePath();
+    const QString root =
+        rootCanonical.isEmpty() ? rootInfo.absoluteFilePath() : rootCanonical;
+    const QString target =
+        targetCanonical.isEmpty() ? targetInfo.absoluteFilePath() : targetCanonical;
+    const QDir directory(root);
+    const QString relative = directory.relativeFilePath(target);
     return !relative.isEmpty() && QDir::isRelativePath(relative) && relative != QStringLiteral("..")
            && !relative.startsWith(QStringLiteral("../"));
 }
@@ -748,9 +894,9 @@ void MainWindow::saveCurrentDocumentAs()
 
 void MainWindow::handleSaved()
 {
-    // A save that was already in flight when the conflict dialog opened must
-    // not resume auto save while the dialog is still up.
-    if (!conflictDialogActive_) {
+    // A save that was already in flight when a dialog opened must not resume
+    // auto save while the dialog is still up.
+    if (!modalDialogActive_) {
         autoSaveController_->resume();
     }
     const QString path = documentManager_.currentPath();
@@ -764,23 +910,61 @@ void MainWindow::handleSaved()
         statusBar()->showMessage(tr("Saved %1").arg(QFileInfo(path).fileName()), 3000);
     }
     finishPendingAction();
+    finishModalDialogs();
 }
 
 void MainWindow::handleSaveFailed(const QString& message)
 {
+    const bool conflict = saveConflictNotified_;
+    saveConflictNotified_ = false;
     updateDocumentActions();
     updateWindowTitle();
-    statusBar()->showMessage(message, 8000);
+    if (!conflict) {
+        // A conflict dialog already explained the cause and, after Cancel,
+        // leaves a persistent note; do not overwrite it with a timed message.
+        statusBar()->showMessage(message, 8000);
+    }
     if (pendingAction_ == PendingAction::None) {
         return;
     }
+    if (modalDialogActive_) {
+        // Rule 5: never nest dialogs; serve the three-way choice afterwards.
+        deferredSaveFailure_ = true;
+        return;
+    }
+    showSaveFailureDialog();
+    finishModalDialogs();
+}
 
-    const SaveFailureChoice choice = askSaveFailure();
+void MainWindow::showSaveFailureDialog()
+{
+    if (pendingAction_ == PendingAction::None) {
+        return;
+    }
+    const QString dialogPath = documentManager_.currentPath();
+    SaveFailureChoice choice = SaveFailureChoice::Cancel;
+    {
+        const QScopedValueRollback<bool> modal(modalDialogActive_, true);
+        const QPointer<MainWindow> self(this);
+        choice = askSaveFailure();
+        if (self.isNull()) {
+            return;
+        }
+    }
+    if (!dialogPath.isEmpty() && !samePath(dialogPath, documentManager_.currentPath())) {
+        // A different document is current now; the answer must not act on it.
+        pendingAction_ = PendingAction::None;
+        pendingOpenPath_.clear();
+        return;
+    }
+
     if (choice == SaveFailureChoice::SaveAs) {
         const QString path = askSaveAsPath();
         if (path.isEmpty()) {
             pendingAction_ = PendingAction::None;
             pendingOpenPath_.clear();
+            // Rule 10: a cancelled switch lets the user click the file again.
+            explorer_->setActivePath(documentManager_.currentPath());
             return;
         }
         documentManager_.saveAs(path);
@@ -799,11 +983,26 @@ void MainWindow::handleSaveFailed(const QString& message)
         } else if (action == PendingAction::Close) {
             discardAndClose();
         }
+        return;
     }
+
+    // Cancel keeps the current document and lets the explorer retry it.
+    explorer_->setActivePath(documentManager_.currentPath());
 }
 
 void MainWindow::finishPendingAction()
 {
+    if (pendingAction_ == PendingAction::None) {
+        return;
+    }
+    // Rule 1: switch or quit only on a clean document. Text typed while a save
+    // runs starts another save instead of being dropped by the switch.
+    if (documentManager_.isDirty() || documentManager_.isSaveInFlight()) {
+        if (!documentManager_.isSaveInFlight()) {
+            startSave(core::SaveMode::Auto);
+        }
+        return;
+    }
     const PendingAction action = pendingAction_;
     pendingAction_ = PendingAction::None;
     switch (action) {
@@ -829,38 +1028,97 @@ void MainWindow::discardAndClose()
     close();
 }
 
-void MainWindow::handleExternalChange(bool hasLocalChanges)
+void MainWindow::handleSaveConflict()
 {
-    if (conflictDialogActive_) {
-        // One conflict dialog at a time; the manager already recorded the
-        // newer observed hash, so "Keep my version" stays authorised.
+    // Rule 4: a pre-save conflict pauses auto save just like a watcher event.
+    saveConflictNotified_ = true;
+    autoSaveController_->pause();
+    if (pendingAction_ != PendingAction::None) {
+        return; // the three-way dialog of the switch or quit decides
+    }
+    if (modalDialogActive_) {
+        // Rule 5: the open dialog decides; the manager has already recorded
+        // the newest observed hash, so a later action uses current state.
         return;
     }
-    const QString path = documentManager_.currentPath();
-    if (path.isEmpty()) {
+    showConflictDialog();
+}
+
+void MainWindow::showConflictDialog()
+{
+    if (modalDialogActive_) {
         return;
     }
-    if (!hasLocalChanges) {
-        documentManager_.open(path);
+    if (pendingAction_ != PendingAction::None) {
+        return;
+    }
+    const QString dialogPath = documentManager_.currentPath();
+    if (dialogPath.isEmpty()) {
         return;
     }
 
-    autoSaveController_->pause();
-    conflictDialogActive_ = true;
     const ConflictChoice choice = askConflict();
-    conflictDialogActive_ = false;
+    if (!samePath(dialogPath, documentManager_.currentPath())) {
+        // Rule 5: the current document changed while the dialog was open.
+        finishModalDialogs();
+        return;
+    }
     switch (choice) {
     case ConflictChoice::Reload:
-        documentManager_.open(path);
+        autoSaveController_->cancelPending();
+        documentManager_.open(dialogPath);
         break;
     case ConflictChoice::KeepMine:
         documentManager_.save(core::SaveMode::KeepMine);
         break;
     case ConflictChoice::Cancel:
-        // Auto save stays paused and the content stays in the editor; Escaping
-        // the dialog must neither discard nor overwrite anything.
+        // Auto save stays paused and the content stays in the editor.
+        autoSaveController_->pause();
+        statusBar()->showMessage(
+            tr("Auto save is paused: the file changed on disk. File → Save offers the "
+               "conflict dialog again."));
         break;
     }
+    finishModalDialogs();
+}
+
+void MainWindow::finishModalDialogs()
+{
+    if (modalDialogActive_) {
+        return; // the outermost dialog flow runs this again
+    }
+    if (pendingAction_ != PendingAction::None && deferredSaveFailure_) {
+        deferredSaveFailure_ = false;
+        showSaveFailureDialog();
+    }
+}
+
+void MainWindow::handleExternalChange(bool hasLocalChanges)
+{
+    const QString path = documentManager_.currentPath();
+    if (path.isEmpty()) {
+        return;
+    }
+    if (!hasLocalChanges) {
+        if (modalDialogActive_) {
+            return; // re-evaluated by the dialog's own path check
+        }
+        // Rule 3: a reload drops queued saves and stops the auto-save timer.
+        autoSaveController_->cancelPending();
+        documentManager_.open(path);
+        return;
+    }
+
+    autoSaveController_->pause();
+    if (modalDialogActive_) {
+        // Rule 5: only record the state; the open dialog finishes first. A
+        // later File -> Save or "Keep my version" acts on the newest hash.
+        return;
+    }
+    if (pendingAction_ != PendingAction::None) {
+        return; // the pending switch or quit shows the three-way dialog
+    }
+    showConflictDialog();
 }
 
 void MainWindow::handleFileRemoved()
