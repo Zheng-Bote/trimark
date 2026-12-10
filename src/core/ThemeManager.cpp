@@ -44,7 +44,7 @@ ThemeManager::ThemeManager(QObject* parent)
 
     if (QStyleHints* hints = QGuiApplication::styleHints(); hints != nullptr) {
         connect(hints, &QStyleHints::colorSchemeChanged, this,
-                [this](Qt::ColorScheme) { handleSystemSchemeChanged(); });
+                &ThemeManager::handleSystemSchemeChanged);
     }
 }
 
@@ -73,12 +73,12 @@ void ThemeManager::setPreference(ThemePreference preference)
     }
 }
 
-void ThemeManager::handleSystemSchemeChanged()
+void ThemeManager::handleSystemSchemeChanged(Qt::ColorScheme scheme)
 {
     if (preference_ != ThemePreference::System) {
         return;
     }
-    const Theme resolved = effectiveTheme(preference_);
+    const Theme resolved = resolve(preference_, scheme);
     if (resolved != currentTheme_) {
         currentTheme_ = resolved;
         Q_EMIT themeChanged(currentTheme_);

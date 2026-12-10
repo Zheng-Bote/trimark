@@ -43,7 +43,7 @@ Q_SIGNALS:
     void themeChanged(trimark::core::Theme theme);
 
 private:
-    void handleSystemSchemeChanged();
+    void handleSystemSchemeChanged(Qt::ColorScheme scheme);
 
     ThemePreference preference_{ThemePreference::System};
     Theme currentTheme_{Theme::Light};

@@ -26,6 +26,19 @@ void resetColorScheme()
     hints()->setColorScheme(Qt::ColorScheme::Unknown);
 }
 
+/**
+ * @brief Forwards a colour-scheme change like the platform would.
+ *
+ * `QStyleHints::setColorScheme()` has no effect under the offscreen platform,
+ * so tests emit the signal itself: the manager is connected to it in the same
+ * way as in production.
+ */
+[[nodiscard]] bool sendColorSchemeChanged(Qt::ColorScheme scheme)
+{
+    return QMetaObject::invokeMethod(hints(), "colorSchemeChanged", Qt::DirectConnection,
+                                     Q_ARG(Qt::ColorScheme, scheme));
+}
+
 } // namespace
 
 class TestThemeManager : public QObject {
@@ -136,22 +149,26 @@ void TestThemeManager::unknownColorSchemeResolvesToLight()
 // mvp-reader-2-preview AC-7: System follows QStyleHints colour-scheme changes.
 void TestThemeManager::systemFollowsColorSchemeChanges()
 {
-    hints()->setColorScheme(Qt::ColorScheme::Light);
-    if (hints()->colorScheme() != Qt::ColorScheme::Light) {
-        QSKIP("QStyleHints::setColorScheme has no effect on this platform");
-    }
-
     ThemeManager manager;
-    QCOMPARE(manager.preference(), ThemePreference::System);
+    QVERIFY(manager.preference() == ThemePreference::System);
+
+    QVERIFY(sendColorSchemeChanged(Qt::ColorScheme::Light));
     QCOMPARE(manager.theme(), Theme::Light);
 
     QSignalSpy spy(&manager, &ThemeManager::themeChanged);
-    hints()->setColorScheme(Qt::ColorScheme::Dark);
-    QTRY_COMPARE(manager.theme(), Theme::Dark);
+    QVERIFY(sendColorSchemeChanged(Qt::ColorScheme::Dark));
+    QCOMPARE(manager.theme(), Theme::Dark);
     QCOMPARE(spy.count(), 1);
+    QVERIFY(spy.at(0).at(0).value<Theme>() == Theme::Dark);
 
-    hints()->setColorScheme(Qt::ColorScheme::Unknown);
-    QTRY_COMPARE(manager.theme(), Theme::Light);
+    // Unknown counts as light; repeating it changes nothing and emits nothing.
+    QVERIFY(sendColorSchemeChanged(Qt::ColorScheme::Unknown));
+    QCOMPARE(manager.theme(), Theme::Light);
+    QCOMPARE(spy.count(), 2);
+
+    QVERIFY(sendColorSchemeChanged(Qt::ColorScheme::Unknown));
+    QCOMPARE(manager.theme(), Theme::Light);
+    QCOMPARE(spy.count(), 2);
 }
 
 // mvp-reader-2-preview AC-7: forced Light/Dark ignore system colour-scheme changes.
@@ -160,16 +177,16 @@ void TestThemeManager::forcedPreferenceIgnoresColorSchemeChanges()
     ThemeManager manager;
     manager.setPreference(ThemePreference::Light);
 
-    hints()->setColorScheme(Qt::ColorScheme::Light);
-    if (hints()->colorScheme() != Qt::ColorScheme::Light) {
-        QSKIP("QStyleHints::setColorScheme has no effect on this platform");
-    }
-
     QSignalSpy spy(&manager, &ThemeManager::themeChanged);
-    hints()->setColorScheme(Qt::ColorScheme::Dark);
-    QCoreApplication::processEvents();
+    QVERIFY(sendColorSchemeChanged(Qt::ColorScheme::Dark));
     QCOMPARE(manager.theme(), Theme::Light);
     QCOMPARE(spy.count(), 0);
+
+    manager.setPreference(ThemePreference::Dark);
+    QSignalSpy darkSpy(&manager, &ThemeManager::themeChanged);
+    QVERIFY(sendColorSchemeChanged(Qt::ColorScheme::Light));
+    QCOMPARE(manager.theme(), Theme::Dark);
+    QCOMPARE(darkSpy.count(), 0);
 }
 
 QTEST_MAIN(TestThemeManager)
