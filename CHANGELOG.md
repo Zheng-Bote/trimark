@@ -37,6 +37,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   generated text, plus new cases in the preview, main window, settings,
   preferences and translation suites.
 
+### Fixed
+
+- Dark preview theme: the page background, the area around the content column
+  and the scrollbars now follow the theme instead of staying white. Theme-bound
+  page stylesheets set the GitHub canvas colour and colour scheme on `:root`
+  and `QWebEnginePage::setBackgroundColor` paints the same colour before the
+  page loads, so no white frame appears and no white flash appears while the
+  page loads or the theme switches. The body also drops Chromium's default
+  margin, so the background fills the whole panel.
+
 ## [0.1.0] - 2026-12-10
 
 ### Added
