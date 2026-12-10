@@ -31,7 +31,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   during a running save, a load invalidates stale save outcomes and refuses
   saves while it runs, switches and quits use the auto-save mode (a removed file
   is never recreated), a conflict found only by the pre-save check pauses auto
-  save and offers the dialog, and only one modal dialog is open at a time.
+  save and offers the dialog, and only one modal dialog is open at a time. While
+  a load is pending the editor is read-only, switches and quits save nothing of
+  the document being replaced, watcher results that arrive during a dialog are
+  re-evaluated after it closes, and a failed save never re-opens its dialog from
+  a queued second save.
 - Drag & drop of exactly one local Markdown file anywhere on the window,
   forwarded by the source editor (which refuses URL insertion) and the preview,
   including the web view's internal focus proxy; a file outside the root makes
