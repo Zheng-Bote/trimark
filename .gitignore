@@ -1,0 +1,19 @@
+# Build trees
+build/
+build-*/
+cmake-build-*/
+out/
+.cache/
+
+# Conan / CMake user files
+CMakeUserPresets.json
+conan_toolchain.cmake
+CMakeLists.txt.user*
+
+# Generated translations
+*.qm
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/
