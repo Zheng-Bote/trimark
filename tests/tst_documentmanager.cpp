@@ -28,6 +28,7 @@ private Q_SLOTS:
     void rejectsDirectoryAsNonRegularFile();
     void rejectsEmptyPath();
     void preservesBomAndCrLf();
+    void loadsInvalidUtf8AsReadOnly();
     void staleLoadForNonCurrentPathIsDropped();
     void setTextMarksDocumentDirty();
     void loadsFiveMegabytesUnderFiveSeconds();
@@ -118,6 +119,26 @@ void TestDocumentManager::preservesBomAndCrLf()
     QCOMPARE(document.format.hasBom, true);
     QCOMPARE(document.format.lineEnding, LineEnding::CrLf);
     QCOMPARE(document.text, QStringLiteral("a\nb\n"));
+}
+
+// mvp-reader-1-core AC-7: invalid UTF-8 loads as read-only with replacement characters.
+void TestDocumentManager::loadsInvalidUtf8AsReadOnly()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("invalid.md"));
+    const QByteArray bytes("valid text \xFF\n");
+    QVERIFY(trimark::test::writeFile(path, bytes));
+
+    DocumentManager manager;
+    QSignalSpy spy(&manager, &DocumentManager::documentLoaded);
+    manager.open(path);
+    QTRY_COMPARE(spy.count(), 1);
+
+    const Document document = spy.at(0).at(0).value<Document>();
+    QCOMPARE(document.readOnly, true);
+    QVERIFY(!document.text.isEmpty());
+    QVERIFY(document.text.contains(QChar(0xFFFD)));
 }
 
 // mvp-reader-1-core AC-8: a result for a path that is no longer current is dropped.
