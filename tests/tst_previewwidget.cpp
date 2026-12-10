@@ -629,6 +629,15 @@ void TestPreviewWidget::fontSizeChangesKeepTheScrollPositionWithoutRendering()
     const QString fontSizeScript = styleScript(QStringLiteral("#content"), QStringLiteral("font-size"));
     QTRY_COMPARE(evalJs(widget_->page(), fontSizeScript).toString(), QStringLiteral("15px"));
 
+    // The body arrives through the channel handshake and its replaced layout
+    // settles over the next frames; wait for two frames before measuring.
+    static_cast<void>(evalJs(
+        widget_->page(),
+        QStringLiteral("window.__settled=0;requestAnimationFrame(function(){"
+                       "requestAnimationFrame(function(){window.__settled=1;});});0")));
+    QTRY_COMPARE(evalJs(widget_->page(), QStringLiteral("String(window.__settled)")).toString(),
+                 QStringLiteral("1"));
+
     QTRY_VERIFY(evalJs(widget_->page(),
                        QStringLiteral("window.scrollTo(0, 600); String(window.scrollY)"))
                     .toInt()
