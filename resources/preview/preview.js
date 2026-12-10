@@ -1,9 +1,9 @@
 /**
  * SPDX-License-Identifier: Apache-2.0
  *
- * TriMark preview page script. It receives the document body, styles and
- * scripts from the C++ side through the signal-only QWebChannel bridge and
- * keeps the scroll position when the body is replaced.
+ * TriMark preview page script. It reads the document body, styles and scripts
+ * once from the read-only QWebChannel bridge ("trimark"), then follows their
+ * notify signals and keeps the scroll position when the body is replaced.
  */
 (function () {
   "use strict";
@@ -33,16 +33,12 @@
     });
   }
 
-  function removeNodes(selector) {
-    document.querySelectorAll(selector).forEach(function (node) {
+  function applyStyles(urls) {
+    document.querySelectorAll("link[data-trimark-style]").forEach(function (node) {
       if (node.parentNode) {
         node.parentNode.removeChild(node);
       }
     });
-  }
-
-  function applyStyles(urls) {
-    removeNodes("link[data-trimark-style]");
     (urls || []).forEach(function (url, index) {
       var link = document.createElement("link");
       link.rel = "stylesheet";
@@ -52,30 +48,32 @@
     });
   }
 
+  // Scripts initialise once: a URL that is already present is never inserted
+  // again, and scripts that are no longer wanted are removed.
   function applyScripts(urls) {
-    removeNodes("script[data-trimark-script]");
-    (urls || []).forEach(function (url, index) {
+    var wanted = urls || [];
+    var present = [];
+    document.querySelectorAll("script[data-trimark-script]").forEach(function (node) {
+      var src = node.getAttribute("data-src") || "";
+      if (wanted.indexOf(src) < 0) {
+        if (node.parentNode) {
+          node.parentNode.removeChild(node);
+        }
+      } else {
+        present.push(src);
+      }
+    });
+    wanted.forEach(function (url) {
+      if (present.indexOf(url) >= 0) {
+        return;
+      }
       var script = document.createElement("script");
       script.src = url;
-      script.setAttribute("data-trimark-script", String(index));
+      script.setAttribute("data-src", url);
+      script.setAttribute("data-trimark-script", "true");
       document.body.appendChild(script);
     });
   }
-
-  window.trimarkApply = function (payload) {
-    if (!payload) {
-      return;
-    }
-    if (typeof payload.html === "string") {
-      applyContent(payload.html);
-    }
-    if (Array.isArray(payload.styles)) {
-      applyStyles(payload.styles);
-    }
-    if (Array.isArray(payload.scripts)) {
-      applyScripts(payload.scripts);
-    }
-  };
 
   function connectBridge() {
     if (typeof QWebChannel === "undefined" || typeof qt === "undefined") {
@@ -86,6 +84,11 @@
       if (!bridge) {
         return;
       }
+      // The channel handshake is asynchronous: read the full state first so
+      // nothing sent before the connection is lost.
+      applyContent(bridge.html);
+      applyStyles(bridge.styles);
+      applyScripts(bridge.scripts);
       bridge.contentChanged.connect(function (html) {
         applyContent(html);
       });

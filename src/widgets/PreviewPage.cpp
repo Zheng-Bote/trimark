@@ -46,10 +46,10 @@ bool PreviewPage::acceptNavigationRequest(const QUrl& url,
                                           NavigationType type,
                                           bool isMainFrame)
 {
-    const bool isShell = url.scheme() == QStringLiteral("trimark")
-                         && url.host() == QStringLiteral("app")
-                         && url.path() == QStringLiteral("/preview/shell.html");
-    if (isShell && !shellLoaded_ && type != NavigationTypeLinkClicked) {
+    // The shell is loaded exactly once, by the widget, and only in the main
+    // frame with the exact URL the widget requested.
+    if (isMainFrame && !shellLoaded_ && type != NavigationTypeLinkClicked
+        && url == shellUrl()) {
         shellLoaded_ = true;
         return true;
     }
@@ -59,7 +59,11 @@ bool PreviewPage::acceptNavigationRequest(const QUrl& url,
         return true; // in-page anchor; the page itself scrolls
     }
 
-    routeLink(url);
+    // Only real link activations in the main frame reach LinkPolicy; typed,
+    // redirected, form, reload and sub-frame navigations are refused silently.
+    if (isMainFrame && type == NavigationTypeLinkClicked) {
+        routeLink(url);
+    }
     return false;
 }
 
@@ -72,7 +76,7 @@ QWebEnginePage* PreviewPage::createWindow(WebWindowType type)
 void PreviewPage::routeLink(const QUrl& url)
 {
     const core::LinkPolicy::Result classified =
-        core::LinkPolicy::classify(url.toString(), rootPath_);
+        core::LinkPolicy::classify(url.toString(QUrl::FullyEncoded), rootPath_);
     switch (classified.kind) {
     case core::LinkPolicy::Kind::External:
         Q_EMIT externalLinkRequested(url);

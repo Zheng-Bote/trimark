@@ -9,6 +9,7 @@
 #include "core/PreviewUrl.hpp"
 
 #include <QDir>
+#include <QFileInfo>
 #include <QString>
 #include <QTemporaryDir>
 #include <QTest>
@@ -30,8 +31,10 @@ private Q_SLOTS:
     void servesRegisteredAssetPaths();
     void refusesUnlistedAppResources();
     void refusesTraversalAndBackslashes();
+    void refusesAppCredentialsAndPorts();
     void servesAllowedDocumentImage();
     void refusesImageOutsideDocumentDirectory();
+    void refusesRelativeAndFilePaths();
     void usesCurrentDocumentDirectory();
     void refusesDocumentLinksAndOtherPaths();
     void refusesUnknownHostsAndSchemes();
@@ -122,6 +125,18 @@ void TestPreviewSchemeHandler::refusesTraversalAndBackslashes()
     QVERIFY(backslash.status == PreviewSchemeHandler::Resolution::Status::Deny);
 }
 
+// mvp-reader-2-preview AC-4: trimark://app URLs with credentials or a port are refused.
+void TestPreviewSchemeHandler::refusesAppCredentialsAndPorts()
+{
+    const auto port = PreviewSchemeHandler::resolve(
+        QUrl(QStringLiteral("trimark://app:8080/preview/shell.html")), QString(), {});
+    QVERIFY(port.status == PreviewSchemeHandler::Resolution::Status::Deny);
+
+    const auto credentials = PreviewSchemeHandler::resolve(
+        QUrl(QStringLiteral("trimark://user:password@app/preview/shell.html")), QString(), {});
+    QVERIFY(credentials.status == PreviewSchemeHandler::Resolution::Status::Deny);
+}
+
 // mvp-reader-2-preview AC-5: an image inside the current document directory is served.
 void TestPreviewSchemeHandler::servesAllowedDocumentImage()
 {
@@ -129,8 +144,32 @@ void TestPreviewSchemeHandler::servesAllowedDocumentImage()
         PreviewSchemeHandler::resolve(QUrl(PreviewUrl::image(image_)), docs_, {});
     QVERIFY(result.status == PreviewSchemeHandler::Resolution::Status::Serve);
     QVERIFY(!result.isResource);
-    QCOMPARE(result.target, image_);
+    // The served target is the canonical path, not the raw query value.
+    const QString canonical = QFileInfo(image_).canonicalFilePath();
+    QVERIFY(!canonical.isEmpty());
+    QCOMPARE(result.target, canonical);
+    QCOMPARE(QFileInfo(result.target).canonicalFilePath(), canonical);
     QCOMPARE(result.mimeType, QByteArrayLiteral("image/png"));
+}
+
+// mvp-reader-2-preview AC-5: relative paths and file: URLs are refused as images.
+void TestPreviewSchemeHandler::refusesRelativeAndFilePaths()
+{
+    const auto relative = PreviewSchemeHandler::resolve(
+        QUrl(QStringLiteral("trimark://doc/img?path=image.png")), docs_, {});
+    QVERIFY(relative.status == PreviewSchemeHandler::Resolution::Status::Deny);
+
+    const auto fileUrl = PreviewSchemeHandler::resolve(
+        QUrl(QStringLiteral("trimark://doc/img?path=")
+             + PreviewUrl::encodePath(QStringLiteral("file://") + image_)),
+        docs_, {});
+    QVERIFY(fileUrl.status == PreviewSchemeHandler::Resolution::Status::Deny);
+
+    const auto fileUrlWithHost = PreviewSchemeHandler::resolve(
+        QUrl(QStringLiteral("trimark://doc/img?path=")
+             + PreviewUrl::encodePath(QStringLiteral("file://server/share/image.png"))),
+        docs_, {});
+    QVERIFY(fileUrlWithHost.status == PreviewSchemeHandler::Resolution::Status::Deny);
 }
 
 // mvp-reader-2-preview AC-5: an image outside the document directory is refused.

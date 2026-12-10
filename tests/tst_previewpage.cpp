@@ -32,6 +32,8 @@ private Q_SLOTS:
 
     void acceptsShellExactlyOnce();
     void refusesNavigationAway();
+    void refusesNonLinkNavigationsSilently();
+    void refusesUnsafeLinksSilently();
     void reportsExternalLinks();
     void reportsLocalMarkdownLinks();
     void ignoresInPageAnchorsAndEmptyUrls();
@@ -65,15 +67,60 @@ void TestPreviewPage::cleanup()
     dir_.reset();
 }
 
-// mvp-reader-2-preview AC-6: the shell document is accepted exactly once.
+// mvp-reader-2-preview AC-6: the shell is accepted exactly once, only in the main frame.
 void TestPreviewPage::acceptsShellExactlyOnce()
 {
+    // A sub-frame request for the shell is refused and never marks it loaded.
+    QVERIFY(!page_->acceptNavigationRequest(PreviewPage::shellUrl(),
+                                            QWebEnginePage::NavigationTypeTyped, false));
+    // A shell URL with a query is not the exact shell URL.
+    QVERIFY(!page_->acceptNavigationRequest(
+        QUrl(QStringLiteral("trimark://app/preview/shell.html?x=1")),
+        QWebEnginePage::NavigationTypeTyped, true));
+
     QVERIFY(page_->acceptNavigationRequest(PreviewPage::shellUrl(),
                                            QWebEnginePage::NavigationTypeTyped, true));
     QVERIFY(!page_->acceptNavigationRequest(PreviewPage::shellUrl(),
                                             QWebEnginePage::NavigationTypeTyped, true));
     QVERIFY(!page_->acceptNavigationRequest(PreviewPage::shellUrl(),
                                             QWebEnginePage::NavigationTypeLinkClicked, true));
+}
+
+// mvp-reader-2-preview AC-6: typed, redirected, form, reload and sub-frame navigations are silent.
+void TestPreviewPage::refusesNonLinkNavigationsSilently()
+{
+    QSignalSpy external(page_.get(), &PreviewPage::externalLinkRequested);
+    QSignalSpy local(page_.get(), &PreviewPage::openFileRequested);
+
+    const QUrl url(QStringLiteral("https://example.com/docs"));
+    QVERIFY(!page_->acceptNavigationRequest(url, QWebEnginePage::NavigationTypeTyped, true));
+    QVERIFY(!page_->acceptNavigationRequest(url, QWebEnginePage::NavigationTypeRedirect, true));
+    QVERIFY(!page_->acceptNavigationRequest(url, QWebEnginePage::NavigationTypeFormSubmitted,
+                                            true));
+    QVERIFY(!page_->acceptNavigationRequest(url, QWebEnginePage::NavigationTypeReload, true));
+    QVERIFY(!page_->acceptNavigationRequest(url, QWebEnginePage::NavigationTypeLinkClicked,
+                                            false));
+
+    QCOMPARE(external.count(), 0);
+    QCOMPARE(local.count(), 0);
+}
+
+// mvp-reader-2-preview AC-6: unsafe link targets are refused without any signal.
+void TestPreviewPage::refusesUnsafeLinksSilently()
+{
+    QSignalSpy external(page_.get(), &PreviewPage::externalLinkRequested);
+    QSignalSpy local(page_.get(), &PreviewPage::openFileRequested);
+
+    QVERIFY(!page_->acceptNavigationRequest(QUrl(QStringLiteral("javascript:alert(1)")),
+                                            QWebEnginePage::NavigationTypeLinkClicked, true));
+    QVERIFY(!page_->acceptNavigationRequest(
+        QUrl(QStringLiteral("trimark://doc/link?path=")
+             + trimark::core::PreviewUrl::encodePath(dir_->path()
+                                                     + QStringLiteral("/note.txt"))),
+        QWebEnginePage::NavigationTypeLinkClicked, true));
+
+    QCOMPARE(external.count(), 0);
+    QCOMPARE(local.count(), 0);
 }
 
 // mvp-reader-2-preview AC-6: the preview never navigates to another document.

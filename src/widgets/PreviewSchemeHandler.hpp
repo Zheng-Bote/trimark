@@ -17,9 +17,10 @@ namespace trimark::widgets {
  * @brief QWebEngineUrlSchemeHandler for the trimark scheme.
  *
  * The app host serves an exact allowlist of Qt resources only. The doc host
- * serves images only, and only after ResourcePolicy has been re-checked
- * against the directory of the currently shown document. Every other request
- * is refused.
+ * serves images only for an absolute local path, and only after ResourcePolicy
+ * has been re-checked against the directory of the currently shown document;
+ * the canonical path is used for both the MIME check and the reply. Every
+ * other request is refused.
  */
 class PreviewSchemeHandler final : public QWebEngineUrlSchemeHandler {
     Q_OBJECT

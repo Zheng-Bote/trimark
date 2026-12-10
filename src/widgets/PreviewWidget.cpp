@@ -11,9 +11,7 @@
 
 #include <QDesktopServices>
 #include <QFileInfo>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
+#include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QWebChannel>
@@ -58,7 +56,7 @@ PreviewWidget::PreviewWidget(QWidget* parent)
     , handler_(new PreviewSchemeHandler(profile_))
     , page_(new PreviewPage(profile_, this))
     , channel_(new QWebChannel(this))
-    , bridge_(new PreviewBridge(this))
+    , bridge_(nullptr)
 {
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -71,20 +69,27 @@ PreviewWidget::PreviewWidget(QWidget* parent)
     view_->setAcceptDrops(false);
     view_->setContextMenuPolicy(Qt::NoContextMenu);
 
-    bridge_->setObjectName(QStringLiteral("trimark"));
-    channel_->registerObject(QStringLiteral("trimark"), bridge_);
     page_->setWebChannel(channel_);
+    createBridge();
 
-    connect(page_, &QWebEnginePage::loadFinished, this, &PreviewWidget::handleLoadFinished);
     connect(page_, &PreviewPage::externalLinkRequested, this,
             [](const QUrl& url) { QDesktopServices::openUrl(url); });
     connect(page_, &PreviewPage::openFileRequested, this, &PreviewWidget::openFileRequested);
 
     rebuildAssets();
+    publishBridgeState();
     page_->setUrl(PreviewPage::shellUrl());
 }
 
-PreviewWidget::~PreviewWidget() = default;
+PreviewWidget::~PreviewWidget()
+{
+    // Qt WebEngine requires the profile to outlive its pages, but QObject
+    // deletes children in creation order. Detach and delete the page first.
+    destroying_ = true;
+    view_->setPage(nullptr);
+    delete page_;
+    page_ = nullptr;
+}
 
 void PreviewWidget::setRootPath(const QString& rootPath)
 {
@@ -96,20 +101,14 @@ void PreviewWidget::setAssetProviders(
 {
     providers_ = std::move(providers);
     rebuildAssets();
-    if (loaded_) {
-        sendStyles();
-        sendScripts();
-    }
+    publishBridgeState();
 }
 
 void PreviewWidget::applyTheme(core::Theme theme)
 {
     theme_ = theme;
     rebuildAssets();
-    if (loaded_) {
-        sendStyles();
-        sendScripts();
-    }
+    publishBridgeState();
 }
 
 void PreviewWidget::setContent(const core::RenderResult& result)
@@ -118,7 +117,7 @@ void PreviewWidget::setContent(const core::RenderResult& result)
         result.documentPath.isEmpty() ? QString() : QFileInfo(result.documentPath).absolutePath();
     handler_->setDocumentDirectory(directory);
     contentHtml_ = result.html;
-    Q_EMIT bridge_->contentChanged(contentHtml_);
+    publishBridgeState();
 }
 
 QWebEngineProfile* PreviewWidget::profile() const noexcept
@@ -133,7 +132,7 @@ QWebEnginePage* PreviewWidget::page() const noexcept
 
 PreviewBridge* PreviewWidget::bridge() const noexcept
 {
-    return bridge_;
+    return bridge_.data();
 }
 
 QString PreviewWidget::contentHtml() const
@@ -149,17 +148,6 @@ QStringList PreviewWidget::styleUrls() const
 QStringList PreviewWidget::scriptUrls() const
 {
     return scriptUrls_;
-}
-
-void PreviewWidget::handleLoadFinished(bool ok)
-{
-    if (!ok) {
-        return;
-    }
-    loaded_ = true;
-    pushInitialState();
-    sendStyles();
-    sendScripts();
 }
 
 void PreviewWidget::rebuildAssets()
@@ -190,28 +178,46 @@ void PreviewWidget::rebuildAssets()
     handler_->setAssetPaths(assetPaths_);
 }
 
-void PreviewWidget::sendStyles()
+void PreviewWidget::ensureBridge()
 {
-    Q_EMIT bridge_->stylesChanged(styleUrls_);
-}
-
-void PreviewWidget::sendScripts()
-{
-    Q_EMIT bridge_->scriptsChanged(scriptUrls_);
-}
-
-void PreviewWidget::pushInitialState()
-{
-    if (!loaded_) {
+    if (bridge_ || destroying_) {
         return;
     }
-    QJsonObject payload;
-    payload.insert(QStringLiteral("html"), contentHtml_);
-    payload.insert(QStringLiteral("styles"), QJsonArray::fromStringList(styleUrls_));
-    payload.insert(QStringLiteral("scripts"), QJsonArray::fromStringList(scriptUrls_));
-    const QString json =
-        QString::fromUtf8(QJsonDocument(payload).toJson(QJsonDocument::Compact));
-    page_->runJavaScript(QStringLiteral("window.trimarkApply && window.trimarkApply(%1);").arg(json));
+    createBridge();
+}
+
+void PreviewWidget::createBridge()
+{
+    if (bridge_) {
+        return;
+    }
+    auto* bridge = new PreviewBridge(this);
+    bridge->setObjectName(QStringLiteral("trimark"));
+    bridge_ = bridge;
+    channel_->registerObject(QStringLiteral("trimark"), bridge);
+    bridge->setHtml(contentHtml_);
+    bridge->setStyles(styleUrls_);
+    bridge->setScripts(scriptUrls_);
+
+    connect(bridge, &QObject::destroyed, this, [this] {
+        if (destroying_) {
+            return;
+        }
+        // QWebChannel finishes deregistering the destroyed object during the
+        // same signal emission, so re-register on the next event-loop turn.
+        QTimer::singleShot(0, this, [this] { ensureBridge(); });
+    });
+}
+
+void PreviewWidget::publishBridgeState()
+{
+    ensureBridge();
+    if (!bridge_) {
+        return;
+    }
+    bridge_->setHtml(contentHtml_);
+    bridge_->setStyles(styleUrls_);
+    bridge_->setScripts(scriptUrls_);
 }
 
 } // namespace trimark::widgets

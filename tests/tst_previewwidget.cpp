@@ -4,6 +4,7 @@
  * @brief Tests for the preview profile, shell loading and bridge updates.
  */
 #include "widgets/PreviewBridge.hpp"
+#include "widgets/PreviewPage.hpp"
 #include "widgets/PreviewWidget.hpp"
 
 #include "TestFiles.hpp"
@@ -11,13 +12,18 @@
 #include "extensions/GithubThemeAssets.hpp"
 
 #include <QApplication>
+#include <QCoreApplication>
 #include <QDir>
+#include <QEventLoop>
 #include <QFile>
+#include <QRegularExpression>
+#include <QSharedPointer>
 #include <QSignalSpy>
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
 #include <QUrl>
 #include <QVariant>
 #include <QWebEnginePage>
@@ -25,6 +31,7 @@
 #include <QWebEngineSettings>
 #include <QWebEngineUrlScheme>
 
+#include <cmath>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -32,9 +39,13 @@
 using trimark::core::RenderResult;
 using trimark::core::Theme;
 using trimark::ext::PreviewAsset;
+using trimark::widgets::PreviewBridge;
+using trimark::widgets::PreviewPage;
 using trimark::widgets::PreviewWidget;
 
 namespace {
+
+constexpr int kShellTimeout = 30000;
 
 class LightAssets final : public trimark::ext::IPreviewAssetProvider {
 public:
@@ -82,6 +93,45 @@ public:
     return html;
 }
 
+/** @brief Runs @p script and returns its value, or an empty variant on timeout. */
+[[nodiscard]] QVariant evalJs(QWebEnginePage* page, const QString& script,
+                              int timeoutMs = 15000)
+{
+    struct State {
+        QVariant value;
+        bool done{false};
+    };
+
+    if (page == nullptr) {
+        return {};
+    }
+    const auto loop = std::make_shared<QEventLoop>();
+    const auto state = std::make_shared<State>();
+    QTimer timer;
+    timer.setSingleShot(true);
+    QObject::connect(&timer, &QTimer::timeout, loop.get(), &QEventLoop::quit);
+    page->runJavaScript(script, [loop, state](const QVariant& value) {
+        state->value = value;
+        state->done = true;
+        loop->quit();
+    });
+    timer.start(timeoutMs);
+    loop->exec();
+    return state->value;
+}
+
+[[nodiscard]] QString markerScript()
+{
+    return QStringLiteral("document.getElementById('marker') ? "
+                          "document.getElementById('marker').textContent : ''");
+}
+
+[[nodiscard]] QString scrollRatioScript()
+{
+    return QStringLiteral("String((window.scrollY || 0) / "
+                          "Math.max(document.documentElement.scrollHeight, 1))");
+}
+
 } // namespace
 
 class TestPreviewWidget : public QObject {
@@ -96,9 +146,15 @@ private Q_SLOTS:
     void loadsShellOnceAndUpdatesContent();
     void keepsScrollPositionAcrossUpdates();
     void stylesFollowRegistrationOrderAndTheme();
+    void scriptsChangeOnlyWhenTheListChanges();
     void themeChangeSwitchesStylesWithoutReload();
+    void anchorNavigationOnLoadedShellIsAccepted();
+    void recreatesBridgeAfterDeletion();
+    void destroysPageBeforeProfileWithoutWarning();
 
 private:
+    [[nodiscard]] RenderResult renderResult(const QString& html) const;
+
     std::unique_ptr<QTemporaryDir> dir_;
     std::unique_ptr<PreviewWidget> widget_;
     QString markdown_;
@@ -120,6 +176,15 @@ void TestPreviewWidget::cleanup()
 {
     widget_.reset();
     dir_.reset();
+}
+
+RenderResult TestPreviewWidget::renderResult(const QString& html) const
+{
+    RenderResult result;
+    result.documentPath = markdown_;
+    result.rootPath = dir_->path();
+    result.html = html;
+    return result;
 }
 
 // mvp-reader-2-preview AC-4: each preview uses an off-the-record profile with hardened settings.
@@ -161,41 +226,18 @@ void TestPreviewWidget::loadsShellOnceAndUpdatesContent()
 {
     QSignalSpy loadSpy(widget_->page(), &QWebEnginePage::loadFinished);
 
-    RenderResult first;
-    first.documentPath = markdown_;
-    first.rootPath = dir_->path();
-    first.html = QStringLiteral("<p id=\"marker\">first</p>");
-    widget_->setContent(first);
+    widget_->setContent(renderResult(QStringLiteral("<p id=\"marker\">first</p>")));
+    QTRY_COMPARE_WITH_TIMEOUT(loadSpy.count(), 1, kShellTimeout);
 
-    QTRY_COMPARE_WITH_TIMEOUT(loadSpy.count(), 1, 30000);
+    // Content set before the channel handshake is part of the initial state.
+    QTRY_COMPARE(evalJs(widget_->page(), markerScript()).toString(),
+                 QStringLiteral("first"));
+    QCOMPARE(widget_->bridge()->property("html").toString(),
+             QStringLiteral("<p id=\"marker\">first</p>"));
 
-    QString text;
-    bool done = false;
-    widget_->page()->runJavaScript(
-        QStringLiteral("document.getElementById('marker') ? "
-                       "document.getElementById('marker').textContent : ''"),
-        [&](const QVariant& value) {
-            text = value.toString();
-            done = true;
-        });
-    QTRY_VERIFY_WITH_TIMEOUT(done, 15000);
-    QCOMPARE(text, QStringLiteral("first"));
-
-    RenderResult second = first;
-    second.html = QStringLiteral("<p id=\"marker\">second</p>");
-    widget_->setContent(second);
-
-    done = false;
-    text.clear();
-    widget_->page()->runJavaScript(
-        QStringLiteral("document.getElementById('marker') ? "
-                       "document.getElementById('marker').textContent : ''"),
-        [&](const QVariant& value) {
-            text = value.toString();
-            done = true;
-        });
-    QTRY_VERIFY_WITH_TIMEOUT(done, 15000);
-    QTRY_COMPARE(text, QStringLiteral("second"));
+    widget_->setContent(renderResult(QStringLiteral("<p id=\"marker\">second</p>")));
+    QTRY_COMPARE(evalJs(widget_->page(), markerScript()).toString(),
+                 QStringLiteral("second"));
     QCOMPARE(loadSpy.count(), 1);
 }
 
@@ -204,63 +246,30 @@ void TestPreviewWidget::keepsScrollPositionAcrossUpdates()
 {
     QSignalSpy loadSpy(widget_->page(), &QWebEnginePage::loadFinished);
 
-    RenderResult first;
-    first.documentPath = markdown_;
-    first.rootPath = dir_->path();
-    first.html = longHtml(QStringLiteral("first"), 300);
-    widget_->setContent(first);
-
-    QTRY_COMPARE_WITH_TIMEOUT(loadSpy.count(), 1, 30000);
+    widget_->setContent(renderResult(longHtml(QStringLiteral("first"), 300)));
+    QTRY_COMPARE_WITH_TIMEOUT(loadSpy.count(), 1, kShellTimeout);
     widget_->show();
 
-    QString value;
-    bool done = false;
-    widget_->page()->runJavaScript(
-        QStringLiteral("document.getElementById('marker') ? "
-                       "document.getElementById('marker').textContent : ''"),
-        [&](const QVariant& result) {
-            value = result.toString();
-            done = true;
-        });
-    QTRY_VERIFY_WITH_TIMEOUT(done, 15000);
-    QTRY_COMPARE(value, QStringLiteral("first"));
+    QTRY_COMPARE(evalJs(widget_->page(), markerScript()).toString(),
+                 QStringLiteral("first"));
 
-    done = false;
-    value.clear();
-    widget_->page()->runJavaScript(
-        QStringLiteral("window.scrollTo(0, 600); String(window.scrollY)"),
-        [&](const QVariant& result) {
-            value = result.toString();
-            done = true;
-        });
-    QTRY_VERIFY_WITH_TIMEOUT(done, 15000);
-    QTRY_VERIFY_WITH_TIMEOUT(value.toInt() > 0, 10000);
+    QTRY_VERIFY(evalJs(widget_->page(),
+                       QStringLiteral("window.scrollTo(0, 600); String(window.scrollY)"))
+                    .toInt()
+                > 0);
+    const double before = evalJs(widget_->page(), scrollRatioScript()).toDouble();
+    QVERIFY(before > 0.0);
 
-    RenderResult second = first;
-    second.html = longHtml(QStringLiteral("second"), 500);
-    widget_->setContent(second);
+    widget_->setContent(renderResult(longHtml(QStringLiteral("second"), 500)));
+    QTRY_COMPARE(evalJs(widget_->page(), markerScript()).toString(),
+                 QStringLiteral("second"));
 
-    done = false;
-    value.clear();
-    widget_->page()->runJavaScript(
-        QStringLiteral("document.getElementById('marker') ? "
-                       "document.getElementById('marker').textContent : ''"),
-        [&](const QVariant& result) {
-            value = result.toString();
-            done = true;
-        });
-    QTRY_VERIFY_WITH_TIMEOUT(done, 15000);
-    QTRY_COMPARE(value, QStringLiteral("second"));
-
-    done = false;
-    value.clear();
-    widget_->page()->runJavaScript(
-        QStringLiteral("String(window.scrollY)"), [&](const QVariant& result) {
-            value = result.toString();
-            done = true;
-        });
-    QTRY_VERIFY_WITH_TIMEOUT(done, 15000);
-    QTRY_VERIFY_WITH_TIMEOUT(value.toInt() > 0, 5000);
+    double after = 0.0;
+    const auto keepsRatio = [&]() {
+        after = evalJs(widget_->page(), scrollRatioScript()).toDouble();
+        return std::abs(after - before) <= 0.02;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(keepsRatio(), 10000);
     QCOMPARE(loadSpy.count(), 1);
 }
 
@@ -281,6 +290,27 @@ void TestPreviewWidget::stylesFollowRegistrationOrderAndTheme()
                           QStringLiteral("trimark://app/css/test-dark.css")}));
     QCOMPARE(widget_->scriptUrls(),
              QStringList({QStringLiteral("trimark://app/preview/test.js")}));
+    QCOMPARE(widget_->bridge()->property("styles").toStringList(), widget_->styleUrls());
+    QCOMPARE(widget_->bridge()->property("scripts").toStringList(), widget_->scriptUrls());
+}
+
+// mvp-reader-2-preview AC-7: scriptsChanged is only emitted when the script list changes.
+void TestPreviewWidget::scriptsChangeOnlyWhenTheListChanges()
+{
+    widget_->setAssetProviders({std::make_shared<DarkAssets>()});
+    widget_->applyTheme(Theme::Light);
+    QCOMPARE(widget_->scriptUrls(),
+             QStringList({QStringLiteral("trimark://app/preview/test.js")}));
+
+    QSignalSpy scriptsSpy(widget_->bridge(), &PreviewBridge::scriptsChanged);
+    widget_->applyTheme(Theme::Dark);
+    QCOMPARE(widget_->scriptUrls(),
+             QStringList({QStringLiteral("trimark://app/preview/test.js")}));
+    QCOMPARE(scriptsSpy.count(), 0);
+
+    widget_->setAssetProviders({std::make_shared<LightAssets>()});
+    QCOMPARE(widget_->scriptUrls(), QStringList());
+    QCOMPARE(scriptsSpy.count(), 1);
 }
 
 // mvp-reader-2-preview AC-7: a theme change swaps the linked CSS without a reload.
@@ -290,36 +320,87 @@ void TestPreviewWidget::themeChangeSwitchesStylesWithoutReload()
     widget_->applyTheme(Theme::Light);
 
     QSignalSpy loadSpy(widget_->page(), &QWebEnginePage::loadFinished);
-    widget_->setContent(RenderResult{QStringLiteral("<p>text</p>"), markdown_, dir_->path()});
+    widget_->setContent(renderResult(QStringLiteral("<p>text</p>")));
+    QTRY_COMPARE_WITH_TIMEOUT(loadSpy.count(), 1, kShellTimeout);
 
-    QTRY_COMPARE_WITH_TIMEOUT(loadSpy.count(), 1, 30000);
-
-    QString href;
-    bool done = false;
-    widget_->page()->runJavaScript(
+    const QString linkScript =
         QStringLiteral("(function(){var l=document.querySelector('link[data-trimark-style]');"
-                       "return l ? l.href : '';})()"),
-        [&](const QVariant& value) {
-            href = value.toString();
-            done = true;
-        });
-    QTRY_VERIFY_WITH_TIMEOUT(done, 15000);
-    QTRY_VERIFY_WITH_TIMEOUT(href.contains(QStringLiteral("github-markdown-light.css")), 10000);
+                       "return l ? l.href : '';})()");
+    QTRY_VERIFY(evalJs(widget_->page(), linkScript)
+                    .toString()
+                    .contains(QStringLiteral("github-markdown-light.css")));
 
     widget_->applyTheme(Theme::Dark);
-
-    done = false;
-    href.clear();
-    widget_->page()->runJavaScript(
-        QStringLiteral("(function(){var l=document.querySelector('link[data-trimark-style]');"
-                       "return l ? l.href : '';})()"),
-        [&](const QVariant& value) {
-            href = value.toString();
-            done = true;
-        });
-    QTRY_VERIFY_WITH_TIMEOUT(done, 15000);
-    QTRY_VERIFY_WITH_TIMEOUT(href.contains(QStringLiteral("github-markdown-dark.css")), 10000);
+    QTRY_VERIFY(evalJs(widget_->page(), linkScript)
+                    .toString()
+                    .contains(QStringLiteral("github-markdown-dark.css")));
     QCOMPARE(loadSpy.count(), 1);
+}
+
+// mvp-reader-2-preview AC-6: in-page anchors on the loaded shell are accepted silently.
+void TestPreviewWidget::anchorNavigationOnLoadedShellIsAccepted()
+{
+    QSignalSpy loadSpy(widget_->page(), &QWebEnginePage::loadFinished);
+    widget_->setContent(renderResult(QStringLiteral("<p>text</p>")));
+    QTRY_COMPARE_WITH_TIMEOUT(loadSpy.count(), 1, kShellTimeout);
+
+    auto* page = static_cast<PreviewPage*>(widget_->page());
+    QVERIFY(page != nullptr);
+    QSignalSpy external(page, &PreviewPage::externalLinkRequested);
+    QSignalSpy local(page, &PreviewPage::openFileRequested);
+
+    const QUrl anchor(PreviewPage::shellUrl().toString() + QStringLiteral("#section"));
+    QVERIFY(page->acceptNavigationRequest(anchor, QWebEnginePage::NavigationTypeLinkClicked,
+                                          true));
+    QVERIFY(page->acceptNavigationRequest(anchor, QWebEnginePage::NavigationTypeTyped, true));
+    QCOMPARE(external.count(), 0);
+    QCOMPARE(local.count(), 0);
+
+    // Counter-case: a clicked external link is still reported.
+    QVERIFY(!page->acceptNavigationRequest(QUrl(QStringLiteral("https://example.com/")),
+                                           QWebEnginePage::NavigationTypeLinkClicked, true));
+    QCOMPARE(external.count(), 1);
+    QCOMPARE(local.count(), 0);
+}
+
+// mvp-reader-2-preview AC-6: a destroyed bridge is re-created with its state restored.
+void TestPreviewWidget::recreatesBridgeAfterDeletion()
+{
+    QSignalSpy loadSpy(widget_->page(), &QWebEnginePage::loadFinished);
+    widget_->setContent(renderResult(QStringLiteral("<p id=\"marker\">first</p>")));
+    QTRY_COMPARE_WITH_TIMEOUT(loadSpy.count(), 1, kShellTimeout);
+    QTRY_COMPARE(evalJs(widget_->page(), markerScript()).toString(),
+                 QStringLiteral("first"));
+
+    PreviewBridge* original = widget_->bridge();
+    QVERIFY(original != nullptr);
+    delete original;
+    QVERIFY(widget_->bridge() == nullptr);
+
+    // The next update re-creates and re-registers the bridge; the page then
+    // receives the new content through the re-created object.
+    widget_->setContent(renderResult(QStringLiteral("<p id=\"marker\">second</p>")));
+    QVERIFY(widget_->bridge() != nullptr);
+    QTRY_COMPARE(evalJs(widget_->page(), markerScript()).toString(),
+                 QStringLiteral("second"));
+}
+
+// mvp-reader-2-preview AC-4: destroying the preview deletes the page before the profile.
+void TestPreviewWidget::destroysPageBeforeProfileWithoutWarning()
+{
+    QTest::failOnWarning(
+        QRegularExpression(QStringLiteral("Release of profile requested")));
+
+    auto local = std::make_unique<PreviewWidget>();
+    local->resize(400, 300);
+    QSignalSpy loadSpy(local->page(), &QWebEnginePage::loadFinished);
+    local->setContent(renderResult(QStringLiteral("<p id=\"marker\">local</p>")));
+    QTRY_COMPARE_WITH_TIMEOUT(loadSpy.count(), 1, kShellTimeout);
+    QTRY_COMPARE(evalJs(local->page(), markerScript()).toString(),
+                 QStringLiteral("local"));
+
+    local.reset();
+    QCoreApplication::processEvents();
 }
 
 int main(int argc, char* argv[])

@@ -8,7 +8,9 @@
 #include "core/PreviewUrl.hpp"
 #include "core/ResourcePolicy.hpp"
 
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QMimeDatabase>
 #include <QMimeType>
 #include <QStringList>
@@ -84,6 +86,9 @@ PreviewSchemeHandler::Resolution PreviewSchemeHandler::resolve(const QUrl& url,
     }
 
     if (host == QStringLiteral("app")) {
+        if (url.port() != -1 || !url.userInfo().isEmpty()) {
+            return result; // trimark://app never carries credentials or a port
+        }
         static const QStringList fixedPaths{
             QStringLiteral("/preview/shell.html"),
             QStringLiteral("/preview/preview.js"),
@@ -100,19 +105,31 @@ PreviewSchemeHandler::Resolution PreviewSchemeHandler::resolve(const QUrl& url,
     }
 
     if (host == QStringLiteral("doc")) {
-        const core::PreviewUrl::Parsed parsed = core::PreviewUrl::parse(url.toString());
+        const core::PreviewUrl::Parsed parsed =
+            core::PreviewUrl::parse(url.toString(QUrl::FullyEncoded));
         if (parsed.type != core::PreviewUrl::Parsed::Type::Image) {
+            return result;
+        }
+        // Only an absolute local path is accepted: no file: URL and no path
+        // that ResourcePolicy would resolve against the document directory.
+        if (!QDir::isAbsolutePath(parsed.path)
+            || parsed.path.startsWith(QStringLiteral("file:"), Qt::CaseInsensitive)) {
             return result;
         }
         if (!core::ResourcePolicy::isAllowed(documentDir, parsed.path)) {
             return result;
         }
+        // Serve exactly the canonical path that the policy checked.
+        const QString canonical = QFileInfo(parsed.path).canonicalFilePath();
+        if (canonical.isEmpty()) {
+            return result;
+        }
         const QMimeDatabase database;
         const QMimeType mimeType =
-            database.mimeTypeForFile(parsed.path, QMimeDatabase::MatchContent);
+            database.mimeTypeForFile(canonical, QMimeDatabase::MatchContent);
         result.status = Resolution::Status::Serve;
         result.isResource = false;
-        result.target = parsed.path;
+        result.target = canonical;
         result.mimeType = mimeType.name().toLatin1();
         return result;
     }
