@@ -1,8 +1,9 @@
 ---
 feature: mvp-reader-4-persistence
-status: active
+status: archived
 archive-after:
 touches: ["src/core/**", "src/ui/**", "src/widgets/**", "src/app/**", "i18n/**", "tests/**", "README.md", "CHANGELOG.md", "CMakeLists.txt", "src/CMakeLists.txt", "resources/**", "cmake/**"]
+release: 0.1.0
 ---
 
 # PRD — MVP 4 — saving, file watching, drag & drop and translations (`mvp-reader-4-persistence`)

@@ -1,7 +1,8 @@
 ---
 feature: mvp-reader-2-preview
-status: active
+status: archived
 archive-after:
+release: 0.1.0
 ---
 
 # Plan — MVP 2 — panels and live preview (`mvp-reader-2-preview`)
