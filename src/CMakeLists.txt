@@ -81,13 +81,38 @@ qt_add_resources(
         "${PROJECT_SOURCE_DIR}/resources/preview/preview.js")
 
 # --- trimark_ui -------------------------------------------------------------
-qt_add_library(trimark_ui STATIC ui/MainWindow.cpp)
+qt_add_library(
+  trimark_ui STATIC
+  ui/MainWindow.cpp
+  ui/LayoutManager.cpp
+  ui/PreferencesDialog.cpp
+  ui/AboutDialog.cpp
+  ui/IconProvider.cpp
+  ui/UiResources.cpp)
 target_include_directories(trimark_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-# MainWindow.hpp uses QMainWindow and core types in its public interface.
+# MainWindow.hpp uses QMainWindow and core types in its public interface. Svg is
+# used only by IconProvider.cpp, so it stays PRIVATE.
 target_link_libraries(trimark_ui PUBLIC trimark_widgets trimark_core
-                                    Qt6::Core Qt6::Gui Qt6::Widgets)
+                                    Qt6::Core Qt6::Gui Qt6::Widgets
+                                    PRIVATE Qt6::Svg)
 trimark_set_warnings(trimark_ui)
 set_target_properties(trimark_ui PROPERTIES AUTOMOC ON)
+
+# Own toolbar icons and the third-party notices shown in the About dialog.
+qt_add_resources(
+  trimark_ui "trimark_ui_resources"
+  PREFIX "/"
+  BASE "${PROJECT_SOURCE_DIR}/resources"
+  FILES "${PROJECT_SOURCE_DIR}/resources/icons/open-folder.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/panel-explorer.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/panel-preview.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/panel-source.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/layout-two.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/layout-three.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/swap.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/reload.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/settings.svg"
+        "${PROJECT_SOURCE_DIR}/resources/licenses/THIRD_PARTY_NOTICES.md")
 
 # --- trimark_app ------------------------------------------------------------
 qt_add_library(trimark_app STATIC app/Application.cpp)
