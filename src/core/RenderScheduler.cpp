@@ -9,6 +9,7 @@
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <algorithm>
+#include <atomic>
 #include <utility>
 
 namespace {
@@ -67,6 +68,7 @@ void RenderScheduler::requestRender(const QString& markdown,
     pending_.documentPath = documentPath;
     pending_.rootPath = rootPath;
     pendingGeneration_ = ++generation_;
+    latestGeneration_.store(pendingGeneration_, std::memory_order_release);
 
     if (immediate) {
         timer_.stop();
@@ -83,9 +85,14 @@ void RenderScheduler::startRender()
     }
 
     runningGeneration_ = pendingGeneration_;
+    const quint64 taskGeneration = pendingGeneration_;
     std::shared_ptr<const RenderPipeline> pipeline = pipeline_;
     const ext::RenderInput input = pending_;
-    watcher_.setFuture(QtConcurrent::run(&pool_, [pipeline, input] {
+    watcher_.setFuture(QtConcurrent::run(&pool_, [this, pipeline, input, taskGeneration] {
+        // Safe: ~RenderScheduler() calls pool_.waitForDone() before members die.
+        if (taskGeneration != latestGeneration_.load(std::memory_order_acquire)) {
+            return RenderResult{}; // superseded while queued; result is dropped
+        }
         return pipeline->render(input);
     }));
 }

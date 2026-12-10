@@ -12,6 +12,7 @@
 #include <QThreadPool>
 #include <QTimer>
 
+#include <atomic>
 #include <memory>
 
 namespace trimark::core {
@@ -58,6 +59,7 @@ private:
     quint64 generation_{0};
     quint64 pendingGeneration_{0};
     quint64 runningGeneration_{0};
+    std::atomic<quint64> latestGeneration_{0};
     QTimer timer_;
     QThreadPool pool_;
     QFutureWatcher<RenderResult> watcher_;
