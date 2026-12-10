@@ -166,7 +166,9 @@ public:
                           "+(document.querySelector(\"#content h1\")?\"h1\":\"\");})()");
 }
 
-/** @brief Renders @p markdown through the front matter pipeline stages. */[[nodiscard]] RenderResult renderFrontmatter(const QString& markdown, const QString& documentPath,
+/** @brief Renders @p markdown through the front matter pipeline stages. */
+[[nodiscard]] RenderResult renderFrontmatter(const QString& markdown,
+                                             const QString& documentPath,
                                              const QString& rootPath)
 {
     trimark::core::ExtensionRegistry registry;

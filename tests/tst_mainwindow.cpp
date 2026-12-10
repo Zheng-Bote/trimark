@@ -930,7 +930,7 @@ void TestMainWindow::outlineFollowsTheDocument()
     clickFile(QStringLiteral("note.md"));
 
     QTRY_VERIFY_WITH_TIMEOUT(outline->outline().size() == 1, 20000);
-    QCOMPARE(outline->outline().first().text, QStringLiteral("Hello"));
+    QCOMPARE(outline->outline().constFirst().text, QStringLiteral("Hello"));
 
     // A new heading appears after the preview render delay.
     QPlainTextEdit* editor = window->sourceEditor()->editor();
@@ -943,7 +943,7 @@ void TestMainWindow::outlineFollowsTheDocument()
     // Another document replaces the outline.
     clickFile(QStringLiteral("a.md"));
     QTRY_VERIFY_WITH_TIMEOUT(outline->outline().size() == 1, 20000);
-    QCOMPARE(outline->outline().first().text, QStringLiteral("A"));
+    QCOMPARE(outline->outline().constFirst().text, QStringLiteral("A"));
 
     // Reload reads the file again and follows its headings.
     QVERIFY(trimark::test::writeFile(dir_->path() + QStringLiteral("/a.md"),

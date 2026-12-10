@@ -13,7 +13,8 @@ QString headingSlug(QStringView text)
 {
     QString slug;
     slug.reserve(text.size());
-    for (const QChar character : text.toString().toLower()) {
+    const QString lowered = text.toString().toLower();
+    for (const QChar character : lowered) {
         if (character.isLetterOrNumber() || character == QLatin1Char('-')
             || character == QLatin1Char('_')) {
             slug.append(character);
