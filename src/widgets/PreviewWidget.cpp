@@ -5,6 +5,7 @@
  */
 #include "widgets/PreviewWidget.hpp"
 
+#include "core/SettingsManager.hpp"
 #include "widgets/PreviewBridge.hpp"
 #include "widgets/PreviewPage.hpp"
 #include "widgets/PreviewSchemeHandler.hpp"
@@ -25,6 +26,7 @@
 #include <QWebEngineSettings>
 #include <QWebEngineView>
 
+#include <algorithm>
 #include <utility>
 
 namespace {
@@ -68,6 +70,8 @@ PreviewWidget::PreviewWidget(QWidget* parent)
     , page_(new PreviewPage(profile_, this))
     , channel_(new QWebChannel(this))
     , bridge_(nullptr)
+    , fontSize_(core::SettingsManager::kPreviewFontSizeDefault)
+    , showFrontmatter_(true)
 {
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -127,6 +131,33 @@ void PreviewWidget::applyTheme(core::Theme theme)
     theme_ = theme;
     rebuildAssets();
     publishBridgeState();
+}
+
+void PreviewWidget::setFontSize(int pixels)
+{
+    const int clamped =
+        std::clamp(pixels, core::SettingsManager::kPreviewFontSizeMin,
+                   core::SettingsManager::kPreviewFontSizeMax);
+    if (fontSize_ == clamped) {
+        return;
+    }
+    fontSize_ = clamped;
+    ensureBridge();
+    if (bridge_) {
+        bridge_->setFontSize(fontSize_);
+    }
+}
+
+void PreviewWidget::setShowFrontmatter(bool show)
+{
+    if (showFrontmatter_ == show) {
+        return;
+    }
+    showFrontmatter_ = show;
+    ensureBridge();
+    if (bridge_) {
+        bridge_->setShowFrontmatter(showFrontmatter_);
+    }
 }
 
 void PreviewWidget::setContent(const core::RenderResult& result)
@@ -317,6 +348,8 @@ void PreviewWidget::createBridge()
     bridge->setHtml(contentHtml_);
     bridge->setStyles(styleUrls_);
     bridge->setScripts(scriptUrls_);
+    bridge->setFontSize(fontSize_);
+    bridge->setShowFrontmatter(showFrontmatter_);
 
     connect(bridge, &QObject::destroyed, this, [this] {
         if (destroying_) {

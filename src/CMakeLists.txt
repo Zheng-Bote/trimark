@@ -74,13 +74,14 @@ target_link_libraries(
 trimark_set_warnings(trimark_widgets)
 set_target_properties(trimark_widgets PROPERTIES AUTOMOC ON)
 
-# Preview shell and script, served by PreviewSchemeHandler.
+# Preview shell, script and stylesheet, served by PreviewSchemeHandler.
 qt_add_resources(
   trimark_widgets "trimark_resources"
   PREFIX "/"
   BASE "${PROJECT_SOURCE_DIR}/resources"
   FILES "${PROJECT_SOURCE_DIR}/resources/preview/shell.html"
-        "${PROJECT_SOURCE_DIR}/resources/preview/preview.js")
+        "${PROJECT_SOURCE_DIR}/resources/preview/preview.js"
+        "${PROJECT_SOURCE_DIR}/resources/preview/preview.css")
 
 # --- trimark_ui -------------------------------------------------------------
 qt_add_library(

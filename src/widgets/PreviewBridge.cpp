@@ -29,6 +29,16 @@ QStringList PreviewBridge::scripts() const
     return scriptUrls_;
 }
 
+int PreviewBridge::fontSize() const
+{
+    return fontSize_;
+}
+
+bool PreviewBridge::showFrontmatter() const
+{
+    return showFrontmatter_;
+}
+
 void PreviewBridge::setHtml(const QString& html)
 {
     if (html_ == html) {
@@ -54,6 +64,24 @@ void PreviewBridge::setScripts(const QStringList& scriptUrls)
     }
     scriptUrls_ = scriptUrls;
     Q_EMIT scriptsChanged(scriptUrls_);
+}
+
+void PreviewBridge::setFontSize(int pixels)
+{
+    if (fontSize_ == pixels) {
+        return;
+    }
+    fontSize_ = pixels;
+    Q_EMIT fontSizeChanged(fontSize_);
+}
+
+void PreviewBridge::setShowFrontmatter(bool show)
+{
+    if (showFrontmatter_ == show) {
+        return;
+    }
+    showFrontmatter_ = show;
+    Q_EMIT showFrontmatterChanged(showFrontmatter_);
 }
 
 } // namespace trimark::widgets

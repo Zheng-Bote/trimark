@@ -92,6 +92,7 @@ PreviewSchemeHandler::Resolution PreviewSchemeHandler::resolve(const QUrl& url,
         static const QStringList fixedPaths{
             QStringLiteral("/preview/shell.html"),
             QStringLiteral("/preview/preview.js"),
+            QStringLiteral("/preview/preview.css"),
             QStringLiteral("/qtwebchannel/qwebchannel.js"),
         };
         if (!fixedPaths.contains(path) && !assetPaths.contains(path)) {

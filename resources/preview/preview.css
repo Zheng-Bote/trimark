@@ -1,0 +1,50 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * TriMark preview typography and front matter block. The sheet is linked
+ * statically in the head of shell.html and served from trimark://app, so it
+ * loads before preview.js appends the theme sheets. Every rule therefore uses
+ * the id specificity of the document body to win over github-markdown-css
+ * regardless of the later link order.
+ */
+#content.markdown-body {
+  box-sizing: border-box;
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 24px 32px;
+  font-size: var(--trimark-font-size, 15px);
+}
+
+@media (max-width: 600px) {
+  #content.markdown-body {
+    padding: 16px;
+  }
+}
+
+#content.markdown-body .trimark-frontmatter {
+  margin: 0 0 16px;
+  padding: 8px 12px;
+  border: 1px solid var(--borderColor-default, #d1d9e0);
+  border-radius: 6px;
+  color: var(--fgColor-muted, #59636e);
+  font-size: 0.85em;
+}
+
+#content.markdown-body .trimark-frontmatter > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+#content.markdown-body .trimark-frontmatter table {
+  width: auto;
+  max-width: 100%;
+  margin: 8px 0 0;
+  font-size: 1em;
+}
+
+#content.markdown-body .trimark-frontmatter pre {
+  margin: 8px 0 0;
+}
+
+#content.markdown-body.trimark-hide-frontmatter .trimark-frontmatter {
+  display: none;
+}
