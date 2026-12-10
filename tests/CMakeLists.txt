@@ -5,9 +5,20 @@
 #   // <feature-slug> AC-<n>: <what the test checks>
 find_package(Qt6 REQUIRED COMPONENTS Test)
 
-# Example once trimark_core exists:
-#   qt_add_executable(tst_markdownrenderer tst_markdownrenderer.cpp)
-#   target_link_libraries(tst_markdownrenderer PRIVATE trimark_core Qt6::Test)
-#   trimark_set_warnings(tst_markdownrenderer)
-#   add_test(NAME tst_markdownrenderer COMMAND tst_markdownrenderer)
-# Test slots use Q_SLOTS (QT_NO_KEYWORDS is set by trimark_set_warnings).
+function(trimark_add_test test_name)
+  qt_add_executable(${test_name} ${test_name}.cpp)
+  target_link_libraries(${test_name} PRIVATE trimark_core Qt6::Test)
+  trimark_set_warnings(${test_name})
+  set_target_properties(${test_name} PROPERTIES MACOSX_BUNDLE OFF)
+  add_test(NAME ${test_name} COMMAND ${test_name})
+  set_tests_properties(${test_name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endfunction()
+
+trimark_add_test(tst_textcodec)
+trimark_add_test(tst_documentmanager)
+trimark_add_test(tst_markdownrenderer)
+trimark_add_test(tst_localurlrewriter)
+trimark_add_test(tst_resourcepolicy)
+trimark_add_test(tst_linkpolicy)
+trimark_add_test(tst_renderscheduler)
+trimark_add_test(tst_extensionregistry)
