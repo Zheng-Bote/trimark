@@ -10,8 +10,18 @@
 #include <QWidget>
 
 #include <algorithm>
+#include <cmath>
 
 namespace trimark::ui {
+
+namespace {
+
+[[nodiscard]] bool isVisible(const std::vector<core::PanelId>& visible, core::PanelId id)
+{
+    return std::find(visible.begin(), visible.end(), id) != visible.end();
+}
+
+} // namespace
 
 LayoutManager::LayoutManager(QSplitter* splitter, std::array<QWidget*, 3> panels,
                              QObject* parent)
@@ -43,14 +53,54 @@ void LayoutManager::captureSizes(core::LayoutState& state) const
     }
 
     const std::vector<core::PanelId> visible = core::visiblePanels(state);
+    if (visible.size() < 2) {
+        // A single panel fills the splitter without a handle to drag; its stored
+        // size is a relative weight and must not absorb the whole window width.
+        return;
+    }
+
+    int capturedSum = 0;
+    int storedSum = 0;
+    std::size_t lastVisible = 0;
     for (std::size_t i = 0; i < state.order.size(); ++i) {
         const core::PanelId id = state.order[i];
-        if (std::find(visible.begin(), visible.end(), id) == visible.end()) {
+        if (!isVisible(visible, id)) {
             continue;
         }
-        const int size = splitterSizes.at(static_cast<qsizetype>(i));
-        if (size > 0) {
-            state.sizes[id] = size;
+        lastVisible = i;
+        capturedSum += std::max(splitterSizes.at(static_cast<qsizetype>(i)), 0);
+        const auto stored = state.sizes.find(id);
+        storedSum += stored != state.sizes.end() ? std::max(stored->second, 0) : 0;
+    }
+    if (capturedSum <= 0) {
+        return;
+    }
+    if (storedSum <= 0) {
+        storedSum = capturedSum;
+    }
+
+    // Scale the captured widths back to the previous sum of the visible panels:
+    // a manual split keeps its ratio, the hidden panel keeps its stored width and
+    // switching 3 -> 2 -> 3 (or 3 -> 1 -> 3) cannot drift.
+    int assigned = 0;
+    for (std::size_t i = 0; i < state.order.size(); ++i) {
+        const core::PanelId id = state.order[i];
+        if (!isVisible(visible, id)) {
+            continue;
+        }
+        int scaled = 0;
+        if (i == lastVisible) {
+            // The last visible panel absorbs the rounding remainder of the others.
+            scaled = std::max(storedSum - assigned, 1);
+        } else {
+            const int raw = std::max(splitterSizes.at(static_cast<qsizetype>(i)), 0);
+            scaled = std::max(
+                static_cast<int>(std::lround(static_cast<double>(raw) * storedSum / capturedSum)),
+                0);
+            assigned += scaled;
+        }
+        if (scaled > 0) {
+            state.sizes[id] = scaled;
         }
     }
 }

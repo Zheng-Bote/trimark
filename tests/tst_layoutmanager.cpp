@@ -31,6 +31,9 @@ private Q_SLOTS:
     void appliesConfiguredOrderAndKeepsEveryWidth();
     void hidesPanelsWithoutRecreatingThem();
     void hiddenPanelKeepsItsStoredSize();
+    void singlePanelRoundTripKeepsEveryWidth();
+    void twoPanelRoundTripKeepsEveryWidth();
+    void manualSplitInTwoPanelModeSurvivesARoundTrip();
 
 private:
     [[nodiscard]] QWidget* panel(PanelId id) const;
@@ -176,15 +179,91 @@ void TestLayoutManager::hiddenPanelKeepsItsStoredSize()
     state.sizes[PanelId::Source] = 380;
     manager_->apply(state);
     QTRY_VERIFY(widthOf(PanelId::Explorer) > 0);
-    const int explorerWidth = widthOf(PanelId::Explorer);
-    const int sourceWidth = widthOf(PanelId::Source);
+    const LayoutState visible = manager_->state();
 
     manager_->apply(trimark::core::withMode(manager_->state(), LayoutMode::PreviewOnly));
     QVERIFY(!panel(PanelId::Explorer)->isVisible());
 
     const LayoutState hidden = manager_->state();
-    QCOMPARE(hidden.sizes.at(PanelId::Explorer), explorerWidth);
-    QCOMPARE(hidden.sizes.at(PanelId::Source), sourceWidth);
+    QCOMPARE(hidden.sizes.at(PanelId::Explorer), visible.sizes.at(PanelId::Explorer));
+    QCOMPARE(hidden.sizes.at(PanelId::Source), visible.sizes.at(PanelId::Source));
+}
+
+// mvp-reader-3-layout AC-2: switching 3 -> 1 -> 3 any number of times restores
+// the original widths; the single visible panel never absorbs the full window.
+void TestLayoutManager::singlePanelRoundTripKeepsEveryWidth()
+{
+    LayoutState state = trimark::core::defaultLayout();
+    state.sizes[PanelId::Explorer] = 200;
+    state.sizes[PanelId::Preview] = 400;
+    state.sizes[PanelId::Source] = 300;
+    manager_->apply(state);
+    QTRY_VERIFY(widthOf(PanelId::Explorer) > 0);
+
+    const int explorerWidth = widthOf(PanelId::Explorer);
+    const int previewWidth = widthOf(PanelId::Preview);
+    const int sourceWidth = widthOf(PanelId::Source);
+
+    for (int round = 0; round < 3; ++round) {
+        manager_->apply(
+            trimark::core::withMode(manager_->state(), LayoutMode::PreviewOnly));
+        QVERIFY(!panel(PanelId::Explorer)->isVisible());
+        QVERIFY(!panel(PanelId::Source)->isVisible());
+
+        manager_->apply(trimark::core::withMode(manager_->state(), LayoutMode::All));
+        QVERIFY(qAbs(widthOf(PanelId::Explorer) - explorerWidth) <= 8);
+        QVERIFY(qAbs(widthOf(PanelId::Preview) - previewWidth) <= 8);
+        QVERIFY(qAbs(widthOf(PanelId::Source) - sourceWidth) <= 8);
+    }
+}
+
+// mvp-reader-3-layout AC-2: switching 3 -> 2 -> 3 any number of times restores
+// the original widths instead of shrinking the hidden panel on every switch.
+void TestLayoutManager::twoPanelRoundTripKeepsEveryWidth()
+{
+    LayoutState state = trimark::core::defaultLayout();
+    state.sizes[PanelId::Explorer] = 200;
+    state.sizes[PanelId::Preview] = 400;
+    state.sizes[PanelId::Source] = 300;
+    manager_->apply(state);
+    QTRY_VERIFY(widthOf(PanelId::Explorer) > 0);
+
+    const int explorerWidth = widthOf(PanelId::Explorer);
+    const int previewWidth = widthOf(PanelId::Preview);
+    const int sourceWidth = widthOf(PanelId::Source);
+
+    for (int round = 0; round < 3; ++round) {
+        manager_->apply(
+            trimark::core::withMode(manager_->state(), LayoutMode::PreviewSource));
+        QVERIFY(!panel(PanelId::Explorer)->isVisible());
+
+        manager_->apply(trimark::core::withMode(manager_->state(), LayoutMode::All));
+        QVERIFY(qAbs(widthOf(PanelId::Explorer) - explorerWidth) <= 8);
+        QVERIFY(qAbs(widthOf(PanelId::Preview) - previewWidth) <= 8);
+        QVERIFY(qAbs(widthOf(PanelId::Source) - sourceWidth) <= 8);
+    }
+}
+
+// mvp-reader-3-layout AC-2: a manual split in the two-panel mode keeps its ratio
+// across a round trip through the three-panel mode.
+void TestLayoutManager::manualSplitInTwoPanelModeSurvivesARoundTrip()
+{
+    manager_->apply(trimark::core::defaultLayout());
+    manager_->apply(trimark::core::withMode(manager_->state(), LayoutMode::PreviewSource));
+    QTRY_VERIFY(widthOf(PanelId::Preview) > 0);
+
+    splitter_->setSizes(QList<int>{0, 300, 500});
+    QTRY_VERIFY(widthOf(PanelId::Preview) > 0);
+    QTRY_VERIFY(widthOf(PanelId::Source) > 0);
+    const int previewWidth = widthOf(PanelId::Preview);
+    const int sourceWidth = widthOf(PanelId::Source);
+    QVERIFY(previewWidth != sourceWidth);
+
+    manager_->apply(trimark::core::withMode(manager_->state(), LayoutMode::All));
+    manager_->apply(trimark::core::withMode(manager_->state(), LayoutMode::PreviewSource));
+
+    QVERIFY(qAbs(widthOf(PanelId::Preview) - previewWidth) <= 8);
+    QVERIFY(qAbs(widthOf(PanelId::Source) - sourceWidth) <= 8);
 }
 
 QTEST_MAIN(TestLayoutManager)
