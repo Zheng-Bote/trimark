@@ -176,6 +176,7 @@ private:
 
     void requestOpenFile(const QString& path, bool switchRootIfOutside);
     void performOpen(const QString& path, bool switchRootIfOutside);
+    void startLoad(const QString& path);
     void setRootFolder(const QString& path);
     void startSave(core::SaveMode mode);
     void finishPendingAction();

@@ -506,7 +506,11 @@ bool MainWindow::confirmDiscardIfDirty(const QString& question, const QString& c
         return false;
     }
     modalDialogActive_ = false;
-    finishModalDialogs();
+    if (!confirmed) {
+        // Rule 5: only a declined confirmation ends its flow here; a confirmed
+        // reload cancels the watcher result it supersedes.
+        finishModalDialogs();
+    }
     return confirmed;
 }
 
@@ -638,10 +642,12 @@ QString MainWindow::askSaveAsPath()
         return {};
     }
     modalDialogActive_ = false;
-    // Rule 5: a cancelled Save As is a closed dialog like any other and must
-    // still re-evaluate watcher results that arrived while it was open.
-    finishModalDialogs();
-    if (self.isNull() || path.isEmpty()) {
+    if (path.isEmpty()) {
+        // Rule 5: a cancelled Save As is a closed dialog like any other and must
+        // still re-evaluate watcher results that arrived while it was open. A
+        // confirmed Save As is re-evaluated after saved/saveFailed instead, so
+        // the save it authorises is never replaced by a reload.
+        finishModalDialogs();
         return {};
     }
 
@@ -676,8 +682,10 @@ QString MainWindow::askSaveAsPath()
             return {};
         }
         modalDialogActive_ = false;
-        finishModalDialogs();
         if (!replace) {
+            // Rule 5: the declined Replace closes the dialog without a save, so
+            // a deferred watcher result is re-evaluated right here.
+            finishModalDialogs();
             return {};
         }
     }
@@ -703,10 +711,24 @@ void MainWindow::reloadCurrentDocument()
     }
     // Rule 3: a reload drops queued saves and stops the auto-save timer.
     autoSaveController_->cancelPending();
+    // Rule 5: the confirmed reload replaces the document, so a deferred watcher
+    // result for it is obsolete.
     deferredExternalChange_ = false;
     deferredExternalChangePath_.clear();
-    sourceEditor_->setReadOnly(true); // rule 11: no edits into the replaced text
+    startLoad(path);
+}
+
+void MainWindow::startLoad(const QString& path)
+{
+    if (path.isEmpty()) {
+        return;
+    }
+    // Rule 11: a load owns the window. The editor holds the text that is about
+    // to be replaced, so it is read-only, and Save/Save As wait until the new
+    // document exists instead of being refused by the manager.
+    sourceEditor_->setReadOnly(true);
     documentManager_.open(path);
+    updateDocumentActions();
 }
 
 void MainWindow::persistSession()
@@ -870,8 +892,7 @@ void MainWindow::performOpen(const QString& path, bool switchRootIfOutside)
     autoSaveController_->cancelPending();
     deferredExternalChange_ = false;
     deferredExternalChangePath_.clear();
-    sourceEditor_->setReadOnly(true); // rule 11: no edits into the replaced text
-    documentManager_.open(QFileInfo(path).absoluteFilePath());
+    startLoad(QFileInfo(path).absoluteFilePath());
 }
 
 bool MainWindow::isInsideRoot(const QString& path) const
@@ -959,6 +980,9 @@ void MainWindow::handleSaveFailed(const QString& message)
         statusBar()->showMessage(message, 8000);
     }
     if (pendingAction_ == PendingAction::None) {
+        // Rule 5: a confirmed Save As that fails ends here; a watcher result
+        // that arrived while its dialog was open is re-evaluated now.
+        finishModalDialogs();
         return;
     }
     if (modalDialogActive_) {
@@ -1116,8 +1140,7 @@ void MainWindow::showConflictDialog()
         deferredExternalChange_ = false;
         deferredExternalChangePath_.clear();
         autoSaveController_->cancelPending();
-        sourceEditor_->setReadOnly(true); // rule 11: no edits into the reloaded text
-        documentManager_.open(dialogPath);
+        startLoad(dialogPath);
         break;
     case ConflictChoice::KeepMine:
         // Rule 5: the answer resolves the observed content, even one that
@@ -1195,7 +1218,7 @@ void MainWindow::handleExternalChange(bool hasLocalChanges)
     if (!hasLocalChanges) {
         // Rule 3: a reload drops queued saves and stops the auto-save timer.
         autoSaveController_->cancelPending();
-        documentManager_.open(path);
+        startLoad(path);
         return;
     }
 
@@ -1220,16 +1243,19 @@ void MainWindow::updateDocumentActions()
     const bool hasDocument = !documentManager_.currentPath().isEmpty();
     const bool readOnly = documentManager_.current().readOnly;
     const bool removed = documentManager_.isFileRemoved();
+    // Rule 11: while a load is pending the document being replaced is not what
+    // a save would belong to, so both save actions wait for the new document.
+    const bool loading = documentManager_.isLoadInFlight();
 
     if (reloadAction_ != nullptr) {
         reloadAction_->setEnabled(hasDocument);
     }
     if (saveAction_ != nullptr) {
-        saveAction_->setEnabled(hasDocument && !readOnly
+        saveAction_->setEnabled(hasDocument && !readOnly && !loading
                                 && (documentManager_.isDirty() || removed));
     }
     if (saveAsAction_ != nullptr) {
-        saveAsAction_->setEnabled(hasDocument && !readOnly);
+        saveAsAction_->setEnabled(hasDocument && !readOnly && !loading);
     }
 }
 
