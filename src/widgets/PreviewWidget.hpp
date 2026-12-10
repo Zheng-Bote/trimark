@@ -82,8 +82,12 @@ protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dragMoveEvent(QDragMoveEvent* event) override;
     void dropEvent(QDropEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
+    /** @brief Disables native drops on @p widget and intercepts its drag events. */
+    void watchDropTarget(QWidget* widget);
+    [[nodiscard]] bool watchesDropTarget(QWidget* widget) const;
     void rebuildAssets();
     void ensureBridge();
     void createBridge();
@@ -101,6 +105,9 @@ private:
     QStringList scriptUrls_;
     QStringList assetPaths_;
     QString contentHtml_;
+    // QPointer empties itself when a web-engine child is destroyed, without a
+    // callback that would run after this object's members are gone.
+    QList<QPointer<QWidget>> dropTargets_;
     bool destroying_{false};
 };
 

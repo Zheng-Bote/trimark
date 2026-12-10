@@ -9,10 +9,12 @@
 #include "widgets/PreviewPage.hpp"
 #include "widgets/PreviewSchemeHandler.hpp"
 
+#include <QChildEvent>
 #include <QDesktopServices>
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
 #include <QDropEvent>
+#include <QEvent>
 #include <QFileInfo>
 #include <QMimeData>
 #include <QTimer>
@@ -75,9 +77,11 @@ PreviewWidget::PreviewWidget(QWidget* parent)
     profile_->installUrlSchemeHandler(QByteArrayLiteral("trimark"), handler_);
 
     view_->setPage(page_);
-    view_->setAcceptDrops(false);
     view_->setContextMenuPolicy(Qt::NoContextMenu);
     setAcceptDrops(true);
+    // QWebEngineView renders through an internal focus proxy that accepts drops
+    // on its own; watch the view and every child so PreviewWidget alone decides.
+    watchDropTarget(view_);
 
     page_->setWebChannel(channel_);
     createBridge();
@@ -85,6 +89,10 @@ PreviewWidget::PreviewWidget(QWidget* parent)
     connect(page_, &PreviewPage::externalLinkRequested, this,
             [](const QUrl& url) { QDesktopServices::openUrl(url); });
     connect(page_, &PreviewPage::openFileRequested, this, &PreviewWidget::openFileRequested);
+    // The focus proxy is created lazily by the web engine.
+    connect(page_, &QWebEnginePage::loadFinished, this,
+            [this] { watchDropTarget(view_->focusProxy()); });
+    QTimer::singleShot(0, this, [this] { watchDropTarget(view_->focusProxy()); });
 
     rebuildAssets();
     publishBridgeState();
@@ -192,6 +200,71 @@ void PreviewWidget::dropEvent(QDropEvent* event)
 void PreviewWidget::handleUrlDrop(const QList<QUrl>& urls)
 {
     Q_EMIT urlsDropped(urls);
+}
+
+void PreviewWidget::watchDropTarget(QWidget* widget)
+{
+    if (widget == nullptr || watchesDropTarget(widget)) {
+        return;
+    }
+    dropTargets_.append(widget);
+    // The web view's internal widgets accept drops on their own. Disabling
+    // them lets the panel be the drop site; the filter also catches events that
+    // tests or the platform send directly to such a child.
+    widget->setAcceptDrops(false);
+    widget->installEventFilter(this);
+}
+
+bool PreviewWidget::watchesDropTarget(QWidget* widget) const
+{
+    if (widget == nullptr) {
+        return false;
+    }
+    for (const QPointer<QWidget>& target : dropTargets_) {
+        if (target.data() == widget) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool PreviewWidget::eventFilter(QObject* watched, QEvent* event)
+{
+    if (event->type() == QEvent::ChildAdded || event->type() == QEvent::ChildPolished) {
+        auto* childEvent = static_cast<QChildEvent*>(event);
+        if (auto* child = qobject_cast<QWidget*>(childEvent->child())) {
+            watchDropTarget(child);
+        }
+    }
+
+    auto* widget = qobject_cast<QWidget*>(watched);
+    if (!watchesDropTarget(widget)) {
+        return QWidget::eventFilter(watched, event);
+    }
+    switch (event->type()) {
+    case QEvent::DragEnter:
+    case QEvent::DragMove: {
+        auto* dragEvent = static_cast<QDragMoveEvent*>(event);
+        if (carriesUrls(dragEvent->mimeData())) {
+            dragEvent->acceptProposedAction();
+            return true;
+        }
+        break;
+    }
+    case QEvent::Drop: {
+        auto* dropEvent = static_cast<QDropEvent*>(event);
+        if (carriesUrls(dropEvent->mimeData())) {
+            const QList<QUrl> urls = dropEvent->mimeData()->urls();
+            dropEvent->acceptProposedAction();
+            handleUrlDrop(urls);
+            return true;
+        }
+        break;
+    }
+    default:
+        break;
+    }
+    return QWidget::eventFilter(watched, event);
 }
 
 void PreviewWidget::rebuildAssets()
