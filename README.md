@@ -13,6 +13,8 @@ delivered as four sdd features: `mvp-reader-1-core`, `mvp-reader-2-preview`,
 `mvp-reader-3-layout` and `mvp-reader-4-persistence` (this feature). The shared
 design lives in
 [`docs/notes/mvp-reader-architecture.md`](docs/notes/mvp-reader-architecture.md).
+Architecture: [`docs/arc42.md`](docs/arc42.md) (arc42, with diagrams in
+[`docs/architecture/`](docs/architecture/README.md)).
 
 This state completes the MVP: open a folder, select a Markdown file, edit it and
 see the GitHub-style preview update after a short pause while keeping its scroll

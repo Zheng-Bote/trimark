@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- arc42 architecture documentation (`docs/arc42.md`) with diagrams generated
+  from D2 and Structurizr sources under `docs/architecture/`; `render.sh`
+  re-creates the committed SVGs.
 - Persistence feature `mvp-reader-4-persistence`: `DocumentManager::save` and
   `saveAs` write atomically through `QSaveFile` on a one-thread pool, re-hash
   the file before writing (`SaveMode` Auto/Explicit/KeepMine), refuse read-only
