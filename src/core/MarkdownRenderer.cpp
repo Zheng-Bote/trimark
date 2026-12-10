@@ -10,6 +10,7 @@
 #include <QByteArray>
 #include <QFileInfo>
 #include <QHash>
+#include <QSet>
 
 #include <cmark-gfm-core-extensions.h>
 #include <cmark-gfm-extension_api.h>
@@ -122,21 +123,25 @@ void appendInlineText(cmark_node* node, QString& text)
 }
 
 /**
- * @brief Slug for the next heading, de-duplicated across the document.
+ * @brief Slug for the next heading, unique across the document.
  *
- * The first occurrence keeps its slug; later ones get `-1`, `-2`, ….
+ * The first occurrence keeps its slug; later ones get `-1`, `-2`, … as long as
+ * the candidate is still unused, so a heading that already ends in `-1` (or a
+ * numbered `# Foo 1`) cannot make two headings share one id.
  */
-[[nodiscard]] QString uniqueSlug(QHash<QString, int>& occurrences, const QString& text)
+[[nodiscard]] QString uniqueSlug(QHash<QString, int>& occurrences, QSet<QString>& used,
+                                 const QString& text)
 {
     const QString base = trimark::core::headingSlug(QStringView(text));
-    const auto found = occurrences.find(base);
-    if (found == occurrences.end()) {
-        occurrences.insert(base, 0);
-        return base;
+    QString candidate = base;
+    int suffix = occurrences.value(base, 0);
+    while (used.contains(candidate)) {
+        ++suffix;
+        candidate = base + QLatin1Char('-') + QString::number(suffix);
     }
-    const int next = *found + 1;
-    *found = next;
-    return base + QLatin1Char('-') + QString::number(next);
+    occurrences.insert(base, suffix);
+    used.insert(candidate);
+    return candidate;
 }
 
 /** @brief Inserts the anchor as the first child of @p heading. */
@@ -167,11 +172,13 @@ void insertAnchor(cmark_node* heading, const QString& slug)
 {
     trimark::core::Outline outline;
     QHash<QString, int> occurrences;
+    QSet<QString> used;
 
     IterPtr iterator(cmark_iter_new(document));
     if (!iterator) {
         return outline;
-    }    while (cmark_iter_next(iterator.get()) != CMARK_EVENT_DONE) {
+    }
+    while (cmark_iter_next(iterator.get()) != CMARK_EVENT_DONE) {
         cmark_node* node = cmark_iter_get_node(iterator.get());
         if (node == nullptr || cmark_iter_get_event_type(iterator.get()) != CMARK_EVENT_ENTER
             || cmark_node_get_type(node) != CMARK_NODE_HEADING) {
@@ -183,7 +190,7 @@ void insertAnchor(cmark_node* heading, const QString& slug)
         trimark::core::OutlineEntry entry;
         entry.level = cmark_node_get_heading_level(node);
         entry.text = simplifyWhitespace(text);
-        const QString slug = uniqueSlug(occurrences, entry.text);
+        const QString slug = uniqueSlug(occurrences, used, entry.text);
         entry.anchor = QStringLiteral("user-content-") + slug;
         entry.line = cmark_node_get_start_line(node);
         insertAnchor(node, slug);

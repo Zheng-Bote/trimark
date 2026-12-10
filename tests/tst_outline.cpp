@@ -10,7 +10,9 @@
 #include "extensions/FrontmatterExtension.hpp"
 
 #include <QRegularExpression>
+#include <QSet>
 #include <QString>
+#include <QStringList>
 #include <QTest>
 
 #include <memory>
@@ -56,6 +58,7 @@ private Q_SLOTS:
     void reducesInlineMarkupToPlainText();
     void showsInlineHtmlAsText();
     void insertsUniqueAnchorsAsTheFirstChild();
+    void slugsStayUniqueWhenNumberedHeadingsCollide();
     void anchorIdsNeedNoEscaping();
     void pipelineCarriesTheOutline();
     void frontmatterKeepsTheHeadingLines();
@@ -174,6 +177,43 @@ void TestOutline::insertsUniqueAnchorsAsTheFirstChild()
         QStringLiteral("<h1><a id=\"user-content-same\" class=\"trimark-anchor\" "
                        "aria-hidden=\"true\"></a>Same</h1>")));
     QVERIFY(rendered.html.contains(QStringLiteral("<a id=\"user-content-same-1\"")));
+}
+
+// document-outline AC-5: a heading whose own slug already ends in a number
+// cannot claim an id a duplicate counter would generate; every id stays unique
+// (GitHub's github-slugger behaviour).
+void TestOutline::slugsStayUniqueWhenNumberedHeadingsCollide()
+{
+    const auto anchorsOf = [](const RenderedMarkdown& rendered) {
+        QStringList anchors;
+        for (const OutlineEntry& entry : rendered.outline) {
+            anchors.append(entry.anchor);
+        }
+        return anchors;
+    };
+
+    // `# Foo`, `# Foo 1`, `# Foo`: the third heading counts past the taken id.
+    const RenderedMarkdown numberedMiddle =
+        render(QStringLiteral("# Foo\n\n# Foo 1\n\n# Foo\n"));
+    QCOMPARE(anchorsOf(numberedMiddle),
+             QStringList({QStringLiteral("user-content-foo"), QStringLiteral("user-content-foo-1"),
+                          QStringLiteral("user-content-foo-2")}));
+
+    // `# Foo`, `# Foo`, `# Foo 1`: the duplicate gets `-1`, so the numbered
+    // heading counts on from there.
+    const RenderedMarkdown numberedLast =
+        render(QStringLiteral("# Foo\n\n# Foo\n\n# Foo 1\n"));
+    QCOMPARE(anchorsOf(numberedLast),
+             QStringList({QStringLiteral("user-content-foo"), QStringLiteral("user-content-foo-1"),
+                          QStringLiteral("user-content-foo-1-1")}));
+
+    for (const RenderedMarkdown& rendered : {numberedMiddle, numberedLast}) {
+        const QStringList anchors = anchorsOf(rendered);
+        QCOMPARE(QSet<QString>(anchors.begin(), anchors.end()).size(), anchors.size());
+        for (const QString& anchor : anchors) {
+            QVERIFY(rendered.html.contains(QStringLiteral("<a id=\"") + anchor + QLatin1Char('"')));
+        }
+    }
 }
 
 // document-outline AC-6: an anchor id consists only of letters, digits, `-`
