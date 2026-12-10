@@ -195,7 +195,14 @@ cmark-gfm's safe mode empties `javascript:`, `vbscript:`, `file:` and `data:` UR
 - `MainWindow` resolves an external change: no local changes → reload; local changes → `AutoSaveController::pause()` and **one** conflict dialog at a time (guard flag; further notifications while it is open only update the observed hash) with "Reload from disk" / "Keep my version". "Keep my version" saves **immediately**, authorised for the observed disk hash. File removed → status-bar warning, auto save paused, content kept; the user can use Save (recreates the file) or Save As.
 - `AutoSaveController`: single-shot `QTimer` restarted on each edit (default 2000 ms, setting `editor/autosaveDelayMs`, 500–60000). It does nothing while paused or read-only.
 - **File switch:** if dirty, save first; switch only after a successful save. On failure (error, conflict, removed) ask: "Save As…" / "Discard changes" / "Cancel" (Cancel stays on the current file).
-- **Quit:** `MainWindow::closeEvent` — if dirty or a save is in flight: `event->ignore()`, save, and close when the save succeeded; on failure the same three-way dialog. No saving in `aboutToQuit`.
+- **Quit:** `MainWindow::closeEvent` — if dirty or a save is in flight: `event->ignore()`, save, and close when the save succeeded; on failure the same three-way dialog. No saving in `aboutToQuit`. This replaces the "Discard unsaved changes and quit?" question of `mvp-reader-3-layout`; the same path serves window close, File → Exit and the macOS application-menu Quit (Cmd+Q).
+- **Reload** keeps its rule from `mvp-reader-3-layout`: it is the explicit "discard and re-read" action, so with unsaved changes it asks "Discard unsaved changes and reload?" and never saves first.
+- **Opening another file** (explorer, preview link, drop) counts as a file switch: save first, then switch.
+- **Save / Save As availability:** both disabled when no document is open; both disabled for a read-only document (its text contains replacement characters, writing it anywhere would lose data). Save is enabled when the document is dirty or its file was removed.
+- **Save As:** `QFileDialog::getSaveFileName` starting in the document's directory, filter Markdown (`*.md *.markdown *.mdown`); a name without one of these suffixes gets `.md`. Overwriting an existing file is confirmed by the dialog. After success the document's path, watcher and title switch to the new file; if the new file lies outside the opened root, its directory becomes the new root (as for drops). The format (BOM, line endings) is kept.
+- **Auto save resumes** after a successful Save or Save As, after "Reload from disk" and after "Keep my version" has been saved; it stays paused while a conflict dialog is open or the file is removed.
+- **Window title:** `<file name>[*] — TriMark` with `setWindowModified(dirty)`; without a document just `TriMark`.
+- Dialogs (conflict, three-way, Save As) go through an injectable interface in `MainWindow` (as the confirmation of `mvp-reader-3-layout`), so tests never block on a modal dialog.
 
 ### Explorer and drag & drop
 
@@ -263,6 +270,8 @@ Enums (`enum class`): `PanelId {Explorer, Preview, Source}`, `LayoutMode {Explor
 | `preview/debounceMs` | int 300–500 | 300 |
 
 No other persistence; no migrations needed.
+
+**Translations:** source language English. `i18n/trimark_de.ts` is complete (no `type="unfinished"`, no empty translation); `i18n/trimark_en.ts` holds only plural forms where needed. `Application` installs the Qt translator for `QLocale::system()` (`qtbase`) and the TriMark translator from the embedded `.qm` files; an unknown locale falls back to English. A test parses both `.ts` files for unfinished or empty entries and loads the German `.qm` to check a sample of UI strings.
 
 ## Testing conventions
 

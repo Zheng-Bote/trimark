@@ -2,7 +2,7 @@
 feature: mvp-reader-4-persistence
 status: active
 archive-after:
-touches: ["src/core/**", "src/ui/**", "src/widgets/**", "src/app/**", "i18n/**", "tests/**", "README.md", "CHANGELOG.md", "docs/arc42.md"]
+touches: ["src/core/**", "src/ui/**", "src/widgets/**", "src/app/**", "i18n/**", "tests/**", "README.md", "CHANGELOG.md", "CMakeLists.txt", "src/CMakeLists.txt", "resources/**", "cmake/**"]
 ---
 
 # Tech Spec — MVP 4 — saving, file watching, drag & drop and translations (`mvp-reader-4-persistence`)
@@ -11,7 +11,7 @@ Setzt das PRD `docs/prd/mvp-reader-4-persistence.md` um. Die Verfassung hat Vorr
 
 ## Architektur
 
-This feature implements the following sections of the shared architecture `docs/notes/mvp-reader-architecture.md`; they are binding for this feature as part of this Tech Spec: "Document handling" (save, watcher, conflict, auto save, file switch, quit), "Explorer and drag & drop" (drops), "Schnittstellen" (Save / Save As shortcuts), "Testing conventions".
+This feature implements the following sections of the shared architecture `docs/notes/mvp-reader-architecture.md`; they are binding for this feature as part of this Tech Spec: "Document handling" (save, watcher, conflict, auto save, file switch, quit, reload, Save As, title, dialogs), "Menus, settings and dialogs" (Reload and Exit as amended by "Document handling"), "Explorer and drag & drop" (drops), "Schnittstellen" (Save / Save As shortcuts), "Datenmodell" (translations), "Testing conventions".
 
 ## Schnittstellen
 

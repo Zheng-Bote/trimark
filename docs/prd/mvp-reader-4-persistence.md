@@ -2,7 +2,7 @@
 feature: mvp-reader-4-persistence
 status: active
 archive-after:
-touches: ["src/core/**", "src/ui/**", "src/widgets/**", "src/app/**", "i18n/**", "tests/**", "README.md", "CHANGELOG.md", "docs/arc42.md"]
+touches: ["src/core/**", "src/ui/**", "src/widgets/**", "src/app/**", "i18n/**", "tests/**", "README.md", "CHANGELOG.md", "CMakeLists.txt", "src/CMakeLists.txt", "resources/**", "cmake/**"]
 ---
 
 # PRD — MVP 4 — saving, file watching, drag & drop and translations (`mvp-reader-4-persistence`)
@@ -28,12 +28,13 @@ Part of the TriMark MVP (split of the former feature `mvp-reader` on 2026-12-10)
 - `QFileSystemWatcher`, self-change detection, conflict dialog, deleted-file handling.
 - Drag & drop of one Markdown file, forwarded from editor and preview.
 - Complete `i18n/trimark_de.ts` and `i18n/trimark_en.ts`, translator installation.
-- README platform notes, `docs/arc42.md` diagrams.
+- README platform notes.
 
 ## Nicht-Ziele
 
 - Packaging (DMG, AppImage, MSI) and the three-OS CI matrix (separate features).
 - Find & replace, tabs, scroll synchronisation.
+- Architecture documentation (`docs/arc42.md`, diagrams): written by the architect separately.
 
 ## Akzeptanzkriterien
 
