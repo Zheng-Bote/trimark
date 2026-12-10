@@ -81,6 +81,7 @@ private Q_SLOTS:
     void saveAsToTheSameFileKeepsThePreSaveCheck();
     void openStoresTheAbsoluteCleanedPath();
     void savesFiveMegabytesOffTheGuiThread();
+    void failedSaveDropsAQueuedPlainSave();
 
 private:
     void openPath(DocumentManager& manager, const QString& path);
@@ -778,6 +779,42 @@ void TestDocumentManager::savesFiveMegabytesOffTheGuiThread()
     QVERIFY2(guiTicks > 0, "the GUI thread must keep processing events during the save");
     QVERIFY(!manager.isDirty());
     QCOMPARE(QFileInfo(path).size(), qint64(5 * 1024 * 1024));
+}
+
+// mvp-reader-4-persistence AC-1: a save that fails drops a queued plain save,
+// so one failure shows one dialog; a queued Save As still runs afterwards.
+void TestDocumentManager::failedSaveDropsAQueuedPlainSave()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("doc.md"));
+    const QString target = dir.filePath(QStringLiteral("target.md"));
+    QVERIFY(trimark::test::writeFile(path, QByteArray("original\n")));
+
+    DocumentManager manager;
+    openPath(manager, path);
+    QVERIFY(trimark::test::writeFile(path, QByteArray("external\n")));
+    manager.setText(QStringLiteral("mine\n"));
+
+    QSignalSpy failed(&manager, &DocumentManager::saveFailed);
+    manager.save(SaveMode::Explicit);
+    manager.save(SaveMode::Explicit); // queued behind the failing save
+    QTRY_COMPARE(failed.count(), 1);
+    QElapsedTimer waited;
+    waited.start();
+    QTRY_VERIFY_WITH_TIMEOUT(waited.elapsed() >= 400, 2000);
+    QCOMPARE(failed.count(), 1);
+    QCOMPARE(readBytes(path), QByteArray("external\n"));
+    QVERIFY(!manager.isSaveInFlight());
+
+    // A Save As is not dropped by the failure and still runs.
+    QSignalSpy saved(&manager, &DocumentManager::saved);
+    manager.save(SaveMode::Explicit); // fails again, drops the plain queue
+    manager.saveAs(target);
+    QTRY_COMPARE(saved.count(), 1);
+    QCOMPARE(failed.count(), 2);
+    QCOMPARE(readBytes(target), QByteArray("mine\n"));
+    QCOMPARE(readBytes(path), QByteArray("external\n"));
 }
 
 void TestDocumentManager::openPath(DocumentManager& manager, const QString& path)
