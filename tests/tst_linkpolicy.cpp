@@ -1,0 +1,212 @@
+/**
+ * SPDX-License-Identifier: Apache-2.0
+ * @file tst_linkpolicy.cpp
+ * @brief Tests for preview link classification.
+ */
+#include "core/LinkPolicy.hpp"
+
+#include "core/PreviewUrl.hpp"
+
+#include "TestFiles.hpp"
+
+#include <QDir>
+#include <QString>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QUrl>
+
+#include <memory>
+
+using trimark::core::LinkPolicy;
+using trimark::core::PreviewUrl;
+
+class TestLinkPolicy : public QObject {
+    Q_OBJECT
+
+private Q_SLOTS:
+    void init();
+    void cleanup();
+
+    void classifiesExternalUrls();
+    void classifiesInPageFragment();
+    void classifiesLocalMarkdownAbsolutePath();
+    void classifiesAllMarkdownExtensions();
+    void classifiesCaseInsensitiveExtension();
+    void classifiesTrimarkLinkUrl();
+    void classifiesFileUrl();
+    void classifiesRelativePathAgainstRoot();
+    void rejectsPathOutsideRoot();
+    void rejectsParentEscape();
+    void rejectsNonMarkdown();
+    void rejectsUncAndFileHost();
+    void rejectsUncInsideTrimarkUrl();
+    void rejectsJavascriptAndData();
+    void rejectsMissingFile();
+    void rejectsImageUrl();
+
+private:
+    std::unique_ptr<QTemporaryDir> dir_;
+    QString root_;
+    QString docs_;
+};
+
+void TestLinkPolicy::init()
+{
+    dir_ = std::make_unique<QTemporaryDir>();
+    QVERIFY(dir_->isValid());
+
+    root_ = dir_->path() + QStringLiteral("/root");
+    docs_ = root_ + QStringLiteral("/docs");
+    QVERIFY(QDir().mkpath(docs_ + QStringLiteral("/sub")));
+    QVERIFY(trimark::test::writeFile(docs_ + QStringLiteral("/a.md"), QByteArray("# a\n")));
+    QVERIFY(trimark::test::writeFile(docs_ + QStringLiteral("/b.markdown"),
+                                     QByteArray("# b\n")));
+    QVERIFY(trimark::test::writeFile(docs_ + QStringLiteral("/c.mdown"), QByteArray("# c\n")));
+    QVERIFY(trimark::test::writeFile(docs_ + QStringLiteral("/UPPER.MD"),
+                                     QByteArray("# upper\n")));
+    QVERIFY(trimark::test::writeFile(docs_ + QStringLiteral("/sub/d.md"),
+                                     QByteArray("# d\n")));
+    QVERIFY(trimark::test::writeFile(docs_ + QStringLiteral("/note.txt"),
+                                     QByteArray("text\n")));
+    QVERIFY(trimark::test::writeFile(dir_->path() + QStringLiteral("/outside.md"),
+                                     QByteArray("# outside\n")));
+}
+
+void TestLinkPolicy::cleanup()
+{
+    dir_.reset();
+}
+
+// mvp-reader AC-15: http, https and mailto links are classified as External.
+void TestLinkPolicy::classifiesExternalUrls()
+{
+    QCOMPARE(LinkPolicy::classify(QStringLiteral("https://example.com"), root_).kind,
+             LinkPolicy::Kind::External);
+    QCOMPARE(LinkPolicy::classify(QStringLiteral("http://example.com"), root_).kind,
+             LinkPolicy::Kind::External);
+    QCOMPARE(LinkPolicy::classify(QStringLiteral("mailto:user@example.com"), root_).kind,
+             LinkPolicy::Kind::External);
+}
+
+// mvp-reader AC-15: a #fragment is an in-page navigation.
+void TestLinkPolicy::classifiesInPageFragment()
+{
+    QCOMPARE(LinkPolicy::classify(QStringLiteral("#section"), root_).kind,
+             LinkPolicy::Kind::InPage);
+}
+
+// mvp-reader AC-15: a Markdown file inside the root is a LocalMarkdown link.
+void TestLinkPolicy::classifiesLocalMarkdownAbsolutePath()
+{
+    const LinkPolicy::Result result = LinkPolicy::classify(docs_ + QStringLiteral("/a.md"), root_);
+    QCOMPARE(result.kind, LinkPolicy::Kind::LocalMarkdown);
+    QCOMPARE(result.path, QFileInfo(docs_ + QStringLiteral("/a.md")).canonicalFilePath());
+}
+
+// mvp-reader AC-15: .markdown and .mdown count as Markdown files.
+void TestLinkPolicy::classifiesAllMarkdownExtensions()
+{
+    QCOMPARE(LinkPolicy::classify(docs_ + QStringLiteral("/b.markdown"), root_).kind,
+             LinkPolicy::Kind::LocalMarkdown);
+    QCOMPARE(LinkPolicy::classify(docs_ + QStringLiteral("/c.mdown"), root_).kind,
+             LinkPolicy::Kind::LocalMarkdown);
+}
+
+// mvp-reader AC-15: the Markdown extension check is case-insensitive.
+void TestLinkPolicy::classifiesCaseInsensitiveExtension()
+{
+    QCOMPARE(LinkPolicy::classify(docs_ + QStringLiteral("/UPPER.MD"), root_).kind,
+             LinkPolicy::Kind::LocalMarkdown);
+}
+
+// mvp-reader AC-15: a trimark://doc/link URL is classified as LocalMarkdown.
+void TestLinkPolicy::classifiesTrimarkLinkUrl()
+{
+    const LinkPolicy::Result result =
+        LinkPolicy::classify(PreviewUrl::link(docs_ + QStringLiteral("/a.md")), root_);
+    QCOMPARE(result.kind, LinkPolicy::Kind::LocalMarkdown);
+}
+
+// mvp-reader AC-15: a file: URL without host is a LocalMarkdown link.
+void TestLinkPolicy::classifiesFileUrl()
+{
+    const QString fileUrl = QUrl::fromLocalFile(docs_ + QStringLiteral("/a.md")).toString();
+    QCOMPARE(LinkPolicy::classify(fileUrl, root_).kind, LinkPolicy::Kind::LocalMarkdown);
+}
+
+// mvp-reader AC-15: a relative path is resolved against the opened root.
+void TestLinkPolicy::classifiesRelativePathAgainstRoot()
+{
+    QCOMPARE(LinkPolicy::classify(QStringLiteral("a.md"), docs_).kind,
+             LinkPolicy::Kind::LocalMarkdown);
+}
+
+// mvp-reader AC-15: a Markdown file outside the opened root is blocked.
+void TestLinkPolicy::rejectsPathOutsideRoot()
+{
+    QCOMPARE(LinkPolicy::classify(dir_->path() + QStringLiteral("/outside.md"), root_).kind,
+             LinkPolicy::Kind::Blocked);
+}
+
+// mvp-reader AC-15: a parent escape is blocked even though the file exists.
+void TestLinkPolicy::rejectsParentEscape()
+{
+    QCOMPARE(LinkPolicy::classify(docs_ + QStringLiteral("/../outside.md"), root_).kind,
+             LinkPolicy::Kind::Blocked);
+}
+
+// mvp-reader AC-15: non-Markdown files inside the root are blocked.
+void TestLinkPolicy::rejectsNonMarkdown()
+{
+    QCOMPARE(LinkPolicy::classify(docs_ + QStringLiteral("/note.txt"), root_).kind,
+             LinkPolicy::Kind::Blocked);
+}
+
+// mvp-reader AC-15: UNC paths and file: URLs with a host are blocked.
+void TestLinkPolicy::rejectsUncAndFileHost()
+{
+    QCOMPARE(LinkPolicy::classify(QStringLiteral("//host/share/a.md"), root_).kind,
+             LinkPolicy::Kind::Blocked);
+    QCOMPARE(LinkPolicy::classify(QStringLiteral("\\\\host\\share\\a.md"), root_).kind,
+             LinkPolicy::Kind::Blocked);
+    QCOMPARE(LinkPolicy::classify(QStringLiteral("file://host/share/a.md"), root_).kind,
+             LinkPolicy::Kind::Blocked);
+}
+
+// mvp-reader AC-15: a UNC path hidden in a trimark link query is blocked before file access.
+void TestLinkPolicy::rejectsUncInsideTrimarkUrl()
+{
+    const QString uncUrl =
+        QStringLiteral("trimark://doc/link?path=%2F%2Fhost%2Fshare%2Fa.md");
+    QCOMPARE(LinkPolicy::classify(uncUrl, root_).kind, LinkPolicy::Kind::Blocked);
+    QCOMPARE(LinkPolicy::classify(QStringLiteral("trimark://doc/link?path=%5C%5Chost%5Cshare%5Ca.md"),
+                                  root_)
+                 .kind,
+             LinkPolicy::Kind::Blocked);
+}
+
+// mvp-reader AC-15: javascript: and data: URLs are blocked.
+void TestLinkPolicy::rejectsJavascriptAndData()
+{
+    QCOMPARE(LinkPolicy::classify(QStringLiteral("javascript:alert(1)"), root_).kind,
+             LinkPolicy::Kind::Blocked);
+    QCOMPARE(LinkPolicy::classify(QStringLiteral("data:text/html,hello"), root_).kind,
+             LinkPolicy::Kind::Blocked);
+}
+
+// mvp-reader AC-15: a missing Markdown file cannot be a LocalMarkdown link.
+void TestLinkPolicy::rejectsMissingFile()
+{
+    QCOMPARE(LinkPolicy::classify(docs_ + QStringLiteral("/missing.md"), root_).kind,
+             LinkPolicy::Kind::Blocked);
+}
+
+// mvp-reader AC-15: image resource URLs are never navigation targets.
+void TestLinkPolicy::rejectsImageUrl()
+{
+    const QString imageUrl = PreviewUrl::image(docs_ + QStringLiteral("/a.md"));
+    QCOMPARE(LinkPolicy::classify(imageUrl, root_).kind, LinkPolicy::Kind::Blocked);
+}
+
+QTEST_MAIN(TestLinkPolicy)
+#include "tst_linkpolicy.moc"
