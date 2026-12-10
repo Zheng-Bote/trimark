@@ -547,26 +547,57 @@ void TestPreviewWidget::frontmatterVisibilityTogglesWithoutRendering()
     QCOMPARE(contentSpy.count(), 0);
 }
 
-// preview-polish AC-4: the content sits in a centred column of at most 860 px
-// with 32 px side margins (16 px on a narrow panel) and 15 px base font size.
+// preview-polish AC-4: with the GitHub theme sheets loaded the content still
+// sits centred in a column of at most 860 px with 32 px side margins (16 px on a
+// narrow panel), uses the 15 px base size and scales headings proportionally.
 void TestPreviewWidget::centresTheColumnWithTheConfiguredFontSize()
 {
-    widget_->setContent(renderResult(QStringLiteral("<p>text</p>")));
+    widget_->setAssetProviders({std::make_shared<trimark::extensions::GithubThemeAssets>()});
+    widget_->applyTheme(Theme::Light);
+    widget_->setContent(renderResult(QStringLiteral("<h1>Title</h1><p>text</p>")));
     widget_->resize(900, 700);
     widget_->show();
 
-    const auto computed = [this](const QString& property) {
-        return evalJs(widget_->page(), styleScript(QStringLiteral("#content"), property))
-            .toString();
+    const auto computed = [this](const QString& selector, const QString& property) {
+        return evalJs(widget_->page(), styleScript(selector, property)).toString();
     };
-    QTRY_COMPARE(computed(QStringLiteral("max-width")), QStringLiteral("860px"));
-    QTRY_COMPARE(computed(QStringLiteral("padding-left")), QStringLiteral("32px"));
-    QTRY_COMPARE(computed(QStringLiteral("padding-right")), QStringLiteral("32px"));
-    QTRY_COMPARE(computed(QStringLiteral("font-size")), QStringLiteral("15px"));
+    const auto content = [&computed](const QString& property) {
+        return computed(QStringLiteral("#content"), property);
+    };
+    const auto headingSize = [&computed] {
+        return computed(QStringLiteral("#content h1"), QStringLiteral("font-size"));
+    };
+    const auto contentLeft = [this] {
+        return evalJs(widget_->page(),
+                      QStringLiteral("document.getElementById(\"content\")"
+                                     ".getBoundingClientRect().left"))
+            .toDouble();
+    };
+
+    // Wait for the theme sheet: its h1 rule is the only one with a border.
+    QTRY_COMPARE_WITH_TIMEOUT(
+        computed(QStringLiteral("#content h1"), QStringLiteral("border-bottom-style")),
+        QStringLiteral("solid"), kShellTimeout);
+    QTRY_COMPARE(content(QStringLiteral("max-width")), QStringLiteral("860px"));
+    QTRY_COMPARE(content(QStringLiteral("padding-left")), QStringLiteral("32px"));
+    QTRY_COMPARE(content(QStringLiteral("padding-right")), QStringLiteral("32px"));
+    QTRY_COMPARE(content(QStringLiteral("font-size")), QStringLiteral("15px"));
+    // 900 px panel, 860 px column: the free 40 px are split by the auto margins.
+    QTRY_VERIFY(contentLeft() > 0.0);
+    // 2em of the 15px base, as github-markdown-css sizes every heading.
+    QTRY_COMPARE(headingSize(), QStringLiteral("30px"));
 
     widget_->resize(520, 700);
-    QTRY_COMPARE(computed(QStringLiteral("padding-left")), QStringLiteral("16px"));
-    QTRY_COMPARE(computed(QStringLiteral("padding-right")), QStringLiteral("16px"));
+    QTRY_COMPARE(content(QStringLiteral("padding-left")), QStringLiteral("16px"));
+    QTRY_COMPARE(content(QStringLiteral("padding-right")), QStringLiteral("16px"));
+
+    // The same rules keep winning in the dark theme, which loads a second sheet.
+    widget_->applyTheme(Theme::Dark);
+    widget_->resize(900, 700);
+    QTRY_COMPARE(content(QStringLiteral("font-size")), QStringLiteral("15px"));
+    QTRY_COMPARE_WITH_TIMEOUT(headingSize(), QStringLiteral("30px"), kShellTimeout);
+    QTRY_COMPARE(content(QStringLiteral("max-width")), QStringLiteral("860px"));
+    QTRY_VERIFY(contentLeft() > 0.0);
 }
 
 // preview-polish AC-5: a font size change reaches the open page without a new
