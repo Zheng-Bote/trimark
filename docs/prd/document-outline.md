@@ -16,6 +16,7 @@ touches:
   - src/CMakeLists.txt
   - tests/CMakeLists.txt
   - docs/design/preview-polish.md
+  - docs/notes/mvp-reader-architecture.md
 ---
 
 # PRD — Document outline — Files and Contents tabs (`document-outline`)
