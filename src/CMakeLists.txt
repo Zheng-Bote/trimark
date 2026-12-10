@@ -41,6 +41,14 @@ target_link_libraries(trimark_extensions PUBLIC trimark_core Qt6::Core Qt6::Gui)
 trimark_set_warnings(trimark_extensions)
 set_target_properties(trimark_extensions PROPERTIES AUTOMOC ON)
 
+# The vendored GitHub Markdown CSS belongs to the extension that announces it.
+qt_add_resources(
+  trimark_extensions "trimark_extension_resources"
+  PREFIX "/"
+  BASE "${PROJECT_SOURCE_DIR}/resources"
+  FILES "${PROJECT_SOURCE_DIR}/resources/css/github-markdown-light.css"
+        "${PROJECT_SOURCE_DIR}/resources/css/github-markdown-dark.css")
+
 # --- trimark_widgets --------------------------------------------------------
 qt_add_library(
   trimark_widgets STATIC
@@ -52,28 +60,28 @@ qt_add_library(
   widgets/PreviewWidget.cpp
   widgets/SourceEditorWidget.cpp)
 target_include_directories(trimark_widgets PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+# Public headers expose QWidget/QTreeView/QPlainTextEdit, so Widgets is PUBLIC.
 target_link_libraries(
   trimark_widgets
-  PUBLIC trimark_core Qt6::Core Qt6::Gui Qt6::WebEngineWidgets Qt6::WebChannel
-  PRIVATE Qt6::Widgets)
+  PUBLIC trimark_core Qt6::Core Qt6::Gui Qt6::Widgets Qt6::WebEngineWidgets
+  PRIVATE Qt6::WebChannel)
 trimark_set_warnings(trimark_widgets)
 set_target_properties(trimark_widgets PROPERTIES AUTOMOC ON)
 
-# Preview shell, script and the vendored CSS, served by PreviewSchemeHandler.
+# Preview shell and script, served by PreviewSchemeHandler.
 qt_add_resources(
   trimark_widgets "trimark_resources"
   PREFIX "/"
   BASE "${PROJECT_SOURCE_DIR}/resources"
   FILES "${PROJECT_SOURCE_DIR}/resources/preview/shell.html"
-        "${PROJECT_SOURCE_DIR}/resources/preview/preview.js"
-        "${PROJECT_SOURCE_DIR}/resources/css/github-markdown-light.css"
-        "${PROJECT_SOURCE_DIR}/resources/css/github-markdown-dark.css")
+        "${PROJECT_SOURCE_DIR}/resources/preview/preview.js")
 
 # --- trimark_ui -------------------------------------------------------------
 qt_add_library(trimark_ui STATIC ui/MainWindow.cpp)
 target_include_directories(trimark_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(trimark_ui PUBLIC trimark_widgets
-                      PRIVATE Qt6::Widgets Qt6::WebEngineWidgets)
+# MainWindow.hpp uses QMainWindow and core types in its public interface.
+target_link_libraries(trimark_ui PUBLIC trimark_widgets trimark_core
+                                    Qt6::Core Qt6::Gui Qt6::Widgets)
 trimark_set_warnings(trimark_ui)
 set_target_properties(trimark_ui PROPERTIES AUTOMOC ON)
 
@@ -81,8 +89,9 @@ set_target_properties(trimark_ui PROPERTIES AUTOMOC ON)
 qt_add_library(trimark_app STATIC app/Application.cpp)
 target_include_directories(trimark_app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(trimark_app
-                      PUBLIC trimark_ui trimark_extensions trimark_core
-                      PRIVATE Qt6::Widgets Qt6::WebEngineWidgets)
+                      PUBLIC trimark_ui trimark_widgets trimark_extensions trimark_core
+                             Qt6::Core Qt6::Gui
+                      PRIVATE Qt6::Widgets)
 trimark_set_warnings(trimark_app)
 set_target_properties(trimark_app PROPERTIES AUTOMOC ON)
 
@@ -96,7 +105,7 @@ target_link_libraries(
   PRIVATE Qt6::Widgets
           Qt6::Svg
           Qt6::Concurrent
-          Qt6::WebEngineWidgets
+          Qt6::WebEngineCore
           Qt6::WebChannel
           trimark::cmark_gfm
           trimark_app
