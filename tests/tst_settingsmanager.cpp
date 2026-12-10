@@ -34,6 +34,8 @@ private Q_SLOTS:
     void settersClampToRanges();
     void roundTripsPreviewTypographyAndFrontmatter();
     void invalidPreviewValuesFallBackToDefaults();
+    void roundTripsTheSidePanelTab();
+    void invalidSidePanelTabFallsBackToFiles();
 
 private:
     std::unique_ptr<QTemporaryDir> dir_;
@@ -261,6 +263,39 @@ void TestSettingsManager::invalidPreviewValuesFallBackToDefaults()
     settings_->setValue(QStringLiteral("preview/fontSizePx"), QStringLiteral("large"));
     settings_->sync();
     QCOMPARE(manager_->previewFontSize(), SettingsManager::kPreviewFontSizeDefault);
+}
+
+// document-outline AC-1: the Explorer tab round-trips under `explorer/tab`,
+// defaults to Files and persists across managers.
+void TestSettingsManager::roundTripsTheSidePanelTab()
+{
+    QCOMPARE(manager_->sidePanelTab(), trimark::core::SidePanelTab::Files);
+
+    manager_->setSidePanelTab(trimark::core::SidePanelTab::Contents);
+    manager_->sync();
+    QCOMPARE(settings_->value(QStringLiteral("explorer/tab")).toString(),
+             QStringLiteral("contents"));
+
+    SettingsManager other(*settings_);
+    QCOMPARE(other.sidePanelTab(), trimark::core::SidePanelTab::Contents);
+
+    manager_->setSidePanelTab(trimark::core::SidePanelTab::Files);
+    QCOMPARE(settings_->value(QStringLiteral("explorer/tab")).toString(),
+             QStringLiteral("files"));
+}
+
+// document-outline AC-1: a missing or invalid stored value selects Files.
+void TestSettingsManager::invalidSidePanelTabFallsBackToFiles()
+{
+    QCOMPARE(manager_->sidePanelTab(), trimark::core::SidePanelTab::Files);
+
+    settings_->setValue(QStringLiteral("explorer/tab"), QStringLiteral("outline"));
+    settings_->sync();
+    QCOMPARE(manager_->sidePanelTab(), trimark::core::SidePanelTab::Files);
+
+    settings_->setValue(QStringLiteral("explorer/tab"), 42);
+    settings_->sync();
+    QCOMPARE(manager_->sidePanelTab(), trimark::core::SidePanelTab::Files);
 }
 
 QTEST_MAIN(TestSettingsManager)
