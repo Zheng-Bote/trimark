@@ -124,6 +124,12 @@ private Q_SLOTS:
     void deletingTheWindowInsideADialogDoesNotCrash();
     void loadPendingKeepsTheEditorReadOnlyAndQuitSavesNothing();
     void switchDuringLoadSupersedesTheLoad();
+    void saveAndSaveAsActionsWaitForAPendingLoad();
+    void confirmedSaveAsWritesTheCopyAndDropsTheDeferredChange();
+    void confirmedSaveAsOnADirtyDocumentAsksNoConflict();
+    void confirmedReloadDropsTheDeferredChange();
+    void failedSaveAsReevaluatesTheDeferredChange();
+    void automaticReloadKeepsTheEditorReadOnly();
 
 private:
     [[nodiscard]] QModelIndex indexOfFile(const QString& fileName) const;
@@ -1924,10 +1930,236 @@ void TestMainWindow::switchDuringLoadSupersedesTheLoad()
     QVERIFY(!application_->documentManager().isDirty());
 }
 
+// mvp-reader-4-persistence AC-1: Save and Save As are disabled while a load is
+// pending, so the manager never has to drop a save the user asked for.
+void TestMainWindow::saveAndSaveAsActionsWaitForAPendingLoad()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    auto* save = window->findChild<QAction*>(QStringLiteral("actionSave"));
+    auto* saveAs = window->findChild<QAction*>(QStringLiteral("actionSaveAs"));
+    QVERIFY(save != nullptr);
+    QVERIFY(saveAs != nullptr);
+
+    window->openFolder(dir_->path());
+    window->openFile(markdown_);
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+    QVERIFY(!save->isEnabled());
+    QVERIFY(saveAs->isEnabled());
+
+    window->openFile(dir_->path() + QStringLiteral("/b.md"));
+    QVERIFY(application_->documentManager().isLoadInFlight());
+    QVERIFY(!saveAs->isEnabled());
+
+    // A change to the document that is being replaced does not re-enable Save:
+    // the pending load owns the window.
+    application_->documentManager().setText(QStringLiteral("race\n"));
+    QVERIFY(application_->documentManager().isDirty());
+    QVERIFY(!save->isEnabled());
+    QVERIFY(!saveAs->isEnabled());
+
+    QTRY_COMPARE_WITH_TIMEOUT(window->sourceEditor()->text(), QStringLiteral("# B\n"), 10000);
+    QVERIFY(!save->isEnabled());
+    QVERIFY(saveAs->isEnabled());
+}
+
+// mvp-reader-4-persistence AC-2: a confirmed Save As is never replaced by the
+// watcher result that arrived while its dialog was open: the copy is written
+// first and the deferred change of the source does not reload the new document.
+void TestMainWindow::confirmedSaveAsWritesTheCopyAndDropsTheDeferredChange()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    window->openFile(markdown_);
+    const QString original = QStringLiteral("# Hello\n\nWorld\n");
+    QTRY_COMPARE(window->sourceEditor()->text(), original);
+
+    const QString copy = dir_->path() + QStringLiteral("/copy.md");
+    QSignalSpy changed(&application_->documentManager(),
+                       &trimark::core::DocumentManager::externalChange);
+    int conflictCalls = 0;
+    window->setConflictHandler([&conflictCalls] {
+        ++conflictCalls;
+        return trimark::ui::MainWindow::ConflictChoice::Cancel;
+    });
+    int saveAsCalls = 0;
+    window->setSaveAsHandler([this, &changed, &saveAsCalls, &copy](const QString&) {
+        ++saveAsCalls;
+        (void)trimark::test::writeFile(markdown_, QByteArray("external during save as\n"));
+        (void)changed.wait(10000);
+        return copy;
+    });
+
+    window->saveCurrentDocumentAs();
+
+    QTRY_COMPARE(readBytes(copy), original.toUtf8());
+    QCOMPARE(saveAsCalls, 1);
+    QTRY_COMPARE(QFileInfo(application_->documentManager().currentPath()).fileName(),
+                 QStringLiteral("copy.md"));
+    QCOMPARE(conflictCalls, 0);
+    // The deferred result belonged to the source, which is no longer the open
+    // document: the copy keeps its content and nothing reloads underneath it.
+    QCOMPARE(window->sourceEditor()->text(), original);
+    drainEvents(300);
+    QCOMPARE(window->sourceEditor()->text(), original);
+    QCOMPARE(conflictCalls, 0);
+    QCOMPARE(readBytes(markdown_), QByteArray("external during save as\n"));
+
+    // The deferred change is not lost: the next visit to the source shows it.
+    window->openFile(markdown_);
+    QTRY_COMPARE_WITH_TIMEOUT(window->sourceEditor()->text(),
+                              QStringLiteral("external during save as\n"), 10000);
+}
+
+// mvp-reader-4-persistence AC-2: on a dirty document the same dialog asks no
+// conflict question before the Save As; the copy is written and the deferred
+// change is dropped once the source is no longer the open document.
+void TestMainWindow::confirmedSaveAsOnADirtyDocumentAsksNoConflict()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    window->openFile(markdown_);
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+    makeDirty(QStringLiteral("dirty save as"));
+    const QString edited = window->sourceEditor()->text();
+
+    const QString copy = dir_->path() + QStringLiteral("/copy.md");
+    QSignalSpy changed(&application_->documentManager(),
+                       &trimark::core::DocumentManager::externalChange);
+    int conflictCalls = 0;
+    window->setConflictHandler([&conflictCalls] {
+        ++conflictCalls;
+        return trimark::ui::MainWindow::ConflictChoice::Cancel;
+    });
+    window->setSaveAsHandler([this, &changed, &copy](const QString&) {
+        (void)trimark::test::writeFile(markdown_, QByteArray("external dirty save as\n"));
+        (void)changed.wait(10000);
+        return copy;
+    });
+
+    window->saveCurrentDocumentAs();
+
+    QTRY_COMPARE(readBytes(copy), edited.toUtf8());
+    QTRY_COMPARE(QFileInfo(application_->documentManager().currentPath()).fileName(),
+                 QStringLiteral("copy.md"));
+    QCOMPARE(conflictCalls, 0);
+    QTRY_VERIFY(!application_->documentManager().isDirty());
+    QCOMPARE(window->sourceEditor()->text(), edited);
+
+    // No deferred conflict dialog fires after the Save As either: the change was
+    // reported for the source file.
+    drainEvents(300);
+    QCOMPARE(conflictCalls, 0);
+    QVERIFY(!window->autoSaveController().isPaused());
+}
+
+// mvp-reader-4-persistence AC-2: a confirmed reload supersedes the watcher
+// result that arrived during its confirmation: no conflict dialog, the reload
+// happens.
+void TestMainWindow::confirmedReloadDropsTheDeferredChange()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    window->openFile(markdown_);
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+    makeDirty(QStringLiteral("reload while deferred"));
+
+    QSignalSpy changed(&application_->documentManager(),
+                       &trimark::core::DocumentManager::externalChange);
+    int conflictCalls = 0;
+    window->setConflictHandler([&conflictCalls] {
+        ++conflictCalls;
+        return trimark::ui::MainWindow::ConflictChoice::Cancel;
+    });
+    int confirmations = 0;
+    window->setConfirmationHandler([this, &changed, &confirmations](const QString&,
+                                                                   const QString&) {
+        ++confirmations;
+        (void)trimark::test::writeFile(markdown_, QByteArray("external reload\n"));
+        (void)changed.wait(10000);
+        return true;
+    });
+
+    auto* reload = window->findChild<QAction*>(QStringLiteral("actionReload"));
+    QVERIFY(reload != nullptr);
+    QVERIFY(reload->isEnabled());
+    reload->trigger();
+
+    QCOMPARE(confirmations, 1);
+    QCOMPARE(conflictCalls, 0);
+    QTRY_COMPARE_WITH_TIMEOUT(window->sourceEditor()->text(),
+                              QStringLiteral("external reload\n"), 10000);
+    QVERIFY(!application_->documentManager().isDirty());
+    QCOMPARE(QFileInfo(application_->documentManager().currentPath()).fileName(),
+             QStringLiteral("note.md"));
+
+    drainEvents(300);
+    QCOMPARE(conflictCalls, 0);
+}
+
+// mvp-reader-4-persistence AC-2: the automatic reload of a clean document uses
+// the same load path: the editor is read-only while it runs.
+void TestMainWindow::automaticReloadKeepsTheEditorReadOnly()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    window->openFile(markdown_);
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+
+    QSignalSpy changed(&application_->documentManager(),
+                       &trimark::core::DocumentManager::externalChange);
+    QVERIFY(trimark::test::writeFile(markdown_, QByteArray("external auto\n")));
+    QVERIFY(changed.wait(10000));
+
+    // The reload is pending: the editor holds the text that is being replaced.
+    QVERIFY(application_->documentManager().isLoadInFlight());
+    QVERIFY(window->sourceEditor()->isReadOnly());
+    QTest::keyClick(window->sourceEditor()->editor(), Qt::Key_X);
+    QCOMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+
+    QTRY_COMPARE_WITH_TIMEOUT(window->sourceEditor()->text(),
+                              QStringLiteral("external auto\n"), 10000);
+    QVERIFY(!window->sourceEditor()->isReadOnly());
+}
+
+// mvp-reader-4-persistence AC-2: a confirmed Save As that fails re-evaluates
+// the watcher result that arrived while its dialog was open: the source is
+// still the current document, so the deferred clean change reloads it.
+void TestMainWindow::failedSaveAsReevaluatesTheDeferredChange()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    window->openFile(markdown_);
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+
+    // A target in a directory that does not exist: QSaveFile cannot open it.
+    const QString missing = dir_->path() + QStringLiteral("/missing/copy.md");
+    QSignalSpy changed(&application_->documentManager(),
+                       &trimark::core::DocumentManager::externalChange);
+    int conflictCalls = 0;
+    window->setConflictHandler([&conflictCalls] {
+        ++conflictCalls;
+        return trimark::ui::MainWindow::ConflictChoice::Cancel;
+    });
+    window->setSaveAsHandler([this, &changed, &missing](const QString&) {
+        (void)trimark::test::writeFile(markdown_, QByteArray("external after failed save as\n"));
+        (void)changed.wait(10000);
+        return missing;
+    });
+
+    window->saveCurrentDocumentAs();
+
+    QTRY_COMPARE_WITH_TIMEOUT(window->sourceEditor()->text(),
+                              QStringLiteral("external after failed save as\n"), 10000);
+    QVERIFY(!QFile::exists(missing));
+    QCOMPARE(conflictCalls, 0);
+    QCOMPARE(QFileInfo(application_->documentManager().currentPath()).fileName(),
+             QStringLiteral("note.md"));
+    QVERIFY(!application_->documentManager().isDirty());
+}
+
 int main(int argc, char* argv[])
 {
     QWebEngineUrlScheme scheme(QByteArrayLiteral("trimark"));
-    scheme.setSyntax(QWebEngineUrlScheme::Syntax::Host);
     scheme.setFlags(QWebEngineUrlScheme::SecureScheme);
     QWebEngineUrlScheme::registerScheme(scheme);
 
