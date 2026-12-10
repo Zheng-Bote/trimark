@@ -53,7 +53,9 @@ qt_add_resources(
   PREFIX "/"
   BASE "${PROJECT_SOURCE_DIR}/resources"
   FILES "${PROJECT_SOURCE_DIR}/resources/css/github-markdown-light.css"
-        "${PROJECT_SOURCE_DIR}/resources/css/github-markdown-dark.css")
+        "${PROJECT_SOURCE_DIR}/resources/css/github-markdown-dark.css"
+        "${PROJECT_SOURCE_DIR}/resources/css/trimark-page-light.css"
+        "${PROJECT_SOURCE_DIR}/resources/css/trimark-page-dark.css")
 
 # --- trimark_widgets --------------------------------------------------------
 qt_add_library(
