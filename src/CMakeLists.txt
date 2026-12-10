@@ -5,7 +5,12 @@
 #                        unit-testable. Links cmark-gfm.
 #   trimark_extensions - static library, src/extensions; uses only the
 #                        extension interfaces in src/core/extensions.
-#   TriMark            - the application: src/app, src/ui, src/widgets, main.cpp.
+#   trimark_widgets    - static library, src/widgets; depends on core only.
+#   trimark_ui         - static library, src/ui; depends on widgets and core.
+#   trimark_app        - static library, src/app; composition root.
+#   TriMark            - the executable: main.cpp plus the libraries above.
+# The layered static libraries keep the one-way dependencies visible to the
+# linker and let the Qt Test suites link the GUI code without an executable.
 
 # --- trimark_core -----------------------------------------------------------
 qt_add_library(
@@ -20,6 +25,7 @@ qt_add_library(
   core/MarkdownRenderer.cpp
   core/RenderPipeline.cpp
   core/RenderScheduler.cpp
+  core/ThemeManager.cpp
   core/extensions/ExtensionRegistry.cpp)
 target_include_directories(trimark_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(
@@ -30,10 +36,55 @@ trimark_set_warnings(trimark_core)
 set_target_properties(trimark_core PROPERTIES AUTOMOC ON)
 
 # --- trimark_extensions -----------------------------------------------------
-qt_add_library(trimark_extensions STATIC extensions/Placeholder.cpp)
+qt_add_library(trimark_extensions STATIC extensions/GithubThemeAssets.cpp)
 target_link_libraries(trimark_extensions PUBLIC trimark_core Qt6::Core Qt6::Gui)
 trimark_set_warnings(trimark_extensions)
 set_target_properties(trimark_extensions PROPERTIES AUTOMOC ON)
+
+# --- trimark_widgets --------------------------------------------------------
+qt_add_library(
+  trimark_widgets STATIC
+  widgets/ExplorerWidget.cpp
+  widgets/MarkdownFileFilterProxy.cpp
+  widgets/PreviewBridge.cpp
+  widgets/PreviewPage.cpp
+  widgets/PreviewSchemeHandler.cpp
+  widgets/PreviewWidget.cpp
+  widgets/SourceEditorWidget.cpp)
+target_include_directories(trimark_widgets PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(
+  trimark_widgets
+  PUBLIC trimark_core Qt6::Core Qt6::Gui Qt6::WebEngineWidgets Qt6::WebChannel
+  PRIVATE Qt6::Widgets)
+trimark_set_warnings(trimark_widgets)
+set_target_properties(trimark_widgets PROPERTIES AUTOMOC ON)
+
+# Preview shell, script and the vendored CSS, served by PreviewSchemeHandler.
+qt_add_resources(
+  trimark_widgets "trimark_resources"
+  PREFIX "/"
+  BASE "${PROJECT_SOURCE_DIR}/resources"
+  FILES "${PROJECT_SOURCE_DIR}/resources/preview/shell.html"
+        "${PROJECT_SOURCE_DIR}/resources/preview/preview.js"
+        "${PROJECT_SOURCE_DIR}/resources/css/github-markdown-light.css"
+        "${PROJECT_SOURCE_DIR}/resources/css/github-markdown-dark.css")
+
+# --- trimark_ui -------------------------------------------------------------
+qt_add_library(trimark_ui STATIC ui/MainWindow.cpp)
+target_include_directories(trimark_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(trimark_ui PUBLIC trimark_widgets
+                      PRIVATE Qt6::Widgets Qt6::WebEngineWidgets)
+trimark_set_warnings(trimark_ui)
+set_target_properties(trimark_ui PROPERTIES AUTOMOC ON)
+
+# --- trimark_app ------------------------------------------------------------
+qt_add_library(trimark_app STATIC app/Application.cpp)
+target_include_directories(trimark_app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(trimark_app
+                      PUBLIC trimark_ui trimark_extensions trimark_core
+                      PRIVATE Qt6::Widgets Qt6::WebEngineWidgets)
+trimark_set_warnings(trimark_app)
+set_target_properties(trimark_app PROPERTIES AUTOMOC ON)
 
 # --- TriMark executable -----------------------------------------------------
 qt_add_executable(${PROJECT_NAME} MACOSX_BUNDLE WIN32 main.cpp)
@@ -48,8 +99,11 @@ target_link_libraries(
           Qt6::WebEngineWidgets
           Qt6::WebChannel
           trimark::cmark_gfm
-          trimark_core
-          trimark_extensions)
+          trimark_app
+          trimark_ui
+          trimark_widgets
+          trimark_extensions
+          trimark_core)
 trimark_set_warnings(${PROJECT_NAME})
 
 set_target_properties(
@@ -59,7 +113,7 @@ set_target_properties(
              MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
              MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
 
-# lupdate sees every tr() in the executable and both libraries.
+# lupdate sees every tr() in the executable and all libraries.
 qt_add_translations(${PROJECT_NAME} TS_FILE_DIR ${PROJECT_SOURCE_DIR}/i18n
                     TS_FILE_BASE trimark SOURCE_TARGETS ${PROJECT_NAME} trimark_core
-                    trimark_extensions)
+                    trimark_extensions trimark_widgets trimark_ui trimark_app)
