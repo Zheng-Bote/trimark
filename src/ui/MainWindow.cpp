@@ -1,10 +1,11 @@
 /**
  * SPDX-License-Identifier: Apache-2.0
  * @file MainWindow.cpp
- * @brief Implementation of the main window: layout, menus, toolbar and close handling.
+ * @brief Implementation of the main window: menus, saving, drops and close handling.
  */
 #include "ui/MainWindow.hpp"
 
+#include "core/AutoSaveController.hpp"
 #include "core/DocumentManager.hpp"
 #include "core/RenderScheduler.hpp"
 #include "core/SettingsManager.hpp"
@@ -23,12 +24,15 @@
 #include <QApplication>
 #include <QCloseEvent>
 #include <QDir>
+#include <QDragEnterEvent>
+#include <QDropEvent>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QKeySequence>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QMimeData>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSplitter>
@@ -66,6 +70,39 @@ namespace {
     return shortcuts;
 }
 
+/** @brief The Markdown suffixes that Save As accepts without appending .md. */
+[[nodiscard]] bool hasMarkdownSuffix(const QString& path)
+{
+    const QString suffix = QFileInfo(path).suffix().toLower();
+    return suffix == QStringLiteral("md") || suffix == QStringLiteral("markdown")
+           || suffix == QStringLiteral("mdown");
+}
+
+/** @brief Appends .md to a Save As target that lacks a Markdown suffix. */
+[[nodiscard]] QString withMarkdownSuffix(QString path)
+{
+    if (path.isEmpty() || hasMarkdownSuffix(path)) {
+        return path;
+    }
+    return path + QStringLiteral(".md");
+}
+
+/** @brief True when the two paths name the same file. */
+[[nodiscard]] bool samePath(const QString& first, const QString& second)
+{
+    if (first.isEmpty() || second.isEmpty()) {
+        return false;
+    }
+    const QFileInfo firstInfo(first);
+    const QFileInfo secondInfo(second);
+    if (firstInfo.absoluteFilePath() == secondInfo.absoluteFilePath()) {
+        return true;
+    }
+    const QString firstCanonical = firstInfo.canonicalFilePath();
+    const QString secondCanonical = secondInfo.canonicalFilePath();
+    return !firstCanonical.isEmpty() && firstCanonical == secondCanonical;
+}
+
 } // namespace
 
 MainWindow::MainWindow(core::DocumentManager& documentManager,
@@ -84,8 +121,11 @@ MainWindow::MainWindow(core::DocumentManager& documentManager,
     , previewWidget_(nullptr)
     , splitter_(nullptr)
     , layoutManager_(nullptr)
+    , autoSaveController_(nullptr)
     , layoutActionGroup_(new QActionGroup(this))
     , openFolderAction_(nullptr)
+    , saveAction_(nullptr)
+    , saveAsAction_(nullptr)
     , reloadAction_(nullptr)
     , exitAction_(nullptr)
     , explorerOnlyAction_(nullptr)
@@ -105,14 +145,22 @@ MainWindow::MainWindow(core::DocumentManager& documentManager,
     createToolBar();
     createExtensionMenu();
 
+    autoSaveController_ = new core::AutoSaveController(documentManager_, this);
+    autoSaveController_->setInterval(settingsManager_.autoSaveDelayMs());
+
     previewWidget_->setAssetProviders(extensionRegistry_.assetProviders());
     previewWidget_->applyTheme(themeManager_.theme());
 
-    connect(explorer_, &widgets::ExplorerWidget::fileActivated, this, &MainWindow::openFile);
+    connect(explorer_, &widgets::ExplorerWidget::fileActivated, this,
+            [this](const QString& path) { requestOpenFile(path, false); });
     connect(sourceEditor_, &widgets::SourceEditorWidget::textEdited, this,
             &MainWindow::handleTextEdited);
+    connect(sourceEditor_, &widgets::SourceEditorWidget::urlsDropped, this,
+            &MainWindow::dropUrls);
     connect(previewWidget_, &widgets::PreviewWidget::openFileRequested, this,
-            &MainWindow::openFile);
+            [this](const QString& path) { requestOpenFile(path, false); });
+    connect(previewWidget_, &widgets::PreviewWidget::urlsDropped, this,
+            &MainWindow::dropUrls);
     connect(&documentManager_, &core::DocumentManager::documentLoaded, this,
             &MainWindow::handleDocumentLoaded);
     connect(&documentManager_, &core::DocumentManager::loadFailed, this,
@@ -121,8 +169,21 @@ MainWindow::MainWindow(core::DocumentManager& documentManager,
                 // the explorer mirrors that so clicking the file again retries.
                 explorer_->setActivePath(documentManager_.currentPath());
                 updateDocumentActions();
+                updateWindowTitle();
                 statusBar()->showMessage(message, 5000);
             });
+    connect(&documentManager_, &core::DocumentManager::dirtyChanged, this,
+            [this](bool) {
+                updateDocumentActions();
+                updateWindowTitle();
+            });
+    connect(&documentManager_, &core::DocumentManager::saved, this, &MainWindow::handleSaved);
+    connect(&documentManager_, &core::DocumentManager::saveFailed, this,
+            &MainWindow::handleSaveFailed);
+    connect(&documentManager_, &core::DocumentManager::externalChange, this,
+            &MainWindow::handleExternalChange);
+    connect(&documentManager_, &core::DocumentManager::fileRemoved, this,
+            &MainWindow::handleFileRemoved);
     connect(&renderScheduler_, &core::RenderScheduler::rendered, this,
             &MainWindow::handleRendered);
     connect(&themeManager_, &core::ThemeManager::themeChanged, this,
@@ -133,12 +194,14 @@ MainWindow::MainWindow(core::DocumentManager& documentManager,
     layoutManager_->apply(core::defaultLayout());
     updateLayoutActions();
     updateDocumentActions();
+    updateWindowTitle();
 
+    setAcceptDrops(true);
     resize(1200, 800);
-    setWindowTitle(tr("TriMark"));
 }
 
 MainWindow::~MainWindow() = default;
+
 
 void MainWindow::createPanels()
 {
@@ -162,6 +225,18 @@ void MainWindow::createActions()
     openFolderAction_->setShortcut(
         standardShortcut(QKeySequence::Open, QKeySequence(QStringLiteral("Ctrl+O"))));
     connect(openFolderAction_, &QAction::triggered, this, &MainWindow::chooseFolder);
+
+    saveAction_ = new QAction(tr("&Save"), this);
+    saveAction_->setObjectName(QStringLiteral("actionSave"));
+    saveAction_->setShortcut(
+        standardShortcut(QKeySequence::Save, QKeySequence(QStringLiteral("Ctrl+S"))));
+    connect(saveAction_, &QAction::triggered, this, &MainWindow::saveCurrentDocument);
+
+    saveAsAction_ = new QAction(tr("Save &As…"), this);
+    saveAsAction_->setObjectName(QStringLiteral("actionSaveAs"));
+    saveAsAction_->setShortcut(
+        standardShortcut(QKeySequence::SaveAs, QKeySequence(QStringLiteral("Ctrl+Shift+S"))));
+    connect(saveAsAction_, &QAction::triggered, this, &MainWindow::saveCurrentDocumentAs);
 
     reloadAction_ = new QAction(IconProvider::icon(IconId::Reload), tr("&Reload"), this);
     reloadAction_->setObjectName(QStringLiteral("actionReload"));
@@ -235,6 +310,9 @@ void MainWindow::createMenus()
     QMenu* fileMenu = menuBar()->addMenu(tr("&File"));
     fileMenu->setObjectName(QStringLiteral("menuFile"));
     fileMenu->addAction(openFolderAction_);
+    fileMenu->addSeparator();
+    fileMenu->addAction(saveAction_);
+    fileMenu->addAction(saveAsAction_);
     fileMenu->addAction(reloadAction_);
     fileMenu->addSeparator();
     fileMenu->addAction(exitAction_);
@@ -269,6 +347,7 @@ void MainWindow::createToolBar()
     toolBar->setMovable(false);
 
     toolBar->addAction(openFolderAction_);
+    toolBar->addAction(saveAction_);
     toolBar->addSeparator();
     toolBar->addAction(explorerOnlyAction_);
     toolBar->addAction(previewOnlyAction_);
@@ -377,6 +456,21 @@ void MainWindow::setConfirmationHandler(ConfirmationHandler handler)
     confirmationHandler_ = std::move(handler);
 }
 
+void MainWindow::setConflictHandler(ConflictHandler handler)
+{
+    conflictHandler_ = std::move(handler);
+}
+
+void MainWindow::setSaveFailureHandler(SaveFailureHandler handler)
+{
+    saveFailureHandler_ = std::move(handler);
+}
+
+void MainWindow::setSaveAsHandler(SaveAsHandler handler)
+{
+    saveAsHandler_ = std::move(handler);
+}
+
 bool MainWindow::confirmDiscardIfDirty(const QString& question, const QString& confirmLabel)
 {
     if (!documentManager_.isDirty()) {
@@ -395,6 +489,76 @@ bool MainWindow::confirmDiscardIfDirty(const QString& question, const QString& c
     box.setDefaultButton(cancelButton);
     box.exec();
     return box.clickedButton() == confirmButton;
+}
+
+MainWindow::ConflictChoice MainWindow::askConflict()
+{
+    if (conflictHandler_) {
+        return conflictHandler_();
+    }
+
+    QMessageBox box(this);
+    box.setIcon(QMessageBox::Warning);
+    box.setWindowTitle(tr("File changed on disk"));
+    box.setText(tr("%1 was changed on disk. Reloading discards your unsaved changes; "
+                   "keeping your version overwrites the file on disk.")
+                    .arg(QFileInfo(documentManager_.currentPath()).fileName()));
+    QPushButton* reloadButton = box.addButton(tr("Reload from disk"), QMessageBox::AcceptRole);
+    QPushButton* keepButton = box.addButton(tr("Keep my version"), QMessageBox::DestructiveRole);
+    box.setDefaultButton(reloadButton);
+    box.exec();
+    if (box.clickedButton() == keepButton) {
+        return ConflictChoice::KeepMine;
+    }
+    if (box.clickedButton() == reloadButton) {
+        return ConflictChoice::Reload;
+    }
+    return ConflictChoice::Cancel; // Escape or window close keeps everything
+}
+
+MainWindow::SaveFailureChoice MainWindow::askSaveFailure()
+{
+    if (saveFailureHandler_) {
+        return saveFailureHandler_();
+    }
+
+    QMessageBox box(this);
+    box.setIcon(QMessageBox::Warning);
+    box.setWindowTitle(tr("Saving failed"));
+    box.setText(tr("%1 could not be saved.")
+                    .arg(QFileInfo(documentManager_.currentPath()).fileName()));
+    QPushButton* saveAsButton = box.addButton(tr("Save As…"), QMessageBox::AcceptRole);
+    QPushButton* discardButton = box.addButton(tr("Discard changes"),
+                                               QMessageBox::DestructiveRole);
+    QPushButton* cancelButton = box.addButton(QMessageBox::Cancel);
+    box.setDefaultButton(cancelButton);
+    box.exec();
+    if (box.clickedButton() == saveAsButton) {
+        return SaveFailureChoice::SaveAs;
+    }
+    if (box.clickedButton() == discardButton) {
+        return SaveFailureChoice::Discard;
+    }
+    return SaveFailureChoice::Cancel;
+}
+
+QString MainWindow::askSaveAsPath()
+{
+    QString suggested = documentManager_.currentPath();
+    if (suggested.isEmpty()) {
+        suggested = (rootPath_.isEmpty() ? QDir::homePath() : rootPath_)
+                    + QStringLiteral("/untitled.md");
+    }
+
+    QString path;
+    if (saveAsHandler_) {
+        path = saveAsHandler_(suggested);
+    } else {
+        path = QFileDialog::getSaveFileName(
+            this, tr("Save As"), suggested,
+            tr("Markdown files (*.md *.markdown *.mdown);;All files (*)"));
+    }
+    return withMarkdownSuffix(path);
 }
 
 void MainWindow::reloadCurrentDocument()
@@ -420,12 +584,353 @@ void MainWindow::persistSession()
 
 void MainWindow::closeEvent(QCloseEvent* event)
 {
-    if (!confirmDiscardIfDirty(tr("Discard unsaved changes and quit?"), tr("Quit"))) {
-        event->ignore();
+    if (discardOnClose_) {
+        discardOnClose_ = false;
+        pendingAction_ = PendingAction::None;
+        pendingOpenPath_.clear();
+        persistSession();
+        QMainWindow::closeEvent(event);
         return;
     }
+
+    if (documentManager_.isDirty() || documentManager_.isSaveInFlight()) {
+        // Save first; the window closes only after the save succeeded. On
+        // failure the three-way dialog holds the quit.
+        event->ignore();
+        pendingAction_ = PendingAction::Close;
+        pendingOpenPath_.clear();
+        if (!documentManager_.isSaveInFlight()) {
+            startSave(core::SaveMode::Explicit);
+        }
+        return;
+    }
+
     persistSession();
     QMainWindow::closeEvent(event);
+}
+
+void MainWindow::dragEnterEvent(QDragEnterEvent* event)
+{
+    if (event->mimeData() != nullptr && event->mimeData()->hasUrls()) {
+        event->acceptProposedAction();
+        return;
+    }
+    QMainWindow::dragEnterEvent(event);
+}
+
+void MainWindow::dropEvent(QDropEvent* event)
+{
+    if (event->mimeData() != nullptr && event->mimeData()->hasUrls()) {
+        const QList<QUrl> urls = event->mimeData()->urls();
+        event->acceptProposedAction();
+        dropUrls(urls);
+        return;
+    }
+    QMainWindow::dropEvent(event);
+}
+
+void MainWindow::dropUrls(const QList<QUrl>& urls)
+{
+    if (urls.size() != 1) {
+        statusBar()->showMessage(tr("Drop exactly one Markdown file."), 5000);
+        return;
+    }
+    const QUrl& url = urls.first();
+    if (!url.isLocalFile()) {
+        statusBar()->showMessage(tr("Only a local Markdown file can be opened."), 5000);
+        return;
+    }
+    const QFileInfo info(url.toLocalFile());
+    if (!info.exists() || !info.isFile() || !hasMarkdownSuffix(info.fileName())) {
+        statusBar()->showMessage(tr("Only a local Markdown file can be opened."), 5000);
+        return;
+    }
+    requestOpenFile(info.absoluteFilePath(), true);
+}
+
+void MainWindow::openFolder(const QString& path)
+{
+    setRootFolder(path);
+}
+
+void MainWindow::setRootFolder(const QString& path)
+{
+    const QFileInfo info(path);
+    if (!info.exists() || !info.isDir()) {
+        statusBar()->showMessage(tr("Not a folder: %1").arg(path), 5000);
+        return;
+    }
+
+    rootPath_ = info.absoluteFilePath();
+    explorer_->openFolder(rootPath_);
+    previewWidget_->setRootPath(rootPath_);
+    settingsManager_.setLastFolder(rootPath_);
+}
+
+void MainWindow::openFile(const QString& path)
+{
+    requestOpenFile(path, false);
+}
+
+void MainWindow::requestOpenFile(const QString& path, bool switchRootIfOutside)
+{
+    const QFileInfo info(path);
+    if (!info.exists() || !info.isFile()) {
+        return;
+    }
+    const QString absolute = info.absoluteFilePath();
+
+    // Reopening the current document would discard unsaved edits; reloading is
+    // an explicit action, never a side effect of selecting the open file again.
+    if (samePath(absolute, documentManager_.currentPath())) {
+        return;
+    }
+
+    if (documentManager_.isDirty() || documentManager_.isSaveInFlight()) {
+        pendingAction_ = PendingAction::Open;
+        pendingOpenPath_ = absolute;
+        pendingOpenSwitchRoot_ = switchRootIfOutside;
+        if (!documentManager_.isSaveInFlight()) {
+            startSave(core::SaveMode::Explicit);
+        }
+        return;
+    }
+
+    performOpen(absolute, switchRootIfOutside);
+}
+
+void MainWindow::performOpen(const QString& path, bool switchRootIfOutside)
+{
+    if (path.isEmpty()) {
+        return;
+    }
+    if (switchRootIfOutside && !isInsideRoot(path)) {
+        setRootFolder(QFileInfo(path).absolutePath());
+    }
+    documentManager_.open(QFileInfo(path).absoluteFilePath());
+}
+
+bool MainWindow::isInsideRoot(const QString& path) const
+{
+    if (rootPath_.isEmpty() || path.isEmpty()) {
+        return false;
+    }
+    const QDir root(rootPath_);
+    const QString relative = root.relativeFilePath(path);
+    return !relative.isEmpty() && QDir::isRelativePath(relative) && relative != QStringLiteral("..")
+           && !relative.startsWith(QStringLiteral("../"));
+}
+
+void MainWindow::startSave(core::SaveMode mode)
+{
+    documentManager_.save(mode);
+}
+
+void MainWindow::saveCurrentDocument()
+{
+    if (documentManager_.currentPath().isEmpty() || documentManager_.current().readOnly) {
+        return;
+    }
+    documentManager_.save(core::SaveMode::Explicit);
+}
+
+void MainWindow::saveCurrentDocumentAs()
+{
+    if (documentManager_.currentPath().isEmpty() || documentManager_.current().readOnly) {
+        return;
+    }
+    const QString path = askSaveAsPath();
+    if (path.isEmpty()) {
+        return;
+    }
+    documentManager_.saveAs(path);
+}
+
+void MainWindow::handleSaved()
+{
+    // A save that was already in flight when the conflict dialog opened must
+    // not resume auto save while the dialog is still up.
+    if (!conflictDialogActive_) {
+        autoSaveController_->resume();
+    }
+    const QString path = documentManager_.currentPath();
+    if (!path.isEmpty() && (rootPath_.isEmpty() || !isInsideRoot(path))) {
+        setRootFolder(QFileInfo(path).absolutePath());
+    }
+    explorer_->setActivePath(path);
+    updateDocumentActions();
+    updateWindowTitle();
+    if (!path.isEmpty()) {
+        statusBar()->showMessage(tr("Saved %1").arg(QFileInfo(path).fileName()), 3000);
+    }
+    finishPendingAction();
+}
+
+void MainWindow::handleSaveFailed(const QString& message)
+{
+    updateDocumentActions();
+    updateWindowTitle();
+    statusBar()->showMessage(message, 8000);
+    if (pendingAction_ == PendingAction::None) {
+        return;
+    }
+
+    const SaveFailureChoice choice = askSaveFailure();
+    if (choice == SaveFailureChoice::SaveAs) {
+        const QString path = askSaveAsPath();
+        if (path.isEmpty()) {
+            pendingAction_ = PendingAction::None;
+            pendingOpenPath_.clear();
+            return;
+        }
+        documentManager_.saveAs(path);
+        return;
+    }
+
+    const PendingAction action = pendingAction_;
+    const QString openPath = pendingOpenPath_;
+    const bool switchRoot = pendingOpenSwitchRoot_;
+    pendingAction_ = PendingAction::None;
+    pendingOpenPath_.clear();
+
+    if (choice == SaveFailureChoice::Discard) {
+        if (action == PendingAction::Open) {
+            performOpen(openPath, switchRoot);
+        } else if (action == PendingAction::Close) {
+            discardAndClose();
+        }
+    }
+}
+
+void MainWindow::finishPendingAction()
+{
+    const PendingAction action = pendingAction_;
+    pendingAction_ = PendingAction::None;
+    switch (action) {
+    case PendingAction::None:
+        return;
+    case PendingAction::Open: {
+        const QString path = pendingOpenPath_;
+        const bool switchRoot = pendingOpenSwitchRoot_;
+        pendingOpenPath_.clear();
+        performOpen(path, switchRoot);
+        return;
+    }
+    case PendingAction::Close:
+        pendingOpenPath_.clear();
+        close();
+        return;
+    }
+}
+
+void MainWindow::discardAndClose()
+{
+    discardOnClose_ = true;
+    close();
+}
+
+void MainWindow::handleExternalChange(bool hasLocalChanges)
+{
+    if (conflictDialogActive_) {
+        // One conflict dialog at a time; the manager already recorded the
+        // newer observed hash, so "Keep my version" stays authorised.
+        return;
+    }
+    const QString path = documentManager_.currentPath();
+    if (path.isEmpty()) {
+        return;
+    }
+    if (!hasLocalChanges) {
+        documentManager_.open(path);
+        return;
+    }
+
+    autoSaveController_->pause();
+    conflictDialogActive_ = true;
+    const ConflictChoice choice = askConflict();
+    conflictDialogActive_ = false;
+    switch (choice) {
+    case ConflictChoice::Reload:
+        documentManager_.open(path);
+        break;
+    case ConflictChoice::KeepMine:
+        documentManager_.save(core::SaveMode::KeepMine);
+        break;
+    case ConflictChoice::Cancel:
+        // Auto save stays paused and the content stays in the editor; Escaping
+        // the dialog must neither discard nor overwrite anything.
+        break;
+    }
+}
+
+void MainWindow::handleFileRemoved()
+{
+    autoSaveController_->pause();
+    updateDocumentActions();
+    updateWindowTitle();
+    statusBar()->showMessage(
+        tr("The file was deleted on disk. The content is kept; Save writes it again."), 10000);
+}
+
+void MainWindow::updateDocumentActions()
+{
+    const bool hasDocument = !documentManager_.currentPath().isEmpty();
+    const bool readOnly = documentManager_.current().readOnly;
+    const bool removed = documentManager_.isFileRemoved();
+
+    if (reloadAction_ != nullptr) {
+        reloadAction_->setEnabled(hasDocument);
+    }
+    if (saveAction_ != nullptr) {
+        saveAction_->setEnabled(hasDocument && !readOnly
+                                && (documentManager_.isDirty() || removed));
+    }
+    if (saveAsAction_ != nullptr) {
+        saveAsAction_->setEnabled(hasDocument && !readOnly);
+    }
+}
+
+void MainWindow::updateWindowTitle()
+{
+    const QString path = documentManager_.currentPath();
+    if (path.isEmpty()) {
+        setWindowModified(false);
+        setWindowTitle(tr("TriMark"));
+        return;
+    }
+    setWindowTitle(tr("%1[*] — TriMark").arg(QFileInfo(path).fileName()));
+    setWindowModified(documentManager_.isDirty());
+}
+
+void MainWindow::handleDocumentLoaded(const core::Document& document)
+{
+    sourceEditor_->setText(document.text);
+    sourceEditor_->setReadOnly(document.readOnly);
+    autoSaveController_->resume();
+
+    if (rootPath_.isEmpty()) {
+        setRootFolder(QFileInfo(document.path).absolutePath());
+    }
+    explorer_->setActivePath(document.path);
+    updateDocumentActions();
+    updateWindowTitle();
+
+    renderScheduler_.requestRender(document.text, document.path, rootPath_, true);
+    statusBar()->showMessage(tr("Loaded %1").arg(QFileInfo(document.path).fileName()), 3000);
+}
+
+void MainWindow::handleRendered(const core::RenderResult& result)
+{
+    previewWidget_->setContent(result);
+}
+
+void MainWindow::handleTextEdited(const QString& text)
+{
+    documentManager_.setText(text);
+    renderScheduler_.requestRender(text, documentManager_.currentPath(), rootPath_);
+    autoSaveController_->schedule();
+    updateDocumentActions();
+    updateWindowTitle();
 }
 
 PreferencesDialog* MainWindow::createPreferencesDialog()
@@ -456,7 +961,10 @@ PreferencesDialog* MainWindow::createPreferencesDialog()
                 settingsManager_.setThemePreference(preference);
             });
     connect(dialog, &PreferencesDialog::autoSaveDelayChanged, this,
-            [this](int milliseconds) { settingsManager_.setAutoSaveDelayMs(milliseconds); });
+            [this](int milliseconds) {
+                settingsManager_.setAutoSaveDelayMs(milliseconds);
+                autoSaveController_->setInterval(settingsManager_.autoSaveDelayMs());
+            });
     connect(dialog, &PreferencesDialog::previewDebounceChanged, this,
             [this](int milliseconds) {
                 renderScheduler_.setDebounceInterval(milliseconds);
@@ -486,6 +994,11 @@ widgets::PreviewWidget* MainWindow::previewWidget() const noexcept
     return previewWidget_;
 }
 
+core::AutoSaveController& MainWindow::autoSaveController() const noexcept
+{
+    return *autoSaveController_;
+}
+
 QMenu* MainWindow::extensionsMenu() const noexcept
 {
     return extensionsMenu_;
@@ -502,82 +1015,6 @@ void MainWindow::chooseFolder()
     if (!folder.isEmpty()) {
         openFolder(folder);
     }
-}
-
-void MainWindow::openFolder(const QString& path)
-{
-    const QFileInfo info(path);
-    if (!info.exists() || !info.isDir()) {
-        statusBar()->showMessage(tr("Not a folder: %1").arg(path), 5000);
-        return;
-    }
-
-    rootPath_ = info.absoluteFilePath();
-    explorer_->openFolder(rootPath_);
-    previewWidget_->setRootPath(rootPath_);
-    settingsManager_.setLastFolder(rootPath_);
-    setWindowTitle(tr("%1 — TriMark").arg(info.fileName()));
-}
-
-void MainWindow::openFile(const QString& path)
-{
-    const QFileInfo info(path);
-    if (!info.exists() || !info.isFile()) {
-        return;
-    }
-
-    // Reopening the current document would discard unsaved edits; reloading is
-    // an explicit action, never a side effect of selecting the open file again.
-    const QString current = documentManager_.currentPath();
-    if (!current.isEmpty()) {
-        const QFileInfo currentInfo(current);
-        const QString currentCanonical = currentInfo.canonicalFilePath();
-        const QString requestedCanonical = info.canonicalFilePath();
-        if (currentInfo.absoluteFilePath() == info.absoluteFilePath()
-            || (!currentCanonical.isEmpty() && currentCanonical == requestedCanonical)) {
-            return;
-        }
-    }
-
-    if (rootPath_.isEmpty()) {
-        rootPath_ = info.absolutePath();
-        previewWidget_->setRootPath(rootPath_);
-    }
-    documentManager_.open(info.absoluteFilePath());
-}
-
-void MainWindow::updateDocumentActions()
-{
-    if (reloadAction_ != nullptr) {
-        reloadAction_->setEnabled(!documentManager_.currentPath().isEmpty());
-    }
-}
-
-void MainWindow::handleDocumentLoaded(const core::Document& document)
-{
-    sourceEditor_->setText(document.text);
-    sourceEditor_->setReadOnly(document.readOnly);
-    explorer_->setActivePath(document.path);
-    updateDocumentActions();
-
-    if (rootPath_.isEmpty()) {
-        rootPath_ = QFileInfo(document.path).absolutePath();
-        previewWidget_->setRootPath(rootPath_);
-    }
-
-    renderScheduler_.requestRender(document.text, document.path, rootPath_, true);
-    statusBar()->showMessage(tr("Loaded %1").arg(QFileInfo(document.path).fileName()), 3000);
-}
-
-void MainWindow::handleRendered(const core::RenderResult& result)
-{
-    previewWidget_->setContent(result);
-}
-
-void MainWindow::handleTextEdited(const QString& text)
-{
-    documentManager_.setText(text);
-    renderScheduler_.requestRender(text, documentManager_.currentPath(), rootPath_);
 }
 
 } // namespace trimark::ui

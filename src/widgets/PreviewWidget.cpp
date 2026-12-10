@@ -10,7 +10,11 @@
 #include "widgets/PreviewSchemeHandler.hpp"
 
 #include <QDesktopServices>
+#include <QDragEnterEvent>
+#include <QDragMoveEvent>
+#include <QDropEvent>
 #include <QFileInfo>
+#include <QMimeData>
 #include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -45,6 +49,11 @@ void hardenSettings(QWebEngineSettings* settings)
     return parsed.path(QUrl::FullyDecoded);
 }
 
+[[nodiscard]] bool carriesUrls(const QMimeData* mimeData)
+{
+    return mimeData != nullptr && mimeData->hasUrls();
+}
+
 } // namespace
 
 namespace trimark::widgets {
@@ -68,6 +77,7 @@ PreviewWidget::PreviewWidget(QWidget* parent)
     view_->setPage(page_);
     view_->setAcceptDrops(false);
     view_->setContextMenuPolicy(Qt::NoContextMenu);
+    setAcceptDrops(true);
 
     page_->setWebChannel(channel_);
     createBridge();
@@ -148,6 +158,40 @@ QStringList PreviewWidget::styleUrls() const
 QStringList PreviewWidget::scriptUrls() const
 {
     return scriptUrls_;
+}
+
+void PreviewWidget::dragEnterEvent(QDragEnterEvent* event)
+{
+    if (carriesUrls(event->mimeData())) {
+        event->acceptProposedAction();
+        return;
+    }
+    QWidget::dragEnterEvent(event);
+}
+
+void PreviewWidget::dragMoveEvent(QDragMoveEvent* event)
+{
+    if (carriesUrls(event->mimeData())) {
+        event->acceptProposedAction();
+        return;
+    }
+    QWidget::dragMoveEvent(event);
+}
+
+void PreviewWidget::dropEvent(QDropEvent* event)
+{
+    if (carriesUrls(event->mimeData())) {
+        const QList<QUrl> urls = event->mimeData()->urls();
+        event->acceptProposedAction();
+        handleUrlDrop(urls);
+        return;
+    }
+    QWidget::dropEvent(event);
+}
+
+void PreviewWidget::handleUrlDrop(const QList<QUrl>& urls)
+{
+    Q_EMIT urlsDropped(urls);
 }
 
 void PreviewWidget::rebuildAssets()

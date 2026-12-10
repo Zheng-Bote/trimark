@@ -9,15 +9,20 @@
 #include "core/Theme.hpp"
 #include "core/extensions/IPreviewAssetProvider.hpp"
 
+#include <QList>
 #include <QPointer>
 #include <QString>
 #include <QStringList>
+#include <QUrl>
 #include <QWebEngineProfile>
 #include <QWidget>
 
 #include <memory>
 #include <vector>
 
+class QDragEnterEvent;
+class QDragMoveEvent;
+class QDropEvent;
 class QWebChannel;
 class QWebEnginePage;
 class QWebEngineView;
@@ -36,7 +41,8 @@ class PreviewSchemeHandler;
  * carry the current content, style and script state. preview.js reads that
  * state when the channel connects and follows the notify signals afterwards, so
  * scripts initialise once and the scroll position is kept. The page is deleted
- * before the profile and the bridge is re-created if it is destroyed.
+ * before the profile and the bridge is re-created if it is destroyed. URL drops
+ * are never navigated by the web view; the panel forwards them as urlsDropped.
  */
 class PreviewWidget final : public QWidget {
     Q_OBJECT
@@ -57,6 +63,9 @@ public:
     /** @brief Shows @p result in the preview body. */
     void setContent(const core::RenderResult& result);
 
+    /** @brief Forwards URLs dropped on the panel; emits urlsDropped. */
+    void handleUrlDrop(const QList<QUrl>& urls);
+
     [[nodiscard]] QWebEngineProfile* profile() const noexcept;
     [[nodiscard]] QWebEnginePage* page() const noexcept;
     [[nodiscard]] PreviewBridge* bridge() const noexcept;
@@ -66,6 +75,13 @@ public:
 
 Q_SIGNALS:
     void openFileRequested(const QString& path);
+    /** @brief URLs were dropped onto the panel; MainWindow decides what opens. */
+    void urlsDropped(const QList<QUrl>& urls);
+
+protected:
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dragMoveEvent(QDragMoveEvent* event) override;
+    void dropEvent(QDropEvent* event) override;
 
 private:
     void rebuildAssets();

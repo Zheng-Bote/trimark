@@ -1,27 +1,32 @@
 /**
  * SPDX-License-Identifier: Apache-2.0
  * @file MainWindow.hpp
- * @brief Main window: panels, layout, menus, toolbar and close handling.
+ * @brief Main window: panels, layout, menus, saving, drops and close handling.
  */
 #pragma once
 
 #include "core/Document.hpp"
+#include "core/DocumentManager.hpp"
 #include "core/LayoutState.hpp"
 #include "core/RenderPipeline.hpp"
 
+#include <QList>
 #include <QMainWindow>
 #include <QString>
+#include <QUrl>
 
 #include <functional>
 
 class QAction;
 class QActionGroup;
 class QCloseEvent;
+class QDragEnterEvent;
+class QDropEvent;
 class QMenu;
 class QSplitter;
 
 namespace trimark::core {
-class DocumentManager;
+class AutoSaveController;
 class ExtensionRegistry;
 class RenderScheduler;
 class SettingsManager;
@@ -40,18 +45,32 @@ class LayoutManager;
 class PreferencesDialog;
 
 /**
- * @brief Main window of the MVP: three panels, layout, menus and settings.
+ * @brief Main window of the MVP: three panels, layout, menus and persistence.
  *
  * The window owns the panel widgets, the layout manager that arranges them and
- * the settings manager that persists window state and preferences. Selecting a
- * file loads it, user edits schedule a render, rendered results reach the
- * preview, and a theme change switches the CSS. Reload, Exit and closing the
- * window confirm before discarding unsaved edits.
+ * the auto save controller. Selecting a file saves the current document first,
+ * user edits schedule a render and an auto save, and rendered results reach the
+ * preview. External changes, deletions and drop targets are resolved here; every
+ * dialog is injectable so tests never block on a modal window.
  */
 class MainWindow final : public QMainWindow {
     Q_OBJECT
 
 public:
+    /** @brief What the conflict dialog asked for. */
+    enum class ConflictChoice {
+        Reload,
+        KeepMine,
+        Cancel,
+    };
+
+    /** @brief What the user chose when saving before a switch or quit failed. */
+    enum class SaveFailureChoice {
+        SaveAs,
+        Discard,
+        Cancel,
+    };
+
     /**
      * @brief Decides whether unsaved edits may be discarded.
      *
@@ -60,6 +79,12 @@ public:
      */
     using ConfirmationHandler =
         std::function<bool(const QString& question, const QString& confirmLabel)>;
+    /** @brief Replaces the "Reload from disk" / "Keep my version" dialog. */
+    using ConflictHandler = std::function<ConflictChoice()>;
+    /** @brief Replaces the "Save As…" / "Discard changes" / "Cancel" dialog. */
+    using SaveFailureHandler = std::function<SaveFailureChoice()>;
+    /** @brief Replaces the Save As file dialog; returns an empty path on cancel. */
+    using SaveAsHandler = std::function<QString(const QString& suggestedPath)>;
 
     MainWindow(core::DocumentManager& documentManager, core::RenderScheduler& renderScheduler,
                core::ThemeManager& themeManager, core::ExtensionRegistry& extensionRegistry,
@@ -68,7 +93,7 @@ public:
 
     /** @brief Opens @p path as the explorer root without a dialog. */
     void openFolder(const QString& path);
-    /** @brief Loads @p path into the source and preview panels. */
+    /** @brief Saves the current document first, then loads @p path. */
     void openFile(const QString& path);
 
     /** @brief Applies @p state to the splitter, updates the actions and stores it. */
@@ -83,6 +108,16 @@ public:
     void resetLayout();
 
     void setConfirmationHandler(ConfirmationHandler handler);
+    void setConflictHandler(ConflictHandler handler);
+    void setSaveFailureHandler(SaveFailureHandler handler);
+    void setSaveAsHandler(SaveAsHandler handler);
+
+    /** @brief File -> Save. */
+    void saveCurrentDocument();
+    /** @brief File -> Save As. */
+    void saveCurrentDocumentAs();
+    /** @brief Handles dropped URLs; only one local Markdown file is accepted. */
+    void dropUrls(const QList<QUrl>& urls);
 
     /** @brief Builds a preferences dialog connected to this window. */
     [[nodiscard]] PreferencesDialog* createPreferencesDialog();
@@ -91,13 +126,23 @@ public:
     [[nodiscard]] widgets::ExplorerWidget* explorer() const noexcept;
     [[nodiscard]] widgets::SourceEditorWidget* sourceEditor() const noexcept;
     [[nodiscard]] widgets::PreviewWidget* previewWidget() const noexcept;
+    [[nodiscard]] core::AutoSaveController& autoSaveController() const noexcept;
     [[nodiscard]] QMenu* extensionsMenu() const noexcept;
     [[nodiscard]] QString rootPath() const;
 
 protected:
     void closeEvent(QCloseEvent* event) override;
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dropEvent(QDropEvent* event) override;
 
 private:
+    /** @brief Action held back until a save before a switch or quit succeeds. */
+    enum class PendingAction {
+        None,
+        Open,
+        Close,
+    };
+
     void chooseFolder();
     void createPanels();
     void createActions();
@@ -105,6 +150,8 @@ private:
     void createToolBar();
     void createExtensionMenu();
     void updateLayoutActions();
+    void updateDocumentActions();
+    void updateWindowTitle();
     [[nodiscard]] QAction* actionForMode(core::LayoutMode mode) const;
     void reloadCurrentDocument();
     [[nodiscard]] bool confirmDiscardIfDirty(const QString& question,
@@ -113,7 +160,22 @@ private:
     void handleDocumentLoaded(const core::Document& document);
     void handleRendered(const core::RenderResult& result);
     void handleTextEdited(const QString& text);
-    void updateDocumentActions();
+    void handleSaved();
+    void handleSaveFailed(const QString& message);
+    void handleExternalChange(bool hasLocalChanges);
+    void handleFileRemoved();
+
+    void requestOpenFile(const QString& path, bool switchRootIfOutside);
+    void performOpen(const QString& path, bool switchRootIfOutside);
+    void setRootFolder(const QString& path);
+    void startSave(core::SaveMode mode);
+    void finishPendingAction();
+    [[nodiscard]] ConflictChoice askConflict();    [[nodiscard]] SaveFailureChoice askSaveFailure();
+    [[nodiscard]] SaveFailureChoice resolveSaveFailure();
+    [[nodiscard]] QString askSaveAsPath();
+    void discardAndSwitch(const QString& path, bool switchRootIfOutside);
+    void discardAndClose();
+    [[nodiscard]] bool isInsideRoot(const QString& path) const;
 
     core::DocumentManager& documentManager_;
     core::RenderScheduler& renderScheduler_;
@@ -126,9 +188,12 @@ private:
     widgets::PreviewWidget* previewWidget_;
     QSplitter* splitter_;
     LayoutManager* layoutManager_;
+    core::AutoSaveController* autoSaveController_;
 
     QActionGroup* layoutActionGroup_;
     QAction* openFolderAction_;
+    QAction* saveAction_;
+    QAction* saveAsAction_;
     QAction* reloadAction_;
     QAction* exitAction_;
     QAction* explorerOnlyAction_;
@@ -143,7 +208,16 @@ private:
     QMenu* extensionsMenu_;
 
     ConfirmationHandler confirmationHandler_;
+    ConflictHandler conflictHandler_;
+    SaveFailureHandler saveFailureHandler_;
+    SaveAsHandler saveAsHandler_;
+
     QString rootPath_;
+    PendingAction pendingAction_{PendingAction::None};
+    QString pendingOpenPath_;
+    bool pendingOpenSwitchRoot_{false};
+    bool conflictDialogActive_{false};
+    bool discardOnClose_{false};
 };
 
 } // namespace trimark::ui
