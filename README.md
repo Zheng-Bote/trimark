@@ -9,20 +9,25 @@ renders the selected file as GitHub-Flavored Markdown (GFM) and lets you edit
 the source with a live, debounced preview.
 
 The project is under active development. The current milestone is the MVP,
-delivered as four sdd features: `mvp-reader-1-core` (this PR),
-`mvp-reader-2-preview`, `mvp-reader-3-layout` and
+delivered as four sdd features: `mvp-reader-1-core`,
+`mvp-reader-2-preview` (this feature), `mvp-reader-3-layout` and
 `mvp-reader-4-persistence`. The shared design lives in
 [`docs/notes/mvp-reader-architecture.md`](docs/notes/mvp-reader-architecture.md).
-This repository state contains the GUI-free core of `mvp-reader-1-core`:
-document decoding and loading, GFM rendering with mandatory URL rewriting, and
-the extension interfaces.
+
+This state provides the three panels and the live preview: open a folder,
+select a Markdown file, edit it in the source panel and see the GitHub-style
+preview update after a short pause while keeping its scroll position. The
+preview uses its own off-the-record Qt WebEngine profile, a Content Security
+Policy, a restricted `trimark:` URL scheme, permitted local images only, and
+safe link handling. The theme follows the system light/dark colour scheme.
 
 ## Requirements
 
 - CMake 3.28 or newer
 - A C++23 compiler (Apple Clang, Clang, GCC or MSVC)
 - Qt 6.10 or newer (development uses Qt 6.12.1), installed with the Qt online
-  installer or provided by the system. Qt is never fetched through Conan.
+  installer or provided by the system, including the Qt WebEngine and
+  Qt WebChannel modules. Qt is never fetched through Conan.
 - Git, because `cmark-gfm` is fetched with CMake `FetchContent`
 
 `cmark-gfm` (BSD-2-Clause) is not available in ConanCenter and is therefore
@@ -49,11 +54,12 @@ On Windows with MSVC, use the corresponding Qt kit (for example
 
 ## Tests
 
-The test suites use Qt Test and are registered with CTest. The core tests need
-no display, so run them offscreen:
+The test suites use Qt Test and are registered with CTest. All suites need no
+display: the CTest registration sets `QT_QPA_PLATFORM=offscreen`, and the
+WebEngine suites also set headless Chromium flags:
 
 ```sh
-QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure
+ctest --test-dir build --output-on-failure
 ```
 
 ## Conan (optional)
@@ -70,16 +76,19 @@ cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=build/conan_toolchain.cmake \
 ## Project layout
 
 ```text
-src/core/        documents, rendering, policies, extension interfaces
-src/extensions/  built-in extensions (theme assets arrive with the preview)
-src/widgets/     planned (later issues): Explorer, Preview and Source panels
-src/ui/          planned (later issues): main window, layout, menus, toolbar
-src/app/         planned (later issues): composition root
+src/core/        documents, rendering, theme, policies, extension interfaces
+src/extensions/  built-in extension: GitHub Markdown light/dark CSS assets
+src/widgets/     Explorer, Preview and Source panels
+src/ui/          main window and menus
+src/app/         composition root (Application)
+resources/       preview shell and script, vendored CSS, third-party notices
 tests/           Qt Test suites, one executable per tst_*.cpp
 docs/            constitution, ADRs, PRD, Tech Spec, plan
 ```
 
 ## Licence
 
-Apache-2.0. Third-party notices are added to the About dialog with the preview
-feature; `cmark-gfm` is BSD-2-Clause and Qt is used under LGPLv3.
+Apache-2.0. Third-party notices are in
+[`resources/licenses/THIRD_PARTY_NOTICES.md`](resources/licenses/THIRD_PARTY_NOTICES.md):
+`github-markdown-css` 5.9.0 (MIT), `cmark-gfm` (BSD-2-Clause) and Qt (LGPLv3,
+dynamically linked).

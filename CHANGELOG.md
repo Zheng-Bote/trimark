@@ -9,6 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Three-panel MVP main window (`Explorer | Preview | Source`) with an
+  "Open Folder" action and the `Application` composition root.
+- `ExplorerWidget` and `MarkdownFileFilterProxy`: asynchronous folder opening,
+  Markdown-only filter (`.md`, `.markdown`, `.mdown`, case-insensitive) and
+  directories before files.
+- `SourceEditorWidget` that emits `textEdited` only for user edits.
+- Live preview (`PreviewWidget`, `PreviewPage`, `PreviewSchemeHandler`,
+  `PreviewBridge`) with its own off-the-record Qt WebEngine profile, a
+  one-time shell load, body replacement through QWebChannel, preserved scroll
+  position and safe external link handling.
+- `trimark:` URL scheme registered before `QApplication`: `trimark://app`
+  serves an exact resource allowlist, `trimark://doc/img` re-checks
+  `ResourcePolicy` against the current document directory.
+- Preview CSP in `shell.html` and hardened `QWebEngineSettings`.
+- `ThemeManager` (system/light/dark) and the `GithubThemeAssets` extension that
+  provides the vendored github-markdown-css 5.9.0 light and dark sheets.
+- `resources/licenses/THIRD_PARTY_NOTICES.md` with the github-markdown-css
+  (MIT), cmark-gfm (BSD-2-Clause) and Qt (LGPLv3) notices.
+- Qt Test suites for the filter proxy, source editor, scheme handler, preview
+  page, preview widget, theme manager and main window wiring; WebEngine suites
+  run headless through CTest.
 - `trimark_core` static library with the GUI-free core of the
   `mvp-reader-1-core` feature: `Document`, `TextCodec`, `DocumentManager` (load only),
   `MarkdownRenderer`, `LocalUrlRewriter`, `PreviewUrl`, `PathGuard`, `ResourcePolicy`,
