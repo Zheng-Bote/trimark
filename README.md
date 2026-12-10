@@ -26,8 +26,8 @@ safe link handling. The theme follows the system light/dark colour scheme.
 - CMake 3.28 or newer
 - A C++23 compiler (Apple Clang, Clang, GCC or MSVC)
 - Qt 6.10 or newer (development uses Qt 6.12.1), installed with the Qt online
-  installer or provided by the system, including the Qt WebEngine and
-  Qt WebChannel modules. Qt is never fetched through Conan.
+  installer or provided by the system, including the Qt WebEngine, Qt WebChannel
+  and Qt Svg modules. Qt is never fetched through Conan.
 - Git, because `cmark-gfm` is fetched with CMake `FetchContent`
 
 `cmark-gfm` (BSD-2-Clause) is not available in ConanCenter and is therefore
