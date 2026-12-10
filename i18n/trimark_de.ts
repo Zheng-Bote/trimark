@@ -60,6 +60,13 @@
     </message>
 </context>
 <context>
+    <name>trimark::extensions::FrontmatterExtension</name>
+    <message>
+        <source>Front matter</source>
+        <translation>Frontmatter</translation>
+    </message>
+</context>
+<context>
     <name>trimark::ui::AboutDialog</name>
     <message>
         <source>About TriMark</source>
@@ -310,6 +317,30 @@ cmark-gfm %3</translation>
     <message>
         <source>Preview debounce:</source>
         <translation>Verzögerung der Vorschau:</translation>
+    </message>
+    <message>
+        <source>Preview</source>
+        <translation>Vorschau</translation>
+    </message>
+    <message>
+        <source> px</source>
+        <translation> px</translation>
+    </message>
+    <message>
+        <source>Font size:</source>
+        <translation>Schriftgröße:</translation>
+    </message>
+    <message>
+        <source>Collapsed</source>
+        <translation>Eingeklappt</translation>
+    </message>
+    <message>
+        <source>Hidden</source>
+        <translation>Ausgeblendet</translation>
+    </message>
+    <message>
+        <source>Front matter:</source>
+        <translation>Frontmatter:</translation>
     </message>
 </context>
 </TS>
