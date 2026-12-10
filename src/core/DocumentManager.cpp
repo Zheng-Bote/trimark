@@ -155,6 +155,11 @@ bool DocumentManager::isLoadInFlight() const noexcept
     return loadInFlight_;
 }
 
+QByteArray DocumentManager::observedExternalHash() const
+{
+    return observedExternalHash_;
+}
+
 void DocumentManager::setText(const QString& text)
 {
     if (current_.text == text) {
@@ -326,6 +331,13 @@ void DocumentManager::handleSaveFinished()
         } else {
             applySaveSuccess(outcome);
         }
+    }
+
+    // Rule 11: one failure shows one dialog. A queued save of the same failing
+    // content would only repeat it; only a Save As may still run afterwards.
+    if (belongsToCurrentDocument && !outcome.success && deferredSave_.has_value()
+        && !deferredSave_->isSaveAs) {
+        deferredSave_.reset();
     }
 
     // A handler of saved()/saveConflict() may already have started the next

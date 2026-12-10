@@ -62,6 +62,14 @@ public:
     [[nodiscard]] bool isSaveInFlight() const noexcept;
     /** @brief True while a load runs and no document may be saved. */
     [[nodiscard]] bool isLoadInFlight() const noexcept;
+    /**
+     * @brief Hash of the newest external content reported but not applied yet.
+     *
+     * Empty when no external change is pending. A conflict dialog records the
+     * value it was opened for, so a deferred watcher result about exactly this
+     * content is not offered again.
+     */
+    [[nodiscard]] QByteArray observedExternalHash() const;
 
     /** @brief Replaces the in-memory text and marks the document dirty. */
     void setText(const QString& text);
