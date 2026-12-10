@@ -14,6 +14,29 @@ function(trimark_add_test test_name)
   set_tests_properties(${test_name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endfunction()
 
+function(trimark_add_widget_test test_name)
+  qt_add_executable(${test_name} ${test_name}.cpp)
+  target_link_libraries(${test_name} PRIVATE trimark_widgets Qt6::Test Qt6::Widgets)
+  trimark_set_warnings(${test_name})
+  set_target_properties(${test_name} PROPERTIES MACOSX_BUNDLE OFF)
+  add_test(NAME ${test_name} COMMAND ${test_name})
+  set_tests_properties(${test_name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endfunction()
+
+# WebEngine tests run headless: offscreen platform plus Chromium headless flags.
+function(trimark_add_webengine_test test_name)
+  qt_add_executable(${test_name} ${test_name}.cpp)
+  target_link_libraries(${test_name} PRIVATE trimark_app trimark_ui trimark_widgets
+                                            Qt6::Test Qt6::Widgets Qt6::WebEngineWidgets)
+  trimark_set_warnings(${test_name})
+  set_target_properties(${test_name} PROPERTIES MACOSX_BUNDLE OFF)
+  add_test(NAME ${test_name} COMMAND ${test_name})
+  set_tests_properties(
+    ${test_name}
+    PROPERTIES ENVIRONMENT
+               "QT_QPA_PLATFORM=offscreen;QTWEBENGINE_CHROMIUM_FLAGS=--headless --disable-gpu --no-sandbox")
+endfunction()
+
 trimark_add_test(tst_textcodec)
 trimark_add_test(tst_documentmanager)
 trimark_add_test(tst_markdownrenderer)
@@ -22,3 +45,12 @@ trimark_add_test(tst_resourcepolicy)
 trimark_add_test(tst_linkpolicy)
 trimark_add_test(tst_renderscheduler)
 trimark_add_test(tst_extensionregistry)
+trimark_add_test(tst_thememanager)
+
+trimark_add_widget_test(tst_markdownfilefilterproxy)
+trimark_add_widget_test(tst_sourceeditorwidget)
+trimark_add_widget_test(tst_previewschemehandler)
+
+trimark_add_webengine_test(tst_previewpage)
+trimark_add_webengine_test(tst_previewwidget)
+trimark_add_webengine_test(tst_mainwindow)

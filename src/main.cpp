@@ -1,29 +1,30 @@
 /**
  * SPDX-License-Identifier: Apache-2.0
  * @file main.cpp
- * @brief TriMark entry point. Build scaffold only: verifies that Qt WebEngine
- *        and cmark-gfm are found and linked. The application wiring
- *        (src/app) replaces the body with the MVP feature.
+ * @brief TriMark entry point: registers the trimark scheme, then starts the app.
  */
+#include "app/Application.hpp"
 #include "rz_config.hpp"
 
 #include <QApplication>
-#include <QLabel>
 #include <QString>
-
-#include <cmark-gfm.h>
+#include <QWebEngineUrlScheme>
 
 int main(int argc, char* argv[])
 {
+    // The trimark: scheme must be registered before QApplication exists.
+    QWebEngineUrlScheme scheme(QByteArrayLiteral("trimark"));
+    scheme.setSyntax(QWebEngineUrlScheme::Syntax::Host);
+    scheme.setFlags(QWebEngineUrlScheme::SecureScheme);
+    QWebEngineUrlScheme::registerScheme(scheme);
+
     const QApplication app{argc, argv};
     QApplication::setApplicationName(QString::fromUtf8(trimark::config::progLongName));
     QApplication::setApplicationVersion(QString::fromUtf8(trimark::config::projectVersion));
     QApplication::setOrganizationName(QString::fromUtf8(trimark::config::progOrganizationName));
     QApplication::setOrganizationDomain(QString::fromUtf8(trimark::config::progOrganizationDomain));
 
-    QLabel label{QApplication::translate("main", "TriMark %1 (cmark-gfm %2)")
-                     .arg(QApplication::applicationVersion(),
-                          QString::fromUtf8(cmark_version_string()))};
-    label.show();
+    trimark::app::Application application;
+    application.show();
     return QApplication::exec();
 }

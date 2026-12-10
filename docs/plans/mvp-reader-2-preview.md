@@ -12,8 +12,8 @@ One issue, one branch `feat/mvp-reader-2-preview`, one pull request. The PR buil
 
 ## Tasks
 
-- [ ] AC-1 `ExplorerWidget` + `MarkdownFileFilterProxy`.
-- [ ] AC-3 `SourceEditorWidget` (user edits only emit `textEdited`).
-- [ ] AC-4 AC-5 AC-6 `PreviewWidget`, `PreviewPage`, `PreviewSchemeHandler`, `PreviewBridge`, `shell.html`, `preview.js`, scheme registration.
-- [ ] AC-7 `ThemeManager`, `GithubThemeAssets`, third-party notices.
-- [ ] AC-2 Minimal `MainWindow` + `Application` wiring.
+- [x] AC-1 `ExplorerWidget` + `MarkdownFileFilterProxy`.
+- [x] AC-3 `SourceEditorWidget` (user edits only emit `textEdited`).
+- [x] AC-4 AC-5 AC-6 `PreviewWidget`, `PreviewPage`, `PreviewSchemeHandler`, `PreviewBridge`, `shell.html`, `preview.js`, scheme registration.
+- [x] AC-7 `ThemeManager`, `GithubThemeAssets`, third-party notices.
+- [x] AC-2 Minimal `MainWindow` + `Application` wiring.
