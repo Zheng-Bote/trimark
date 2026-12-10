@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- CI build and test matrix (`.github/workflows/build.yml`): every pull request
+  and every push to `main` builds TriMark on Linux (GCC), macOS (Apple Clang)
+  and Windows (MSVC 2022) with `-DTRIMARK_WARNINGS_AS_ERRORS=ON
+  -DBUILD_TESTING=ON` and runs `ctest --output-on-failure`. Qt comes from the Qt
+  online repositories (aqtinstall) with WebEngine, WebChannel and Positioning;
+  the platform actions are pinned to commit SHAs, the Qt download is cached and
+  the test logs of a failed job are uploaded as an artifact.
+- README: supported platforms and the build status badge.
 - Persistence feature `mvp-reader-4-persistence`: `DocumentManager::save` and
   `saveAs` write atomically through `QSaveFile` on a one-thread pool, re-hash
   the file before writing (`SaveMode` Auto/Explicit/KeepMine), refuse read-only

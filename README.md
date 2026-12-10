@@ -1,5 +1,7 @@
 # TriMark
 
+[![build](https://github.com/Zheng-Bote/trimark/actions/workflows/build.yml/badge.svg)](https://github.com/Zheng-Bote/trimark/actions/workflows/build.yml)
+
 <!-- START doctoc -->
 <!-- END doctoc -->
 
@@ -42,6 +44,24 @@ window save first. Toolbar and menu icons are TriMark's own SVGs under
 The user interface follows the system locale. German is fully translated
 (`i18n/trimark_de.ts`); English is the source language and the fallback for any
 unknown locale.
+
+## Supported platforms
+
+TriMark is built and tested on Linux, macOS and Windows:
+
+| Platform | Toolchain                                          | CI                |
+|----------|----------------------------------------------------|-------------------|
+| Linux    | GCC (`ubuntu-latest`), Ninja, Qt from the online repositories | `build.yml` |
+| macOS    | Apple Clang (`macos-latest`), Ninja                | `build.yml`       |
+| Windows  | MSVC 2022 x64 (`windows-latest`), Ninja            | `build.yml`       |
+
+Every pull request and every push to `main` configures with
+`-DTRIMARK_WARNINGS_AS_ERRORS=ON -DBUILD_TESTING=ON`, builds and runs
+`ctest --output-on-failure` on all three platforms; the test logs of a failed job
+are kept as a workflow artifact. CI installs Qt 6.10.3 from the Qt online
+repositories: it is the newest Qt release whose repositories still ship Qt
+WebEngine binaries for all three platforms (6.11 and 6.12 no longer do).
+Development uses Qt 6.12.1 from the Qt online installer.
 
 ## Requirements
 
