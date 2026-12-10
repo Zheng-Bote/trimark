@@ -9,6 +9,7 @@
 #include "core/DocumentManager.hpp"
 #include "core/LayoutState.hpp"
 #include "core/RenderPipeline.hpp"
+#include "core/SettingsManager.hpp"
 
 #include <QList>
 #include <QMainWindow>
@@ -37,6 +38,7 @@ class ThemeManager;
 namespace trimark::widgets {
 class ExplorerWidget;
 class PreviewWidget;
+class SidePanelWidget;
 class SourceEditorWidget;
 } // namespace trimark::widgets
 
@@ -107,6 +109,8 @@ public:
     void setLayoutMode(core::LayoutMode mode);
     void swapPanels();
     void resetLayout();
+    /** @brief Selects the Files or Contents tab and persists the choice. */
+    void selectSidePanelTab(core::SidePanelTab tab);
 
     void setConfirmationHandler(ConfirmationHandler handler);
     void setConflictHandler(ConflictHandler handler);
@@ -133,6 +137,7 @@ public:
     void showPreferences();
 
     [[nodiscard]] widgets::ExplorerWidget* explorer() const noexcept;
+    [[nodiscard]] widgets::SidePanelWidget* sidePanel() const noexcept;
     [[nodiscard]] widgets::SourceEditorWidget* sourceEditor() const noexcept;
     [[nodiscard]] widgets::PreviewWidget* previewWidget() const noexcept;
     [[nodiscard]] core::AutoSaveController& autoSaveController() const noexcept;
@@ -159,6 +164,7 @@ private:
     void createToolBar();
     void createExtensionMenu();
     void updateLayoutActions();
+    void updateSidePanelActions();
     void updateDocumentActions();
     void updateWindowTitle();
     [[nodiscard]] QAction* actionForMode(core::LayoutMode mode) const;
@@ -197,6 +203,7 @@ private:
     core::SettingsManager& settingsManager_;
 
     widgets::ExplorerWidget* explorer_;
+    widgets::SidePanelWidget* sidePanel_;
     widgets::SourceEditorWidget* sourceEditor_;
     widgets::PreviewWidget* previewWidget_;
     QSplitter* splitter_;
@@ -204,6 +211,7 @@ private:
     core::AutoSaveController* autoSaveController_;
 
     QActionGroup* layoutActionGroup_;
+    QActionGroup* sidePanelActionGroup_;
     QAction* openFolderAction_;
     QAction* saveAction_;
     QAction* saveAsAction_;
@@ -216,6 +224,8 @@ private:
     QAction* threePanelAction_;
     QAction* swapAction_;
     QAction* resetLayoutAction_;
+    QAction* actionShowFiles_;
+    QAction* actionShowContents_;
     QAction* preferencesAction_;
     QAction* aboutAction_;
     QMenu* extensionsMenu_;
