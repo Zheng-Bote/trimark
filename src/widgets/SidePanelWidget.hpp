@@ -40,7 +40,7 @@ public:
 
 Q_SIGNALS:
     /** @brief The user or setCurrentTab() selected another tab. */
-    void currentTabChanged(core::SidePanelTab tab);
+    void currentTabChanged(trimark::core::SidePanelTab tab);
 
 private:
     QTabWidget* tabs_;

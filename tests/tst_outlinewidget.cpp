@@ -7,9 +7,11 @@
 
 #include <QLabel>
 #include <QPersistentModelIndex>
+#include <QProxyStyle>
 #include <QScrollBar>
 #include <QSignalSpy>
 #include <QStackedLayout>
+#include <QStyle>
 #include <QTest>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
@@ -37,6 +39,20 @@ namespace {
     return outline;
 }
 
+/** @brief A style that activates an item on a single click, like KDE Breeze. */
+class SingleClickStyle final : public QProxyStyle {
+public:
+    int styleHint(StyleHint hint, const QStyleOption* option = nullptr,
+                  const QWidget* widget = nullptr,
+                  QStyleHintReturn* returnData = nullptr) const override
+    {
+        if (hint == QStyle::SH_ItemView_ActivateItemOnSingleClick) {
+            return 1;
+        }
+        return QProxyStyle::styleHint(hint, option, widget, returnData);
+    }
+};
+
 } // namespace
 
 class TestOutlineWidget : public QObject {
@@ -48,6 +64,7 @@ private Q_SLOTS:
     void rebuildsOnlyWhenTheOutlineChanges();
     void keepsSelectionByAnchorAndTheScrollValue();
     void activatesOncePerUserAction();
+    void activatesOnceWithSingleClickStyles();
     void showsTheHeadingAsPlainText();
 };
 
@@ -186,6 +203,33 @@ void TestOutlineWidget::activatesOncePerUserAction()
     QTest::keyClick(widget.tree(), Qt::Key_Return);
     QCOMPARE(spy.count(), 2);
     QCOMPARE(spy.at(1).at(0).value<OutlineEntry>().anchor, QStringLiteral("user-content-two"));
+}
+
+// document-outline AC-4: one click emits once also on styles that activate on a
+// single click (SH_ItemView_ActivateItemOnSingleClick, e.g. KDE Breeze);
+// itemActivated stays unconnected, so the style's second emission is harmless.
+void TestOutlineWidget::activatesOnceWithSingleClickStyles()
+{
+    SingleClickStyle style;
+    OutlineWidget widget;
+    widget.resize(300, 200);
+    widget.show();
+    widget.tree()->setStyle(&style);
+    QCOMPARE(widget.tree()->style()->styleHint(QStyle::SH_ItemView_ActivateItemOnSingleClick), 1);
+    widget.setOutline({
+        entry(1, QStringLiteral("One"), QStringLiteral("one"), 3),
+        entry(1, QStringLiteral("Two"), QStringLiteral("two"), 7),
+    });
+
+    QSignalSpy spy(&widget, &OutlineWidget::headingActivated);
+    QTreeWidgetItem* item = widget.tree()->topLevelItem(1);
+    QVERIFY(item != nullptr);
+    const QRect rect = widget.tree()->visualRect(widget.tree()->indexFromItem(item));
+    QVERIFY(rect.isValid());
+    QTest::mouseClick(widget.tree()->viewport(), Qt::LeftButton, Qt::NoModifier, rect.center());
+
+    QCOMPARE(spy.count(), 1);
+    QCOMPARE(spy.at(0).at(0).value<OutlineEntry>().anchor, QStringLiteral("user-content-two"));
 }
 
 // document-outline AC-6: the item text is the raw heading string, never

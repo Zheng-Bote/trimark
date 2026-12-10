@@ -51,12 +51,10 @@ OutlineWidget::OutlineWidget(QWidget* parent)
     stack_->setCurrentWidget(placeholder_);
     placeholder_->setText(tr("No document open"));
 
+    // Only itemClicked: styles with SH_ItemView_ActivateItemOnSingleClick
+    // (e.g. KDE Breeze) emit itemActivated together with itemClicked, which
+    // would report one user action twice.
     connect(tree_, &QTreeWidget::itemClicked, this,
-            [this](QTreeWidgetItem* item, int column) {
-                Q_UNUSED(column);
-                emitActivated(item);
-            });
-    connect(tree_, &QTreeWidget::itemActivated, this,
             [this](QTreeWidgetItem* item, int column) {
                 Q_UNUSED(column);
                 emitActivated(item);

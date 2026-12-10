@@ -43,8 +43,8 @@ public:
     [[nodiscard]] core::Outline outline() const;
 
 Q_SIGNALS:
-    /** @brief The user activated @p entry by click or Enter. */
-    void headingActivated(const core::OutlineEntry& entry);
+    /** @brief The user activated @p entry by click or Return/Enter. */
+    void headingActivated(const trimark::core::OutlineEntry& entry);
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
