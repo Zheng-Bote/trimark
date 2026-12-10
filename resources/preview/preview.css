@@ -23,9 +23,9 @@
 #content.markdown-body .trimark-frontmatter {
   margin: 0 0 16px;
   padding: 8px 12px;
-  border: 1px solid var(--borderColor-default, #d1d9e0);
+  border: 1px solid var(--trimark-border-muted);
   border-radius: 6px;
-  color: var(--fgColor-muted, #59636e);
+  color: var(--trimark-fg-muted);
   font-size: 0.85em;
 }
 

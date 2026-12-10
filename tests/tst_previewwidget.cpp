@@ -605,7 +605,8 @@ void TestPreviewWidget::fontSizeChangesKeepTheScrollPositionWithoutRendering()
 
 // preview-polish AC-8: the page background, the area around the content column
 // and the scrollbar colour scheme follow the theme in both directions; the body
-// loses its default margin and the page background colour matches at once.
+// loses its default margin, the front matter block takes the theme's muted
+// colours and the page background colour matches at once.
 void TestPreviewWidget::pageBackgroundFollowsTheTheme()
 {
     widget_->setAssetProviders({std::make_shared<trimark::extensions::GithubThemeAssets>()});
@@ -618,7 +619,7 @@ void TestPreviewWidget::pageBackgroundFollowsTheTheme()
     QCOMPARE(widget_->page()->backgroundColor(), QColor(0xff, 0xff, 0xff));
 
     QSignalSpy loadSpy(widget_->page(), &QWebEnginePage::loadFinished);
-    widget_->setContent(renderResult(QStringLiteral("<p>text</p>")));
+    widget_->setContent(renderFrontmatter(frontmatterMarkdown(), markdown_, dir_->path()));
     QTRY_COMPARE_WITH_TIMEOUT(loadSpy.count(), 1, kShellTimeout);
 
     const auto computed = [this](const QString& selector, const QString& property) {
@@ -626,6 +627,9 @@ void TestPreviewWidget::pageBackgroundFollowsTheTheme()
     };
     const auto backgroundColor = [&computed](const QString& selector) {
         return computed(selector, QStringLiteral("background-color"));
+    };
+    const auto frontmatter = [&computed](const QString& property) {
+        return computed(QStringLiteral("details.trimark-frontmatter"), property);
     };
     const auto colorScheme = [&computed] {
         return computed(QStringLiteral(":root"), QStringLiteral("color-scheme")).trimmed();
@@ -636,6 +640,10 @@ void TestPreviewWidget::pageBackgroundFollowsTheTheme()
     QTRY_COMPARE(colorScheme(), QStringLiteral("light"));
     QCOMPARE(computed(QStringLiteral("body"), QStringLiteral("margin-top")), QStringLiteral("0px"));
     QCOMPARE(computed(QStringLiteral("body"), QStringLiteral("margin-left")), QStringLiteral("0px"));
+    // GitHub's light muted colours, defined by trimark-page-light.css.
+    QTRY_COMPARE(frontmatter(QStringLiteral("color")), QStringLiteral("rgb(89, 99, 110)"));
+    QTRY_COMPARE(frontmatter(QStringLiteral("border-top-color")),
+                 QStringLiteral("rgb(209, 217, 224)"));
 
     widget_->applyTheme(Theme::Dark);
     QCOMPARE(widget_->styleUrls(),
@@ -646,12 +654,19 @@ void TestPreviewWidget::pageBackgroundFollowsTheTheme()
     QTRY_COMPARE(backgroundColor(QStringLiteral("body")), QStringLiteral("rgb(13, 17, 23)"));
     QTRY_COMPARE(colorScheme(), QStringLiteral("dark"));
     QCOMPARE(computed(QStringLiteral("body"), QStringLiteral("margin-top")), QStringLiteral("0px"));
+    // GitHub's dark muted colours, defined by trimark-page-dark.css.
+    QTRY_COMPARE(frontmatter(QStringLiteral("color")), QStringLiteral("rgb(145, 152, 161)"));
+    QTRY_COMPARE(frontmatter(QStringLiteral("border-top-color")),
+                 QStringLiteral("rgb(61, 68, 77)"));
 
     widget_->applyTheme(Theme::Light);
     QCOMPARE(widget_->page()->backgroundColor(), QColor(0xff, 0xff, 0xff));
     QTRY_COMPARE(backgroundColor(QStringLiteral("html")), QStringLiteral("rgb(255, 255, 255)"));
     QTRY_COMPARE(backgroundColor(QStringLiteral("body")), QStringLiteral("rgb(255, 255, 255)"));
     QTRY_COMPARE(colorScheme(), QStringLiteral("light"));
+    QTRY_COMPARE(frontmatter(QStringLiteral("color")), QStringLiteral("rgb(89, 99, 110)"));
+    QTRY_COMPARE(frontmatter(QStringLiteral("border-top-color")),
+                 QStringLiteral("rgb(209, 217, 224)"));
 }
 
 // preview-polish AC-6: the Content-Security-Policy is byte-identical and the

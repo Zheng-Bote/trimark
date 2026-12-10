@@ -9,6 +9,14 @@
 :root {
   color-scheme: light;
   background-color: #ffffff;
+
+  /*
+   * Muted front matter colours. github-markdown-css uses these literals inline
+   * but defines no custom properties, so TriMark owns them here next to the
+   * canvas colour and every sheet can read them per theme.
+   */
+  --trimark-fg-muted: #59636e;
+  --trimark-border-muted: #d1d9e0;
 }
 
 body {
