@@ -36,7 +36,7 @@ constexpr QSize kDefaultIconSize{16, 16};
     const QPalette palette = hasApplication ? QApplication::palette() : QPalette();
     switch (mode) {
     case QIcon::Disabled:
-        return palette.color(QPalette::Disabled, QPalette::PlaceholderText);
+        return palette.color(QPalette::Disabled, QPalette::WindowText);
     case QIcon::Selected:
         return palette.color(QPalette::Active, QPalette::HighlightedText);
     case QIcon::Active:
@@ -73,11 +73,15 @@ public:
             return;
         }
 
+        const QColor color = iconColor(mode);
         QByteArray svg = source_;
-        svg.replace("currentColor", iconColor(mode).name(QColor::HexRgb).toUtf8());
+        svg.replace("currentColor", color.name(QColor::HexRgb).toUtf8());
         QSvgRenderer renderer(svg);
         if (renderer.isValid()) {
             painter->save();
+            // QColor::HexRgb drops the alpha channel; carry it over as painter
+            // opacity so a disabled colour stays visibly translucent.
+            painter->setOpacity(painter->opacity() * color.alphaF());
             painter->setRenderHint(QPainter::Antialiasing, true);
             renderer.render(painter, QRectF(rect));
             painter->restore();

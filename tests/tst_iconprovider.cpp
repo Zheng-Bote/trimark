@@ -71,6 +71,29 @@ constexpr std::array<IconId, 9> kAllIcons{
     return false;
 }
 
+[[nodiscard]] QColor strongestPixel(const QImage& image)
+{
+    QColor best;
+    int bestAlpha = -1;
+    for (int y = 0; y < image.height(); ++y) {
+        for (int x = 0; x < image.width(); ++x) {
+            const QColor pixel = image.pixelColor(x, y);
+            if (pixel.alpha() > bestAlpha) {
+                bestAlpha = pixel.alpha();
+                best = pixel;
+            }
+        }
+    }
+    return best;
+}
+
+void setPaletteColor(QPalette::ColorGroup group, QPalette::ColorRole role, const QColor& color)
+{
+    QPalette palette = QApplication::palette();
+    palette.setColor(group, role, color);
+    QApplication::setPalette(palette);
+}
+
 void setWindowText(const QColor& color)
 {
     QPalette palette = QApplication::palette();
@@ -91,6 +114,7 @@ private Q_SLOTS:
     void providesEveryIcon();
     void rendersAtDevicePixelRatio();
     void followsTheCurrentPalette();
+    void disabledIconsUseTheDisabledColourAndAlpha();
     void mapsKnownIconNames();
 };
 
@@ -152,15 +176,52 @@ void TestIconProvider::followsTheCurrentPalette()
     const QColor light(240, 240, 240);
     const QColor dark(20, 20, 20);
 
+    // One QIcon across the palette change: the engine reads the palette per paint.
+    const QIcon icon = IconProvider::icon(IconId::Reload);
+
     setWindowText(dark);
-    const QImage darkImage = IconProvider::icon(IconId::Reload).pixmap(QSize(32, 32)).toImage();
+    const QImage darkImage = icon.pixmap(QSize(32, 32)).toImage();
     QVERIFY(containsColor(darkImage, dark, 40));
     QVERIFY(!containsColor(darkImage, light, 40));
 
     setWindowText(light);
-    const QImage lightImage = IconProvider::icon(IconId::Reload).pixmap(QSize(32, 32)).toImage();
+    const QImage lightImage = icon.pixmap(QSize(32, 32)).toImage();
     QVERIFY(containsColor(lightImage, light, 40));
     QVERIFY(!containsColor(lightImage, dark, 40));
+}
+
+// mvp-reader-3-layout AC-5: a disabled icon uses QPalette::Disabled/WindowText and
+// keeps that colour's alpha, so it is visibly different from the enabled icon.
+void TestIconProvider::disabledIconsUseTheDisabledColourAndAlpha()
+{
+    const QColor enabled(10, 10, 10, 255);
+    const QColor disabled(200, 30, 30, 128);
+    setWindowText(enabled);
+    setPaletteColor(QPalette::Disabled, QPalette::WindowText, disabled);
+    // A distinct placeholder colour guards against reading the wrong role.
+    setPaletteColor(QPalette::Disabled, QPalette::PlaceholderText, QColor(0, 200, 0, 128));
+
+    const QIcon icon = IconProvider::icon(IconId::Reload);
+    const QImage normal = icon.pixmap(QSize(32, 32), QIcon::Normal).toImage();
+    const QImage greyed = icon.pixmap(QSize(32, 32), QIcon::Disabled).toImage();
+
+    QVERIFY(!normal.isNull());
+    QVERIFY(!greyed.isNull());
+    QVERIFY(normal != greyed);
+
+    const QColor normalPixel = strongestPixel(normal);
+    QCOMPARE(normalPixel.alpha(), 255);
+    QVERIFY(qAbs(normalPixel.red() - enabled.red()) <= 4);
+    QVERIFY(qAbs(normalPixel.green() - enabled.green()) <= 4);
+    QVERIFY(qAbs(normalPixel.blue() - enabled.blue()) <= 4);
+
+    const QColor disabledPixel = strongestPixel(greyed);
+    QVERIFY(disabledPixel.alpha() > 0);
+    QVERIFY(disabledPixel.alpha() < 255);
+    QVERIFY(disabledPixel.alpha() <= disabled.alpha());
+    QVERIFY(qAbs(disabledPixel.red() - disabled.red()) <= 4);
+    QVERIFY(qAbs(disabledPixel.green() - disabled.green()) <= 4);
+    QVERIFY(qAbs(disabledPixel.blue() - disabled.blue()) <= 4);
 }
 
 // mvp-reader-3-layout AC-6: an extension command's icon name resolves to an icon.
