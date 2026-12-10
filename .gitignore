@@ -17,3 +17,6 @@ CMakeLists.txt.user*
 .DS_Store
 .vscode/
 .idea/
+
+# Local scratch input (not versioned)
+data/
