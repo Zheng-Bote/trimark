@@ -40,6 +40,17 @@ overridable. Reload asks before discarding unsaved changes; Exit and closing the
 menu icons are TriMark's own SVGs under `resources/icons/`, rendered with the
 current palette by `IconProvider`.
 
+The Explorer panel has two tabs: "Files" (the file tree) and "Contents", the
+headings of the open document as a tree that follows the text while typing.
+Ctrl+7 and Ctrl+8 (View menu) select the tab, and the chosen tab is remembered.
+Activating a heading scrolls the preview so the heading is at the top and the
+source editor to the heading's line, while the keyboard focus stays in the
+outline. Every heading in the preview carries a stable GitHub-style anchor
+(`user-content-<slug>`), so in-page links such as `[text](#setup)` work; a link
+to a missing anchor does nothing. The headings are collected in the same
+cmark-gfm pass that renders the preview, so typing does not parse twice, and
+the tree is only rebuilt when the headings actually changed.
+
 The preview sets the text in a centred column of at most 860 px with page
 margins and a 15 px base size, so headings, code and tables keep their GitHub
 proportions. A document that starts with `---` and later has a `---` or `...`

@@ -91,6 +91,7 @@ private Q_SLOTS:
     void englishFileHoldsOnlyPluralForms();
     void germanQmTranslatesUiStrings();
     void germanTranslatesPreviewStrings();
+    void germanTranslatesOutlineStrings();
     void germanLocaleInstallsTheGermanTranslator();
     void unknownLocaleFallsBackToEnglish();
 
@@ -140,7 +141,8 @@ void TestTranslations::germanViewMenuAcceleratorsAreUnique()
     const QStringList viewMenuSources{
         QStringLiteral("&Single Panel"), QStringLiteral("&Two Panel"),
         QStringLiteral("T&hree Panel"), QStringLiteral("&Swap Preview and Source"),
-        QStringLiteral("&Reset Layout")};
+        QStringLiteral("&Reset Layout"), QStringLiteral("&Files"),
+        QStringLiteral("&Contents")};
 
     QStringList problems;
     QMap<QChar, QString> used;
@@ -234,6 +236,34 @@ void TestTranslations::germanTranslatesPreviewStrings()
              QStringLiteral("Eingeklappt"));
     QCOMPARE(translate(QStringLiteral("trimark::ui::PreferencesDialog"), QStringLiteral("Hidden")),
              QStringLiteral("Ausgeblendet"));
+
+    QCoreApplication::removeTranslator(&translator);
+}
+
+// document-outline AC-8: the tabs, the View actions and the outline
+// placeholders are translated into German.
+void TestTranslations::germanTranslatesOutlineStrings()
+{
+    QTranslator translator;
+    QVERIFY(translator.load(QStringLiteral(":/i18n/trimark_de.qm")));
+    QVERIFY(QCoreApplication::installTranslator(&translator));
+
+    QCOMPARE(translate(QStringLiteral("trimark::widgets::SidePanelWidget"),
+                       QStringLiteral("Files")),
+             QStringLiteral("Dateien"));
+    QCOMPARE(translate(QStringLiteral("trimark::widgets::SidePanelWidget"),
+                       QStringLiteral("Contents")),
+             QStringLiteral("Inhalt"));
+    QCOMPARE(translate(QStringLiteral("trimark::widgets::OutlineWidget"),
+                       QStringLiteral("No document open")),
+             QStringLiteral("Kein Dokument geöffnet"));
+    QCOMPARE(translate(QStringLiteral("trimark::widgets::OutlineWidget"),
+                       QStringLiteral("No headings")),
+             QStringLiteral("Keine Überschriften"));
+    QCOMPARE(translate(QStringLiteral("trimark::ui::MainWindow"), QStringLiteral("&Files")),
+             QStringLiteral("&Dateien"));
+    QCOMPARE(translate(QStringLiteral("trimark::ui::MainWindow"), QStringLiteral("&Contents")),
+             QStringLiteral("&Inhalt"));
 
     QCoreApplication::removeTranslator(&translator);
 }
