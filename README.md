@@ -86,7 +86,7 @@ cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=build/conan_toolchain.cmake \
 ## Project layout
 
 ```text
-src/core/        documents, rendering, theme, policies, extension interfaces
+src/core/        documents, rendering, layout, settings, theme, policies, extension interfaces
 src/extensions/  built-in extension: GitHub Markdown light/dark CSS assets
 src/widgets/     Explorer, Preview and Source panels
 src/ui/          main window, layout, menus, dialogs and icon provider
