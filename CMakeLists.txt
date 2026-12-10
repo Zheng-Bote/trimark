@@ -8,7 +8,6 @@
 #         [-DCMAKE_TOOLCHAIN_FILE=build/conan_toolchain.cmake]
 #   cmake --build build -j
 #   ctest --test-dir build            # with -DBUILD_TESTING=ON
-#   (tests start with the mvp-reader feature; until then ctest reports "No tests were found")
 
 cmake_minimum_required(VERSION 3.28)
 

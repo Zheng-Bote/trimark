@@ -68,9 +68,9 @@ cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=build/conan_toolchain.cmake \
 ```text
 src/core/        documents, rendering, policies, extension interfaces
 src/extensions/  built-in extensions (theme assets arrive with the preview)
-src/widgets/     Explorer, Preview and Source panels
-src/ui/          main window, layout, menus, toolbar
-src/app/         composition root
+src/widgets/     planned (later issues): Explorer, Preview and Source panels
+src/ui/          planned (later issues): main window, layout, menus, toolbar
+src/app/         planned (later issues): composition root
 tests/           Qt Test suites, one executable per tst_*.cpp
 docs/            constitution, ADRs, PRD, Tech Spec, plan
 ```
