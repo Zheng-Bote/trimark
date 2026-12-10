@@ -120,6 +120,12 @@ void TestThemeManager::unknownColorSchemeResolvesToLight()
     QCOMPARE(ThemeManager::resolve(ThemePreference::System, Qt::ColorScheme::Dark),
              Theme::Dark);
 
+    // A forced preference ignores the scheme in the mapping itself.
+    QCOMPARE(ThemeManager::resolve(ThemePreference::Light, Qt::ColorScheme::Dark),
+             Theme::Light);
+    QCOMPARE(ThemeManager::resolve(ThemePreference::Dark, Qt::ColorScheme::Light),
+             Theme::Dark);
+
     // The live manager uses the same mapping when the platform reports Unknown.
     if (hints()->colorScheme() == Qt::ColorScheme::Unknown) {
         const ThemeManager manager;
@@ -151,9 +157,6 @@ void TestThemeManager::systemFollowsColorSchemeChanges()
 // mvp-reader-2-preview AC-7: forced Light/Dark ignore system colour-scheme changes.
 void TestThemeManager::forcedPreferenceIgnoresColorSchemeChanges()
 {
-    QCOMPARE(ThemeManager::resolve(ThemePreference::Light, Qt::ColorScheme::Dark), Theme::Light);
-    QCOMPARE(ThemeManager::resolve(ThemePreference::Dark, Qt::ColorScheme::Light), Theme::Dark);
-
     ThemeManager manager;
     manager.setPreference(ThemePreference::Light);
 
