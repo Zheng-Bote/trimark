@@ -126,7 +126,7 @@ cmark-gfm's safe mode empties `javascript:`, `vbscript:`, `file:` and `data:` UR
 | Source URL | Image | Link |
 |---|---|---|
 | `#fragment` | removed | unchanged (in-page) |
-| relative path, absolute path, `file:` URL without host | `ResourcePolicy::isAllowed(docDir, path)` → `trimark://doc/img?path=<enc>`; else URL emptied | resolved against the document dir; Markdown file inside the opened root → `trimark://doc/link?path=<enc>[#frag]`; else unchanged (blocked later by `LinkPolicy`) |
+| relative path, absolute path, `file:` URL without host | `ResourcePolicy::isAllowed(docDir, path)` → `trimark://doc/img?path=<enc>`; else URL emptied | resolved against the document dir; Markdown file inside the opened root → `trimark://doc/link?path=<enc>[#frag]`; else URL emptied |
 | `http:`, `https:`, `mailto:` | URL emptied (no remote images) | unchanged (opened externally on click) |
 | anything else (incl. UNC, `file://host/...`) | URL emptied | URL emptied |
 
@@ -150,7 +150,7 @@ cmark-gfm's safe mode empties `javascript:`, `vbscript:`, `file:` and `data:` UR
 - `shell.html` sets `Content-Security-Policy: default-src 'none'; script-src trimark://app; style-src trimark://app; img-src trimark://doc trimark://app; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`. `trimark://doc` never appears in `script-src`, `frame-src` or `object-src`, so SVG images load only as passive `<img>`.
 - Each `PreviewWidget` creates its own off-the-record `QWebEngineProfile` (`new QWebEngineProfile(this)`, no storage name), installs the scheme handler on it and never uses `QWebEngineProfile::defaultProfile()`.
 - `QWebEngineSettings` on that profile: `LocalContentCanAccessRemoteUrls=false`, `LocalContentCanAccessFileUrls=false`, `JavascriptCanOpenWindows=false`, `JavascriptCanAccessClipboard=false`, `PluginsEnabled=false`, `DnsPrefetchEnabled=false`, `HyperlinkAuditingEnabled=false`, `NavigateOnDropEnabled=false`. JavaScript stays on for `preview.js` only (CSP).
-- `PreviewPage::acceptNavigationRequest` allows only the initial shell load and in-page fragment navigation; all other requests are refused and passed to `LinkPolicy`: `External` → `QDesktopServices::openUrl`; `LocalMarkdown` → `openFileRequested(path)` (fragment ignored in the MVP); `Blocked` → ignored. `PreviewPage::createWindow()` returns `nullptr` and the requested URL goes through the same `LinkPolicy` path (middle-click, `target="_blank"`) (AC-15).
+- `PreviewPage::acceptNavigationRequest` allows the shell URL exactly once (`!shellLoaded_` and type ≠ `NavigationTypeLinkClicked`) and in-page fragment navigation (same document, only the fragment differs); every other request — including a later request for `shell.html` or an empty `href` — is refused and passed to `LinkPolicy`: `External` → `QDesktopServices::openUrl`; `LocalMarkdown` → `openFileRequested(path)` (fragment ignored in the MVP); `InPage`/`Blocked` → ignored. New-window requests (middle-click, `target="_blank"`) arrive via the Qt 6 signal `QWebEnginePage::newWindowRequested(QWebEngineNewWindowRequest&)`: `request.requestedUrl()` goes through the same `LinkPolicy` path and `openIn()` is never called; `createWindow()` additionally returns `nullptr` (AC-15).
 - `PreviewBridge` exposes signals only. QWebChannel also exposes inherited `QObject` slots such as `deleteLater()`; this is acceptable because only `preview.js` can run (CSP), and `PreviewWidget` re-creates the bridge if it is destroyed.
 
 ### Layout management
@@ -165,12 +165,12 @@ cmark-gfm's safe mode empties `javascript:`, `vbscript:`, `file:` and `data:` UR
 - `TextCodec::decode(QByteArray) -> std::expected<DecodedText, DecodeError>`: strip a UTF-8 BOM (remember it), decode with `QStringDecoder(Utf8, Flag::Stateless)` and check `hasError()` (an incomplete trailing sequence counts as an error), detect the dominant line ending (default `Lf` for files without line breaks); text is normalised to `\n` in memory. `encode(text, TextFormat)` restores BOM and line endings (AC-16). Invalid UTF-8 → decoded with replacement characters, `readOnly = true`, warning; the editor is set read-only too.
 - `DocumentManager` does all file I/O, encoding and hashing **off the GUI thread** (`QtConcurrent::run` on its own `QThreadPool`, max 1 thread, so saves are serialised), working on immutable snapshots (`path`, `text`, `TextFormat`, `revision`). Results come back via `QFutureWatcher`; a load result for a path that is no longer current is dropped (constitution Architecture rule 4, AC-19).
 - `Document::diskHash` = SHA-256 of the bytes last read from or written to disk.
-- `save()` / `saveAs(path)`:
+- `save(SaveMode)` / `saveAs(path)` with `enum class SaveMode { Auto, Explicit, KeepMine }`:
   1. Refused if `readOnly` (returns error, never writes).
-  2. Worker: if the file exists, hash it; if the hash differs from `diskHash` and the save is not authorised for exactly that observed hash ("Keep my version"), abort with `Conflict`; if the file no longer exists, abort with `Removed` (except Save As).
+  2. Worker: if the file exists, hash it; if the hash differs from `diskHash` and the save is not `KeepMine` authorised for exactly that observed hash, abort with `Conflict` (all modes). If the file no longer exists: `Auto` aborts with `Removed`; `Explicit` (File → Save) and Save As write it (recreating the file).
   3. Write via `QSaveFile`, check `commit()`; on success return the new hash.
   4. GUI thread: update `diskHash`, clear dirty only if `revision` is still the saved one, **re-add the path to `QFileSystemWatcher`** (the rename replaces the inode). On failure emit `saveFailed(QString)` and keep dirty (AC-12).
-- `QFileSystemWatcher::fileChanged`: re-add the path if it exists again; hash on the worker; equal to `diskHash` → own change, ignore; different → `externalChange(hasLocalChanges)`; missing → `fileRemoved()`.
+- `QFileSystemWatcher::fileChanged`: re-add the path if it exists again; queue a task on the same 1-thread pool that only returns `{exists, hash}`. The comparison happens in the GUI-thread completion handler against the **current** `diskHash` (a save queued earlier has already completed and updated it, because the pool is serial): equal → own change, ignore; different → `externalChange(hasLocalChanges)`; missing → `fileRemoved()`.
 - `MainWindow` resolves an external change: no local changes → reload; local changes → `AutoSaveController::pause()` and **one** conflict dialog at a time (guard flag; further notifications while it is open only update the observed hash) with "Reload from disk" / "Keep my version". "Keep my version" saves **immediately**, authorised for the observed disk hash. File removed → status-bar warning, auto save paused, content kept; the user can use Save (recreates the file) or Save As (AC-13).
 - `AutoSaveController`: single-shot `QTimer` restarted on each edit (default 2000 ms, setting `editor/autosaveDelayMs`, 500–60000). It does nothing while paused or read-only.
 - **File switch:** if dirty, save first; switch only after a successful save. On failure (error, conflict, removed) ask: "Save As…" / "Discard changes" / "Cancel" (Cancel stays on the current file).
@@ -260,7 +260,7 @@ No other persistence; no migrations needed.
 | AC-12 | `AutoSaveController`, `DocumentManager::save`, `MainWindow::closeEvent` | `tst_autosavecontroller`, `tst_documentmanager`, `tst_mainwindow` |
 | AC-13 | `DocumentManager` watcher + hash + pre-save check, conflict dialog | `tst_documentmanager` |
 | AC-14 | `MainWindow` drop handling, editor/preview forwarding | `tst_mainwindow` |
-| AC-15 | `LocalUrlRewriter`, `LinkPolicy`, `PreviewPage` (`acceptNavigationRequest`, `createWindow`) | `tst_linkpolicy`, `tst_localurlrewriter` |
+| AC-15 | `LocalUrlRewriter`, `LinkPolicy`, `PreviewPage` (`acceptNavigationRequest`, `newWindowRequested`, `createWindow`) | `tst_linkpolicy`, `tst_localurlrewriter` |
 | AC-16 | `TextCodec`, read-only guard in `DocumentManager::save` | `tst_textcodec`, `tst_documentmanager` |
 | AC-17 | `MainWindow` menus/shortcuts, `AboutDialog` | `tst_mainwindow` |
 | AC-18 | `IconProvider` (`QIconEngine`), `resources/icons` | `tst_iconprovider` |
@@ -273,11 +273,11 @@ Tests run with `QT_QPA_PLATFORM=offscreen`; tests that create a `QWebEngineView`
 ## Sicherheit
 
 - Security rule 1 (untrusted content): safe mode + `tagfilter`; AST URL rewriting; `ResourcePolicy` with lexical UNC rejection before any file-system access, canonical containment and MIME allowlist; CSP; host-syntax scheme with path allowlist; per-widget off-the-record profile; restricted `QWebEngineSettings` incl. DNS prefetch and hyperlink auditing off; no new windows. The page cannot reach the network, `file:` URLs or Qt objects other than the signal-only `PreviewBridge`.
-- Security rule 2 (links): `LinkPolicy` + `PreviewPage::acceptNavigationRequest` + `createWindow`.
+- Security rule 2 (links): `LinkPolicy` + `PreviewPage::acceptNavigationRequest` (one-time shell load) + `newWindowRequested` + `createWindow`.
 - Security rule 3 (secrets): not affected.
 - Security rule 4 (licences): `github-markdown-css` (MIT) and statically linked `cmark-gfm` (BSD-2-Clause) are listed with their notices in `resources/licenses/THIRD_PARTY_NOTICES.md`, shown in the About dialog and installed next to `LICENSE`; Qt Svg (LGPLv3, like the rest of Qt). No new third-party library.
 - Strict rule 8 (no data loss): `QSaveFile`, pre-save disk-hash check, hash-based self-change detection, watch re-added after each save, single conflict dialog, immediate save on "Keep my version", read-only guard, save-before-switch and save-before-close with a three-way fallback dialog, Save / Save As for removed files.
 
 ## Offene Punkte
 
-- None at the moment.
+- ADR 0003 (accepted) still names the former `LocalImageUrlRewriter`; this Tech Spec replaces it with the core AST pass `LocalUrlRewriter` with the same rule. No ADR change needed; rename the reference when ADR 0003 is next superseded.

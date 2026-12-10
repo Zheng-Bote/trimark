@@ -4,7 +4,7 @@
 Qt is not managed by Conan. cmark-gfm is not in ConanCenter and comes via
 FetchContent (cmake/Dependencies.cmake). Add requirements here only with an ADR.
 
-    conan install . --output-folder=build --build=missing
+    conan install . --output-folder=build --build=missing -s compiler.cppstd=23
     cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=build/conan_toolchain.cmake ...
 """
 

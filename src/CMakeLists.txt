@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 #
-# Targets (constitution, Architecture rules 1-2):
-#   trimark_core  - static library, src/core (+ later src/extensions); no Qt
-#                   Widgets/WebEngine, unit-testable. Added with the first core
-#                   sources.
-#   TriMark       - the application: src/app, src/ui, src/widgets, main.cpp.
+# Targets (constitution, Architecture rules 1-2; Tech Spec mvp-reader):
+#   trimark_core       - static library, src/core; no Qt Widgets/WebEngine,
+#                        unit-testable. Added with the first core sources.
+#   trimark_extensions - static library, src/extensions; uses only the
+#                        extension interfaces in src/core/extensions.
+#   TriMark            - the application: src/app, src/ui, src/widgets, main.cpp.
 
 qt_add_executable(${PROJECT_NAME} MACOSX_BUNDLE WIN32 main.cpp)
 

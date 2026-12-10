@@ -42,6 +42,8 @@ thresholds:
     - "src/ui/**"
     # Extensions: syntax highlighting, Mermaid, frontmatter, MCP ...
     - "src/extensions/**"
+    # App: composition root (Application, main.cpp)
+    - "src/app/**"
   # PRD und Tech Spec sind Pflicht, wenn touched_paths getroffen wird
   # ODER mindestens min_layers_touched Layer berührt werden.
   # Solange beide Listen leer sind, greift die Schwelle nie.

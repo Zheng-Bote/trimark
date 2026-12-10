@@ -3,7 +3,7 @@
 # TriMark — root build file.
 #
 # Configure & build (Qt from the Qt installer or the system, see ADR 0002):
-#   conan install . --output-folder=build --build=missing        # optional, once Conan deps exist
+#   conan install . --output-folder=build --build=missing -s compiler.cppstd=23   # optional, once Conan deps exist
 #   cmake -S . -B build -DCMAKE_PREFIX_PATH=~/Qt/6.12.1/macos \
 #         [-DCMAKE_TOOLCHAIN_FILE=build/conan_toolchain.cmake]
 #   cmake --build build -j
