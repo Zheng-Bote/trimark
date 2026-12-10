@@ -130,7 +130,7 @@ cmark-gfm %3</translation>
     </message>
     <message>
         <source>&amp;Reset Layout</source>
-        <translation>Layout &amp;zurücksetzen</translation>
+        <translation>&amp;Layout zurücksetzen</translation>
     </message>
     <message>
         <source>&amp;Preferences…</source>
@@ -213,6 +213,18 @@ cmark-gfm %3</translation>
         <translation>Markdown-Dateien (*.md *.markdown *.mdown);;Alle Dateien (*)</translation>
     </message>
     <message>
+        <source>Replace %1?</source>
+        <translation>%1 ersetzen?</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Ersetzen</translation>
+    </message>
+    <message>
+        <source>Replace file</source>
+        <translation>Datei ersetzen</translation>
+    </message>
+    <message>
         <source>Discard unsaved changes and reload?</source>
         <translation>Ungespeicherte Änderungen verwerfen und neu laden?</translation>
     </message>
@@ -235,6 +247,10 @@ cmark-gfm %3</translation>
     <message>
         <source>Saved %1</source>
         <translation>%1 gespeichert</translation>
+    </message>
+    <message>
+        <source>Auto save is paused: the file changed on disk. File → Save offers the conflict dialog again.</source>
+        <translation>Automatisches Speichern ist pausiert: Die Datei wurde auf dem Datenträger geändert. Datei → Speichern bietet den Konfliktdialog erneut an.</translation>
     </message>
     <message>
         <source>The file was deleted on disk. The content is kept; Save writes it again.</source>
