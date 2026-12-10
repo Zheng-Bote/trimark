@@ -435,6 +435,9 @@ PreferencesDialog* MainWindow::createPreferencesDialog()
                               settingsManager_.autoSaveDelayMs(), renderScheduler_.debounceInterval(),
                               this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
+    // Escape/reject hides the dialog without a close event, so WA_DeleteOnClose
+    // alone would leak one instance per cancelled Preferences.
+    connect(dialog, &QDialog::finished, dialog, &QObject::deleteLater);
 
     connect(dialog, &PreferencesDialog::panelOrderChanged, this,
             [this](const QStringList& names) {

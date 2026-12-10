@@ -7,6 +7,8 @@
 
 #include <QResource>
 
+#include <mutex>
+
 // Q_INIT_RESOURCE declares and calls the generated initialiser in the global
 // namespace, so this wrapper must sit in the global namespace, not in
 // trimark::ui (an unnamed namespace would mangle the reference as well).
@@ -17,5 +19,8 @@ static void trimarkUiInitResources()
 
 void trimark::ui::ensureUiResources()
 {
-    trimarkUiInitResources();
+    // Qt does not deduplicate qRegisterResourceData(); registering the same
+    // resource tree on every paint would grow the global resource list.
+    static std::once_flag flag;
+    std::call_once(flag, trimarkUiInitResources);
 }
