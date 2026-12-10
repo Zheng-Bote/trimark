@@ -9,6 +9,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Persistence feature `mvp-reader-4-persistence`: `DocumentManager::save` and
+  `saveAs` write atomically through `QSaveFile` on a one-thread pool, re-hash
+  the file before writing (`SaveMode` Auto/Explicit/KeepMine), refuse read-only
+  documents and only clear dirty when the saved revision is still current.
+- `AutoSaveController` with the delay from `editor/autosaveDelayMs` (default
+  2 s), pause on conflicts and deleted files, and resume after a successful
+  save, Save As, reload or "Keep my version".
+- `QFileSystemWatcher` integration with hash-based self-change detection: own
+  saves are ignored, external changes reload or open one conflict dialog
+  ("Reload from disk" / "Keep my version" / "Cancel", where Cancel is the
+  default and the Escape button and leaves a persistent status note), deleted
+  files keep the content and pause auto save. A file that exists but cannot be
+  read is no longer reported as deleted.
+- File → Save and Save As with `QKeySequence::Save`/`SaveAs`, `.md` suffix
+  normalisation, root switch and title updates; switching files and quitting
+  save first and offer "Save As…" / "Discard changes" / "Cancel" when the save
+  fails. Reload keeps its discard question. A suffix appended after the Save As
+  dialog confirms "Replace <file>?" (default Cancel) before overwriting.
+- Save races are closed: a pending switch or quit saves again when text arrived
+  during a running save, a load invalidates stale save outcomes and refuses
+  saves while it runs, switches and quits use the auto-save mode (a removed file
+  is never recreated), a conflict found only by the pre-save check pauses auto
+  save and offers the dialog, and only one modal dialog is open at a time. While
+  a load is pending the editor is read-only, switches and quits save nothing of
+  the document being replaced, watcher results that arrive during a dialog are
+  re-evaluated after it closes, and a failed save never re-opens its dialog from
+  a queued second save.
+- Drag & drop of exactly one local Markdown file anywhere on the window,
+  forwarded by the source editor (which refuses URL insertion) and the preview,
+  including the web view's internal focus proxy; a file outside the root makes
+  its folder the new root.
+- Complete German translation (`i18n/trimark_de.ts`), `Application` installs the
+  TriMark and Qt translators for the system locale with English as fallback;
+  `i18n/trimark_en.ts` holds plural forms only.
+- Qt Test suites for auto save, the save/watch/conflict behaviour of
+  `DocumentManager`, the save, drop and quit paths of the main window, and the
+  completeness and installation of the translations.
+- README platform notes for file watching on macOS, Linux, Windows and network
+  file systems.
+
 - Layout feature `mvp-reader-3-layout`: `LayoutState` with `PanelId`,
   `LayoutMode`, per-panel sizes and pure `visiblePanels`, `swapPreviewSource`,
   `withMode`, `defaultLayout` and order validation functions (`trimark_core`).

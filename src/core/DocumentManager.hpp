@@ -1,27 +1,41 @@
 /**
  * SPDX-License-Identifier: Apache-2.0
  * @file DocumentManager.hpp
- * @brief Asynchronous document loading with hash-based snapshots.
+ * @brief Asynchronous document loading, saving and file watching.
  */
 #pragma once
 
 #include "core/Document.hpp"
 
+#include <QByteArray>
+#include <QFileSystemWatcher>
 #include <QFutureWatcher>
 #include <QObject>
 #include <QString>
 #include <QThreadPool>
 
+#include <deque>
 #include <optional>
 
 namespace trimark::core {
 
+/** @brief How a save was requested; decides which conflicts are acceptable. */
+enum class SaveMode {
+    Auto,     ///< Background save; never recreates a removed file.
+    Explicit, ///< File -> Save; may recreate a removed file.
+    KeepMine, ///< "Keep my version"; authorised only for the observed disk hash.
+};
+
 /**
- * @brief Owns the current document and loads files off the GUI thread.
+ * @brief Owns the current document, loads, saves and watches its file.
  *
- * Loads run on a private one-thread pool. Results for a path that is no
- * longer current are dropped. Saving and file watching are added in a later
- * issue.
+ * Loads, saves and watcher hashes run on a private one-thread pool, so they are
+ * serialised and never block the GUI thread. Saves work on an immutable
+ * snapshot; a result is applied on the GUI thread only when it still belongs to
+ * the newest request. Every save checks the hash on disk first, so a file
+ * changed by another program is never overwritten silently. The watcher reports
+ * external changes and deletions; a change whose hash equals the recorded
+ * diskHash is the application's own write and is ignored.
  */
 class DocumentManager : public QObject {
     Q_OBJECT
@@ -33,10 +47,29 @@ public:
     /** @brief Starts an asynchronous load of @p path. */
     void open(const QString& path);
 
+    /** @brief Saves the current document to its path according to @p mode. */
+    void save(SaveMode mode);
+    /** @brief Saves the current document to @p path (recreates it if needed). */
+    void saveAs(const QString& path);
+
     /** @brief Current document snapshot (empty until the first successful load). */
     [[nodiscard]] const Document& current() const noexcept;
     [[nodiscard]] QString currentPath() const;
     [[nodiscard]] bool isDirty() const noexcept;
+    /** @brief True after the file vanished on disk until the next save or load. */
+    [[nodiscard]] bool isFileRemoved() const noexcept;
+    /** @brief True while a save runs or a deferred save waits for it. */
+    [[nodiscard]] bool isSaveInFlight() const noexcept;
+    /** @brief True while a load runs and no document may be saved. */
+    [[nodiscard]] bool isLoadInFlight() const noexcept;
+    /**
+     * @brief Hash of the newest external content reported but not applied yet.
+     *
+     * Empty when no external change is pending. A conflict dialog records the
+     * value it was opened for, so a deferred watcher result about exactly this
+     * content is not offered again.
+     */
+    [[nodiscard]] QByteArray observedExternalHash() const;
 
     /** @brief Replaces the in-memory text and marks the document dirty. */
     void setText(const QString& text);
@@ -45,6 +78,12 @@ Q_SIGNALS:
     void documentLoaded(const trimark::core::Document& document);
     void loadFailed(const QString& message);
     void dirtyChanged(bool dirty);
+    void saved();
+    /** @brief A pre-save hash check found a changed file; the dialog decides. */
+    void saveConflict();
+    void saveFailed(const QString& message);
+    void externalChange(bool hasLocalChanges);
+    void fileRemoved();
 
 private:
     struct LoadOutcome {
@@ -64,15 +103,100 @@ private:
         QString detail;
     };
 
+    struct SaveRequest {
+        SaveMode mode{SaveMode::Explicit};
+        QString targetPath;
+        bool isSaveAs{false};
+    };
+
+    struct SaveSnapshot {
+        QString path;
+        QString text;
+        TextFormat format;
+        quint64 revision{0};
+        bool readOnly{false};
+        QByteArray diskHash;
+        QByteArray observedExternalHash;
+    };
+
+    struct SaveOutcome {
+        /** @brief Why a save wrote nothing. */
+        enum class Failure {
+            None,
+            ReadOnly,
+            OpenFailed,
+            ReadFailed,
+            WriteFailed,
+            CommitFailed,
+        };
+
+        quint64 generation{0};
+        quint64 documentGeneration{0};
+        QString path;
+        quint64 revision{0};
+        bool isSaveAs{false};
+        bool success{false};
+        bool conflict{false};
+        bool removed{false};
+        QByteArray hash;
+        QByteArray observedHash;
+        Failure failure{Failure::None};
+        QString detail;
+    };
+
+    struct WatchOutcome {
+        /** @brief Why a watch task produced no hash. */
+        enum class Status {
+            Ok,
+            Missing,
+            ReadFailed,
+        };
+
+        QString path;
+        Status status{Status::Missing};
+        QByteArray hash;
+    };
+
     void handleLoadFinished();
+    void handleSaveFinished();
+    void handleWatchFinished();
     [[nodiscard]] QString failureMessage(const LoadOutcome& outcome) const;
+    [[nodiscard]] QString saveFailureMessage(const SaveOutcome& outcome) const;
+
+    void enqueueSave(const SaveRequest& request);
+    void startSave(const SaveRequest& request);
+    void applySaveSuccess(const SaveOutcome& outcome);
+    void rewatch(const QString& previousPath, const QString& path);
+    void rememberWatchPath();
+    void handleFileChanged(const QString& path);
+    void enqueueWatch(const QString& path);
+    void startNextWatch();
+    void processWatchOutcome(const WatchOutcome& outcome);
+    void scheduleReadRetry(const QString& path);
 
     QThreadPool pool_;
     QFutureWatcher<LoadOutcome> watcher_;
+    QFutureWatcher<SaveOutcome> saveWatcher_;
+    QFutureWatcher<WatchOutcome> watchWatcher_;
+    QFileSystemWatcher fileWatcher_;
+
     QString requestedPath_;
     quint64 generation_{0};
+    quint64 saveGeneration_{0};
+    /** @brief Identity of the loaded document; saves of older ones are stale. */
+    quint64 documentGeneration_{0};
+    quint64 revision_{0};
     Document current_;
     bool dirty_{false};
+    bool fileRemoved_{false};
+    bool saveInFlight_{false};
+    bool loadInFlight_{false};
+    std::optional<SaveRequest> deferredSave_;
+    QByteArray observedExternalHash_;
+    QByteArray lastReportedExternalHash_;
+    std::deque<QString> watchQueue_;
+    bool watchInFlight_{false};
+    QString readRetryPath_;
 };
 
 } // namespace trimark::core

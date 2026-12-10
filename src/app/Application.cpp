@@ -10,9 +10,12 @@
 #include "extensions/GithubThemeAssets.hpp"
 #include "ui/MainWindow.hpp"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <QLibraryInfo>
 #include <QSettings>
+#include <QTranslator>
 
 #include <memory>
 
@@ -24,6 +27,8 @@ Application::Application(QSettings* settings, QObject* parent)
                            ? std::make_unique<core::SettingsManager>(*settings)
                            : std::make_unique<core::SettingsManager>())
 {
+    installTranslators(QLocale::system());
+
     extensionRegistry_.registerAssetProvider(
         std::make_shared<extensions::GithubThemeAssets>());
     renderScheduler_.setPipeline(extensionRegistry_.createPipeline());
@@ -53,6 +58,44 @@ Application::Application(QSettings* settings, QObject* parent)
 }
 
 Application::~Application() = default;
+
+bool Application::installTranslators(const QLocale& locale)
+{
+    if (appTranslator_) {
+        QCoreApplication::removeTranslator(appTranslator_.get());
+        appTranslator_.reset();
+    }
+    if (qtTranslator_) {
+        QCoreApplication::removeTranslator(qtTranslator_.get());
+        qtTranslator_.reset();
+    }
+
+    // The source language is English, so only a non-English locale loads a
+    // TriMark translator; everything else keeps the English source strings.
+    const QStringList uiLanguages = locale.uiLanguages();
+    for (const QString& language : uiLanguages) {
+        const QString code = language.left(2).toLower();
+        if (code.isEmpty() || code == QStringLiteral("en")) {
+            break;
+        }
+        auto translator = std::make_unique<QTranslator>();
+        if (translator->load(QStringLiteral(":/i18n/trimark_") + code + QStringLiteral(".qm"))) {
+            QCoreApplication::installTranslator(translator.get());
+            appTranslator_ = std::move(translator);
+            break;
+        }
+    }
+
+    // Qt's own strings (standard dialogs, QFileDialog), from the Qt installation.
+    auto qtTranslator = std::make_unique<QTranslator>();
+    if (qtTranslator->load(locale, QStringLiteral("qtbase"), QStringLiteral("_"),
+                           QLibraryInfo::path(QLibraryInfo::TranslationsPath))) {
+        QCoreApplication::installTranslator(qtTranslator.get());
+        qtTranslator_ = std::move(qtTranslator);
+    }
+
+    return appTranslator_ != nullptr;
+}
 
 ui::MainWindow* Application::mainWindow() const noexcept
 {

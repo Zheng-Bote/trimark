@@ -17,6 +17,7 @@ qt_add_library(
   trimark_core STATIC
   core/TextCodec.cpp
   core/DocumentManager.cpp
+  core/AutoSaveController.cpp
   core/PreviewUrl.cpp
   core/PathGuard.cpp
   core/ResourcePolicy.cpp
@@ -143,7 +144,9 @@ set_target_properties(
              MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
              MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
 
-# lupdate sees every tr() in the executable and all libraries.
-qt_add_translations(${PROJECT_NAME} TS_FILE_DIR ${PROJECT_SOURCE_DIR}/i18n
+# lupdate sees every tr() in the executable and all libraries. The .qm files
+# are embedded into trimark_app so tests that link the composition root can
+# install the same translators as the application.
+qt_add_translations(trimark_app TS_FILE_DIR ${PROJECT_SOURCE_DIR}/i18n
                     TS_FILE_BASE trimark SOURCE_TARGETS ${PROJECT_NAME} trimark_core
                     trimark_extensions trimark_widgets trimark_ui trimark_app)

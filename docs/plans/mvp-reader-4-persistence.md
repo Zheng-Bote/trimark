@@ -12,7 +12,7 @@ One issue, one branch `feat/mvp-reader-4-persistence`, one pull request. The PR 
 
 ## Tasks
 
-- [ ] AC-1 AC-4 AC-5 AC-7 `DocumentManager::save`/`saveAs`, Save/Save As actions, `AutoSaveController`, dirty marker, save before switch and close.
-- [ ] AC-2 Pre-save check, `QFileSystemWatcher`, self-change detection, conflict dialog, deleted-file handling.
-- [ ] AC-3 Drag & drop of one Markdown file, forwarding, root switch.
-- [ ] AC-6 Complete translations, translator installation, `tst_translations`.
+- [x] AC-1 AC-4 AC-5 AC-7 `DocumentManager::save`/`saveAs`, Save/Save As actions, `AutoSaveController`, dirty marker, save before switch and close.
+- [x] AC-2 Pre-save check, `QFileSystemWatcher`, self-change detection, conflict dialog, deleted-file handling.
+- [x] AC-3 Drag & drop of one Markdown file, forwarding, root switch.
+- [x] AC-6 Complete translations, translator installation, `tst_translations`.

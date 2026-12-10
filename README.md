@@ -10,16 +10,24 @@ the source with a live, debounced preview.
 
 The project is under active development. The current milestone is the MVP,
 delivered as four sdd features: `mvp-reader-1-core`, `mvp-reader-2-preview`,
-`mvp-reader-3-layout` (this feature) and `mvp-reader-4-persistence`. The shared
+`mvp-reader-3-layout` and `mvp-reader-4-persistence` (this feature). The shared
 design lives in
 [`docs/notes/mvp-reader-architecture.md`](docs/notes/mvp-reader-architecture.md).
 
-This state provides the three panels, the live preview, the layout and the
-settings: open a folder, select a Markdown file, edit it in the source panel and
+This state completes the MVP: open a folder, select a Markdown file, edit it and
 see the GitHub-style preview update after a short pause while keeping its scroll
-position. The preview uses its own off-the-record Qt WebEngine profile, a
-Content Security Policy, a restricted `trimark:` URL scheme, permitted local
-images only, and safe link handling.
+position. Edits are saved automatically after an inactivity delay and explicitly
+through File → Save and Save As (Ctrl+S, Ctrl+Shift+S), atomically through
+`QSaveFile` and off the GUI thread. The window title marks unsaved changes. A
+file changed or deleted by another program is never overwritten silently: the
+watcher reloads it when there are no local changes, otherwise one conflict dialog
+offers "Reload from disk" or "Keep my version", and a deleted file keeps the
+editor content until Save or Save As writes it again. Switching files and
+quitting save first; a failed save holds the action and offers Save As, Discard
+changes or Cancel. One local Markdown file can be dropped anywhere on the window.
+The preview uses its own off-the-record Qt WebEngine profile, a Content Security
+Policy, a restricted `trimark:` URL scheme, permitted local images only, and safe
+link handling.
 
 Panels switch between Explorer, Preview and Source only, Preview + Source and
 all three via the View menu, the toolbar and Ctrl+1 to Ctrl+5; Swap (Ctrl+6)
@@ -27,9 +35,13 @@ exchanges Preview and Source, Reset Layout restores the default, and the
 Preferences dialog sets the panel order, the theme, the auto-save delay and the
 preview debounce. The window geometry, maximized state, layout, last folder and
 preferences persist through `QSettings`, and the normal light/dark theme is
-overridable. Reload, Exit and closing the window ask before unsaved changes are
-discarded. Toolbar and menu icons are TriMark's own SVGs under
+overridable. Reload asks before discarding unsaved changes; Exit and closing the
+window save first. Toolbar and menu icons are TriMark's own SVGs under
 `resources/icons/`, rendered with the current palette by `IconProvider`.
+
+The user interface follows the system locale. German is fully translated
+(`i18n/trimark_de.ts`); English is the source language and the fallback for any
+unknown locale.
 
 ## Requirements
 
@@ -71,6 +83,26 @@ WebEngine suites also set headless Chromium flags:
 ```sh
 ctest --test-dir build --output-on-failure
 ```
+
+## Platform notes for file watching
+
+External changes are detected with `QFileSystemWatcher` and resolved through
+`DocumentManager`. Every save first re-hashes the file on disk, so the hash check
+protects the file even where no watcher notification arrives.
+
+- **macOS:** the watcher uses kqueue/FSEvents. `QSaveFile` replaces the inode
+  through an atomic rename, so TriMark removes and re-adds the path after every
+  save to keep the watch alive.
+- **Linux:** inotify follows the inode. The path is re-added after each save and
+  after every `fileChanged` notification while the file exists, so editors that
+  replace the file atomically are detected. Editors that unlink and recreate the
+  file (it briefly does not exist) lose the watch; the pre-save hash check still
+  prevents a silent overwrite.
+- **Windows:** `ReadDirectoryChangesW` reports attribute and size changes; the
+  same remove/add cycle after a save re-arms the watch.
+- **Network and virtual file systems** (SMB/NFS, some cloud-sync folders) may
+  deliver no or late notifications. The pre-save hash check still prevents a
+  silent overwrite; a change notification then arrives on the next access.
 
 ## Conan (optional)
 

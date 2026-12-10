@@ -11,11 +11,13 @@
 #include "core/ThemeManager.hpp"
 #include "core/extensions/ExtensionRegistry.hpp"
 
+#include <QLocale>
 #include <QObject>
 
 #include <memory>
 
 class QSettings;
+class QTranslator;
 
 namespace trimark::core {
 class SettingsManager;
@@ -59,6 +61,16 @@ public:
     [[nodiscard]] core::RenderScheduler& renderScheduler() noexcept;
     [[nodiscard]] core::SettingsManager& settingsManager() noexcept;
 
+    /**
+     * @brief Installs the TriMark and Qt translators for @p locale.
+     *
+     * The source language is English, so an English or unknown locale loads no
+     * TriMark translator and falls back to the source strings. The constructor
+     * calls this with QLocale::system(); tests call it with a fixed locale.
+     * @return true when a TriMark translation for @p locale was installed.
+     */
+    bool installTranslators(const QLocale& locale);
+
     /** @brief Shows the window, applying the restored layout to its real size. */
     void show();
 
@@ -70,6 +82,8 @@ private:
     core::ExtensionRegistry extensionRegistry_;
     core::LayoutState startLayout_;
     bool startMaximized_{false};
+    std::unique_ptr<QTranslator> appTranslator_;
+    std::unique_ptr<QTranslator> qtTranslator_;
     std::unique_ptr<ui::MainWindow> mainWindow_;
 };
 
