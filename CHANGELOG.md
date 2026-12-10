@@ -20,11 +20,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   remembers the choice (default and fallback: Files). Every heading now carries
   the stable GitHub-style anchor `user-content-<slug>` (lower case, punctuation
   dropped, spaces to hyphens, duplicates `-1`, `-2`, …), so in-page links work.
-  The bridge gains only the signal `scrollToAnchorRequested`; the page looks the
-  id up with `getElementById`, the Content-Security-Policy is unchanged and a
-  re-created bridge keeps working. The front matter pre-processor now keeps the
-  line count by replacing the block with empty lines, so outline line numbers
-  stay correct; the rendered HTML is unchanged.
+  The bridge gains only the read-only property `scrollTarget` (sequence plus
+  anchor, with a notify signal); the page looks the id up with `getElementById`,
+  scrolls only for a new sequence, and a re-created bridge keeps working without
+  re-subscription. Duplicate headings whose own slug ends in a number keep unique
+  ids (`# Foo`, `# Foo 1`, `# Foo` becomes `foo`, `foo-1`, `foo-2`), and one
+  click or Enter activates a heading exactly once on every platform style. The
+  front matter pre-processor now keeps the line count by replacing the block
+  with empty lines, so outline line numbers stay correct; the rendered HTML is
+  unchanged.
 - Front matter support (`preview-polish`): a document whose first line is
   exactly `---` and that later has a `---` or `...` line has YAML front matter.
   The new built-in `FrontmatterExtension` removes the block before cmark-gfm
