@@ -48,13 +48,24 @@ Q_SIGNALS:
 
 private:
     struct LoadOutcome {
+        /** @brief Why a load produced no document. */
+        enum class Failure {
+            None,
+            NotRegularFile,
+            OpenFailed,
+            ReadFailed,
+            DecodeFailed,
+        };
+
         quint64 generation{0};
         QString path;
         std::optional<Document> document;
-        QString error;
+        Failure failure{Failure::None};
+        QString detail;
     };
 
     void handleLoadFinished();
+    [[nodiscard]] QString failureMessage(const LoadOutcome& outcome) const;
 
     QThreadPool pool_;
     QFutureWatcher<LoadOutcome> watcher_;

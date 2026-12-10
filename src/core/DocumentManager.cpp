@@ -7,9 +7,9 @@
 
 #include "core/TextCodec.hpp"
 
-#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QFile>
+#include <QFileInfo>
 #include <QMetaType>
 #include <QtConcurrent/QtConcurrentRun>
 
@@ -42,16 +42,28 @@ void DocumentManager::open(const QString& path)
         outcome.generation = generation;
         outcome.path = path;
 
+        const QFileInfo info(path);
+        if (!info.exists() || !info.isFile()) {
+            outcome.failure = LoadOutcome::Failure::NotRegularFile;
+            return outcome;
+        }
+
         QFile file(path);
         if (!file.open(QIODevice::ReadOnly)) {
-            outcome.error = QCoreApplication::translate("DocumentManager", "Cannot open file: %1")
-                                .arg(path);
+            outcome.failure = LoadOutcome::Failure::OpenFailed;
+            outcome.detail = file.errorString();
             return outcome;
         }
         const QByteArray bytes = file.readAll();
+        if (file.error() != QFileDevice::NoError) {
+            outcome.failure = LoadOutcome::Failure::ReadFailed;
+            outcome.detail = file.errorString();
+            return outcome;
+        }
         const std::expected<DecodedText, DecodeError> decoded = TextCodec::decode(bytes);
         if (!decoded.has_value()) {
-            outcome.error = decoded.error().message;
+            outcome.failure = LoadOutcome::Failure::DecodeFailed;
+            outcome.detail = decoded.error().message;
             return outcome;
         }
 
@@ -100,7 +112,7 @@ void DocumentManager::handleLoadFinished()
         return; // stale result for a path that is no longer current
     }
     if (!outcome.document.has_value()) {
-        Q_EMIT loadFailed(outcome.error);
+        Q_EMIT loadFailed(failureMessage(outcome));
         return;
     }
 
@@ -110,6 +122,23 @@ void DocumentManager::handleLoadFinished()
         Q_EMIT dirtyChanged(false);
     }
     Q_EMIT documentLoaded(current_);
+}
+
+QString DocumentManager::failureMessage(const LoadOutcome& outcome) const
+{
+    // Translated on the GUI thread; the worker only reports a failure kind.
+    switch (outcome.failure) {
+    case LoadOutcome::Failure::NotRegularFile:
+        break;
+    case LoadOutcome::Failure::OpenFailed:
+    case LoadOutcome::Failure::ReadFailed:
+        return tr("Cannot read file %1: %2").arg(outcome.path, outcome.detail);
+    case LoadOutcome::Failure::DecodeFailed:
+        return tr("Cannot decode file %1: %2").arg(outcome.path, outcome.detail);
+    case LoadOutcome::Failure::None:
+        break;
+    }
+    return tr("Cannot open file: %1").arg(outcome.path);
 }
 
 } // namespace trimark::core

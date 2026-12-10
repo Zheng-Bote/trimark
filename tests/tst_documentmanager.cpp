@@ -25,6 +25,8 @@ class TestDocumentManager : public QObject {
 private Q_SLOTS:
     void loadsFileAsynchronously();
     void loadFailureEmitsMessage();
+    void rejectsDirectoryAsNonRegularFile();
+    void rejectsEmptyPath();
     void preservesBomAndCrLf();
     void staleLoadForNonCurrentPathIsDropped();
     void setTextMarksDocumentDirty();
@@ -68,6 +70,33 @@ void TestDocumentManager::loadFailureEmitsMessage()
     QTRY_COMPARE(spy.count(), 1);
     const QString message = spy.at(0).at(0).toString();
     QVERIFY(!message.isEmpty());
+}
+
+// mvp-reader AC-16: a directory is not a regular file and reports loadFailed, never empty text.
+void TestDocumentManager::rejectsDirectoryAsNonRegularFile()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    DocumentManager manager;
+    QSignalSpy loaded(&manager, &DocumentManager::documentLoaded);
+    QSignalSpy failed(&manager, &DocumentManager::loadFailed);
+    manager.open(dir.path());
+    QTRY_COMPARE(failed.count(), 1);
+    QCOMPARE(loaded.count(), 0);
+    QVERIFY(!failed.at(0).at(0).toString().isEmpty());
+}
+
+// mvp-reader AC-16: an empty path reports loadFailed.
+void TestDocumentManager::rejectsEmptyPath()
+{
+    DocumentManager manager;
+    QSignalSpy loaded(&manager, &DocumentManager::documentLoaded);
+    QSignalSpy failed(&manager, &DocumentManager::loadFailed);
+    manager.open(QString());
+    QTRY_COMPARE(failed.count(), 1);
+    QCOMPARE(loaded.count(), 0);
+    QVERIFY(!failed.at(0).at(0).toString().isEmpty());
 }
 
 // mvp-reader AC-16: BOM and CRLF are preserved in the document format.
