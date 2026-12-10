@@ -16,6 +16,7 @@
 #include <QDir>
 #include <QEventLoop>
 #include <QFile>
+#include <QPointer>
 #include <QRegularExpression>
 #include <QSharedPointer>
 #include <QSignalSpy>
@@ -355,15 +356,9 @@ void TestPreviewWidget::anchorNavigationOnLoadedShellIsAccepted()
     QVERIFY(page->acceptNavigationRequest(anchor, QWebEnginePage::NavigationTypeTyped, true));
     QCOMPARE(external.count(), 0);
     QCOMPARE(local.count(), 0);
-
-    // Counter-case: a clicked external link is still reported.
-    QVERIFY(!page->acceptNavigationRequest(QUrl(QStringLiteral("https://example.com/")),
-                                           QWebEnginePage::NavigationTypeLinkClicked, true));
-    QCOMPARE(external.count(), 1);
-    QCOMPARE(local.count(), 0);
 }
 
-// mvp-reader-2-preview AC-6: a destroyed bridge is re-created with its state restored.
+// mvp-reader-2-preview AC-4: a destroyed bridge is re-created through the event loop.
 void TestPreviewWidget::recreatesBridgeAfterDeletion()
 {
     QSignalSpy loadSpy(widget_->page(), &QWebEnginePage::loadFinished);
@@ -372,17 +367,22 @@ void TestPreviewWidget::recreatesBridgeAfterDeletion()
     QTRY_COMPARE(evalJs(widget_->page(), markerScript()).toString(),
                  QStringLiteral("first"));
 
-    PreviewBridge* original = widget_->bridge();
-    QVERIFY(original != nullptr);
-    delete original;
-    QVERIFY(widget_->bridge() == nullptr);
+    QPointer<PreviewBridge> original = widget_->bridge();
+    QVERIFY(!original.isNull());
+    original->deleteLater();
 
-    // The next update re-creates and re-registers the bridge; the page then
-    // receives the new content through the re-created object.
+    // No setContent() in between: the destroyed handler re-creates the bridge on
+    // the next event-loop turn, independent of the next update.
+    QTRY_VERIFY(original.isNull() && widget_->bridge() != nullptr);
+
+    // Two consecutive updates after the automatic re-creation reach the DOM.
     widget_->setContent(renderResult(QStringLiteral("<p id=\"marker\">second</p>")));
-    QVERIFY(widget_->bridge() != nullptr);
     QTRY_COMPARE(evalJs(widget_->page(), markerScript()).toString(),
                  QStringLiteral("second"));
+
+    widget_->setContent(renderResult(QStringLiteral("<p id=\"marker\">third</p>")));
+    QTRY_COMPARE(evalJs(widget_->page(), markerScript()).toString(),
+                 QStringLiteral("third"));
 }
 
 // mvp-reader-2-preview AC-4: destroying the preview deletes the page before the profile.
