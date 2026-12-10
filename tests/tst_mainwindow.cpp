@@ -17,10 +17,13 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QModelIndex>
+#include <QPlainTextEdit>
 #include <QSignalSpy>
 #include <QString>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTextCursor>
+#include <QTreeView>
 #include <QWebEngineUrlScheme>
 
 #include <memory>
@@ -34,6 +37,7 @@ private Q_SLOTS:
 
     void opensFolderAndFiltersMarkdown();
     void selectingFileLoadsSourceAndPreview();
+    void reselectingOpenFileKeepsUnsavedEdits();
 
 private:
     [[nodiscard]] QModelIndex indexOfFile(const QString& fileName) const;
@@ -108,9 +112,10 @@ void TestMainWindow::selectingFileLoadsSourceAndPreview()
 
     const QModelIndex index = indexOfFile(QStringLiteral("note.md"));
     QSignalSpy activated(window->explorer(), &trimark::widgets::ExplorerWidget::fileActivated);
-    window->explorer()->view()->setCurrentIndex(QModelIndex());
-    QCoreApplication::processEvents();
-    window->explorer()->view()->setCurrentIndex(index);
+    const QRect rect = window->explorer()->view()->visualRect(index);
+    QVERIFY(rect.isValid());
+    QTest::mouseClick(window->explorer()->view()->viewport(), Qt::LeftButton, Qt::NoModifier,
+                      rect.center());
 
     QTRY_COMPARE(activated.count(), 1);
     QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
@@ -119,6 +124,30 @@ void TestMainWindow::selectingFileLoadsSourceAndPreview()
         20000);
     QCOMPARE(QFileInfo(window->rootPath()).absoluteFilePath(),
              QFileInfo(dir_->path()).absoluteFilePath());
+}
+
+// mvp-reader-2-preview AC-2: re-selecting the open file does not discard unsaved edits.
+void TestMainWindow::reselectingOpenFileKeepsUnsavedEdits()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    QTRY_VERIFY_WITH_TIMEOUT(indexOfFile(QStringLiteral("note.md")).isValid(), 20000);
+
+    const QModelIndex index = indexOfFile(QStringLiteral("note.md"));
+    window->openFile(markdown_);
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+
+    QPlainTextEdit* editor = window->sourceEditor()->editor();
+    editor->moveCursor(QTextCursor::End);
+    editor->insertPlainText(QStringLiteral("\nunsaved"));
+    const QString edited = window->sourceEditor()->text();
+    QVERIFY(edited.endsWith(QStringLiteral("unsaved")));
+
+    // Neither a direct open nor an explorer activation reloads the open file.
+    window->openFile(markdown_);
+    Q_EMIT window->explorer()->view()->activated(index);
+    QTest::qWait(100);
+    QCOMPARE(window->sourceEditor()->text(), edited);
 }
 
 int main(int argc, char* argv[])

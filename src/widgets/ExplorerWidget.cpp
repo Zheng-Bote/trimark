@@ -5,53 +5,53 @@
  */
 #include "widgets/ExplorerWidget.hpp"
 
+#include "widgets/MarkdownFileFilterProxy.hpp"
+
 #include <QDir>
 #include <QFileInfo>
-#include <QItemSelectionModel>
+#include <QFileSystemModel>
 #include <QModelIndex>
+#include <QTreeView>
 #include <QVBoxLayout>
 
 namespace trimark::widgets {
 
 ExplorerWidget::ExplorerWidget(QWidget* parent)
     : QWidget(parent)
-    , model_(this)
-    , proxy_(this)
-    , view_(this)
+    , model_(new QFileSystemModel(this))
+    , proxy_(new MarkdownFileFilterProxy(this))
+    , view_(new QTreeView(this))
 {
-    model_.setFilter(QDir::AllDirs | QDir::Files | QDir::NoDotAndDotDot);
-    model_.setReadOnly(true);
-    model_.setResolveSymlinks(false);
+    model_->setFilter(QDir::AllDirs | QDir::Files | QDir::NoDotAndDotDot);
+    model_->setReadOnly(true);
+    model_->setResolveSymlinks(false);
 
-    proxy_.setSourceModel(&model_);
+    proxy_->setSourceModel(model_);
 
-    view_.setModel(&proxy_);
-    view_.setRootIsDecorated(true);
-    view_.setUniformRowHeights(true);
-    view_.setAnimated(false);
-    view_.setEditTriggers(QAbstractItemView::NoEditTriggers);
-    view_.setSelectionMode(QAbstractItemView::SingleSelection);
-    view_.setSelectionBehavior(QAbstractItemView::SelectRows);
-    view_.setHeaderHidden(true);
-    view_.hideColumn(1);
-    view_.hideColumn(2);
-    view_.hideColumn(3);
-    view_.sortByColumn(0, Qt::AscendingOrder);
+    view_->setModel(proxy_);
+    view_->setRootIsDecorated(true);
+    view_->setUniformRowHeights(true);
+    view_->setAnimated(false);
+    view_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    view_->setSelectionMode(QAbstractItemView::SingleSelection);
+    view_->setSelectionBehavior(QAbstractItemView::SelectRows);
+    view_->setHeaderHidden(true);
+    view_->hideColumn(1);
+    view_->hideColumn(2);
+    view_->hideColumn(3);
+    view_->sortByColumn(0, Qt::AscendingOrder);
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(&view_);
+    layout->addWidget(view_);
 
-    connect(&view_, &QTreeView::activated, this,
+    // Single click and platform activation both open; plain arrow navigation
+    // only changes the current row. A double click arrives as click plus
+    // activation, which activateIndex() collapses to one emission.
+    connect(view_, &QTreeView::clicked, this,
             [this](const QModelIndex& index) { activateIndex(index); });
-    connect(&view_, &QTreeView::doubleClicked, this,
+    connect(view_, &QTreeView::activated, this,
             [this](const QModelIndex& index) { activateIndex(index); });
-    if (QItemSelectionModel* selection = view_.selectionModel(); selection != nullptr) {
-        connect(selection, &QItemSelectionModel::currentChanged, this,
-                [this](const QModelIndex& current, const QModelIndex&) {
-                    handleCurrentChanged(current);
-                });
-    }
 }
 
 ExplorerWidget::~ExplorerWidget() = default;
@@ -59,29 +59,24 @@ ExplorerWidget::~ExplorerWidget() = default;
 void ExplorerWidget::openFolder(const QString& path)
 {
     const QString absolute = QFileInfo(path).absoluteFilePath();
-    const QModelIndex sourceRoot = model_.setRootPath(absolute);
-    proxy_.sort(0, Qt::AscendingOrder);
-    view_.setRootIndex(proxy_.mapFromSource(sourceRoot));
+    const QModelIndex sourceRoot = model_->setRootPath(absolute);
+    proxy_->sort(0, Qt::AscendingOrder);
+    view_->setRootIndex(proxy_->mapFromSource(sourceRoot));
 }
 
 QTreeView* ExplorerWidget::view() const noexcept
 {
-    return const_cast<QTreeView*>(&view_);
+    return view_;
 }
 
 QFileSystemModel* ExplorerWidget::fileSystemModel() const noexcept
 {
-    return const_cast<QFileSystemModel*>(&model_);
+    return model_;
 }
 
 MarkdownFileFilterProxy* ExplorerWidget::proxyModel() const noexcept
 {
-    return const_cast<MarkdownFileFilterProxy*>(&proxy_);
-}
-
-void ExplorerWidget::handleCurrentChanged(const QModelIndex& current)
-{
-    activateIndex(current);
+    return proxy_;
 }
 
 void ExplorerWidget::activateIndex(const QModelIndex& proxyIndex)
@@ -89,13 +84,16 @@ void ExplorerWidget::activateIndex(const QModelIndex& proxyIndex)
     if (!proxyIndex.isValid()) {
         return;
     }
-    const QModelIndex sourceIndex = proxy_.mapToSource(proxyIndex);
-    if (!model_.isDir(sourceIndex)) {
-        const QString path = model_.filePath(sourceIndex);
-        if (!path.isEmpty()) {
-            Q_EMIT fileActivated(path);
-        }
+    const QModelIndex sourceIndex = proxy_->mapToSource(proxyIndex);
+    if (model_->isDir(sourceIndex)) {
+        return;
     }
+    const QString path = model_->filePath(sourceIndex);
+    if (path.isEmpty() || path == lastActivatedPath_) {
+        return;
+    }
+    lastActivatedPath_ = path;
+    Q_EMIT fileActivated(path);
 }
 
 } // namespace trimark::widgets

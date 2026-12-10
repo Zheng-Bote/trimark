@@ -5,21 +5,25 @@
  */
 #pragma once
 
-#include "widgets/MarkdownFileFilterProxy.hpp"
-
-#include <QFileSystemModel>
 #include <QString>
-#include <QTreeView>
 #include <QWidget>
 
+class QFileSystemModel;
+class QModelIndex;
+class QTreeView;
+
 namespace trimark::widgets {
+
+class MarkdownFileFilterProxy;
 
 /**
  * @brief Explorer panel backed by QFileSystemModel and the Markdown filter.
  *
  * Opening a folder only sets the model root; QFileSystemModel populates the
  * rows asynchronously, so a folder with thousands of files does not block the
- * GUI thread. Selecting a Markdown file emits fileActivated.
+ * GUI thread. A Markdown file opens on a single click and on activation; plain
+ * arrow-key navigation never opens it. fileActivated is emitted at most once per
+ * user action and not again for the path that was opened last.
  */
 class ExplorerWidget final : public QWidget {
     Q_OBJECT
@@ -39,12 +43,12 @@ Q_SIGNALS:
     void fileActivated(const QString& path);
 
 private:
-    void handleCurrentChanged(const QModelIndex& current);
     void activateIndex(const QModelIndex& proxyIndex);
 
-    QFileSystemModel model_;
-    MarkdownFileFilterProxy proxy_;
-    QTreeView view_;
+    QFileSystemModel* model_;
+    MarkdownFileFilterProxy* proxy_;
+    QTreeView* view_;
+    QString lastActivatedPath_;
 };
 
 } // namespace trimark::widgets

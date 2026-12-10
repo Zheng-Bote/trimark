@@ -34,7 +34,9 @@ private Q_SLOTS:
     void rejectsOtherFiles();
     void sortsDirectoriesFirst();
     void opensLargeFolderWithoutBlocking();
-    void emitsFileActivatedOnSelection();
+    void opensOnSingleClick();
+    void doubleClickEmitsOnce();
+    void arrowNavigationEmitsNothing();
 
 private:
     [[nodiscard]] QModelIndex rootIndex(const ExplorerWidget& explorer) const;
@@ -138,15 +140,14 @@ void TestMarkdownFileFilterProxy::opensLargeFolderWithoutBlocking()
     QTRY_VERIFY_WITH_TIMEOUT(explorer.proxyModel()->rowCount(rootIndex(explorer)) > 0, 60000);
 }
 
-// mvp-reader-2-preview AC-1: selecting a file row emits fileActivated.
-void TestMarkdownFileFilterProxy::emitsFileActivatedOnSelection()
+// mvp-reader-2-preview AC-1: a single click opens the file, clicking it again does not.
+void TestMarkdownFileFilterProxy::opensOnSingleClick()
 {
     ExplorerWidget explorer;
     explorer.show();
     explorer.openFolder(dir_->path());
     QTRY_VERIFY_WITH_TIMEOUT(explorer.proxyModel()->rowCount(rootIndex(explorer)) >= 5, 20000);
 
-    QSignalSpy activated(&explorer, &ExplorerWidget::fileActivated);
     QModelIndex fileIndex;
     for (int row = 0; row < explorer.proxyModel()->rowCount(rootIndex(explorer)); ++row) {
         const QModelIndex candidate = explorer.proxyModel()->index(row, 0, rootIndex(explorer));
@@ -155,8 +156,64 @@ void TestMarkdownFileFilterProxy::emitsFileActivatedOnSelection()
         }
     }
     QVERIFY(fileIndex.isValid());
-    explorer.view()->setCurrentIndex(fileIndex);
-    QTRY_COMPARE(activated.count(), 1);
+
+    QSignalSpy activated(&explorer, &ExplorerWidget::fileActivated);
+    QTest::mouseClick(explorer.view()->viewport(), Qt::LeftButton, Qt::NoModifier,
+                      explorer.view()->visualRect(fileIndex).center());
+    QCOMPARE(activated.count(), 1);
+    QCOMPARE(activated.at(0).at(0).toString(),
+             explorer.fileSystemModel()->filePath(explorer.proxyModel()->mapToSource(fileIndex)));
+
+    // The same path is not announced again.
+    QTest::mouseClick(explorer.view()->viewport(), Qt::LeftButton, Qt::NoModifier,
+                      explorer.view()->visualRect(fileIndex).center());
+    QCOMPARE(activated.count(), 1);
+}
+
+// mvp-reader-2-preview AC-1: a double click emits fileActivated exactly once.
+void TestMarkdownFileFilterProxy::doubleClickEmitsOnce()
+{
+    ExplorerWidget explorer;
+    explorer.show();
+    explorer.openFolder(dir_->path());
+    QTRY_VERIFY_WITH_TIMEOUT(explorer.proxyModel()->rowCount(rootIndex(explorer)) >= 5, 20000);
+
+    QModelIndex fileIndex;
+    for (int row = 0; row < explorer.proxyModel()->rowCount(rootIndex(explorer)); ++row) {
+        const QModelIndex candidate = explorer.proxyModel()->index(row, 0, rootIndex(explorer));
+        if (candidate.data().toString() == QStringLiteral("c.markdown")) {
+            fileIndex = candidate;
+        }
+    }
+    QVERIFY(fileIndex.isValid());
+
+    const QPoint center = explorer.view()->visualRect(fileIndex).center();
+    QSignalSpy activated(&explorer, &ExplorerWidget::fileActivated);
+    // A real double click starts with a click; the second press/release is the
+    // double-click event. The file must be announced exactly once.
+    QTest::mouseClick(explorer.view()->viewport(), Qt::LeftButton, Qt::NoModifier, center);
+    QTest::mouseDClick(explorer.view()->viewport(), Qt::LeftButton, Qt::NoModifier, center);
+    QTest::qWait(50);
+    QCOMPARE(activated.count(), 1);
+}
+
+// mvp-reader-2-preview AC-1: arrow-key navigation alone never opens a file.
+void TestMarkdownFileFilterProxy::arrowNavigationEmitsNothing()
+{
+    ExplorerWidget explorer;
+    explorer.show();
+    explorer.openFolder(dir_->path());
+    QTRY_VERIFY_WITH_TIMEOUT(explorer.proxyModel()->rowCount(rootIndex(explorer)) >= 5, 20000);
+
+    explorer.view()->setCurrentIndex(explorer.proxyModel()->index(0, 0, rootIndex(explorer)));
+    QSignalSpy activated(&explorer, &ExplorerWidget::fileActivated);
+
+    explorer.view()->setFocus();
+    QTest::keyClick(explorer.view(), Qt::Key_Down);
+    QTest::keyClick(explorer.view(), Qt::Key_Down);
+    QTest::keyClick(explorer.view(), Qt::Key_Up);
+    QTRY_VERIFY_WITH_TIMEOUT(explorer.view()->currentIndex().isValid(), 5000);
+    QCOMPARE(activated.count(), 0);
 }
 
 QTEST_MAIN(TestMarkdownFileFilterProxy)

@@ -95,6 +95,20 @@ void MainWindow::openFile(const QString& path)
     if (!info.exists() || !info.isFile()) {
         return;
     }
+
+    // Reopening the current document would discard unsaved edits; reloading is
+    // an explicit action, never a side effect of selecting the open file again.
+    const QString current = documentManager_.currentPath();
+    if (!current.isEmpty()) {
+        const QFileInfo currentInfo(current);
+        const QString currentCanonical = currentInfo.canonicalFilePath();
+        const QString requestedCanonical = info.canonicalFilePath();
+        if (currentInfo.absoluteFilePath() == info.absoluteFilePath()
+            || (!currentCanonical.isEmpty() && currentCanonical == requestedCanonical)) {
+            return;
+        }
+    }
+
     if (rootPath_.isEmpty()) {
         rootPath_ = info.absolutePath();
         previewWidget_->setRootPath(rootPath_);
