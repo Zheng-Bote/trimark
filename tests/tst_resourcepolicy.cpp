@@ -95,13 +95,13 @@ void TestResourcePolicy::cleanup()
     dir_.reset();
 }
 
-// mvp-reader AC-7: an image in a sub-directory of the document directory is allowed.
+// mvp-reader-1-core AC-5: an image in a sub-directory of the document directory is allowed.
 void TestResourcePolicy::allowsImageInSubdirectory()
 {
     QVERIFY(ResourcePolicy::isAllowed(docs_, docs_ + QStringLiteral("/images/logo.png")));
 }
 
-// mvp-reader AC-7: absolute paths and file: URLs without host are allowed.
+// mvp-reader-1-core AC-5: absolute paths and file: URLs without host are allowed.
 void TestResourcePolicy::allowsAbsoluteImageAndFileUrl()
 {
     const QString imagePath = docs_ + QStringLiteral("/images/logo.png");
@@ -109,31 +109,31 @@ void TestResourcePolicy::allowsAbsoluteImageAndFileUrl()
     QVERIFY(ResourcePolicy::isAllowed(docs_, QUrl::fromLocalFile(imagePath).toString()));
 }
 
-// mvp-reader AC-7: SVG images are in the MIME allowlist.
+// mvp-reader-1-core AC-5: SVG images are in the MIME allowlist.
 void TestResourcePolicy::allowsSvgImage()
 {
     QVERIFY(ResourcePolicy::isAllowed(docs_, docs_ + QStringLiteral("/image.svg")));
 }
 
-// mvp-reader AC-7: relative paths resolve against the document directory, not the CWD.
+// mvp-reader-1-core AC-5: relative paths resolve against the document directory, not the CWD.
 void TestResourcePolicy::resolvesRelativePathAgainstDocumentDir()
 {
     QVERIFY(ResourcePolicy::isAllowed(docs_, QStringLiteral("images/logo.png")));
 }
 
-// mvp-reader AC-7: a relative escape above the document directory is rejected.
+// mvp-reader-1-core AC-5: a relative escape above the document directory is rejected.
 void TestResourcePolicy::rejectsParentEscape()
 {
     QVERIFY(!ResourcePolicy::isAllowed(docs_, docs_ + QStringLiteral("/../secret/outside.png")));
 }
 
-// mvp-reader AC-7: a relative parent escape is rejected after resolving against the document dir.
+// mvp-reader-1-core AC-5: a relative parent escape is rejected after resolving against the document dir.
 void TestResourcePolicy::rejectsRelativeParentEscape()
 {
     QVERIFY(!ResourcePolicy::isAllowed(docs_, QStringLiteral("../secret/outside.png")));
 }
 
-// mvp-reader AC-7: a symlink that resolves outside the document directory is rejected.
+// mvp-reader-1-core AC-5: a symlink that resolves outside the document directory is rejected.
 void TestResourcePolicy::rejectsSymlinkEscape()
 {
 #ifdef Q_OS_WIN
@@ -143,25 +143,25 @@ void TestResourcePolicy::rejectsSymlinkEscape()
 #endif
 }
 
-// mvp-reader AC-7: /docs and /docs-secret are compared component-wise, not by prefix.
+// mvp-reader-1-core AC-5: /docs and /docs-secret are compared component-wise, not by prefix.
 void TestResourcePolicy::rejectsSiblingWithCommonPrefix()
 {
     QVERIFY(!ResourcePolicy::isAllowed(docs_, docsSecret_ + QStringLiteral("/x.png")));
 }
 
-// mvp-reader AC-7: forward-slash UNC paths are rejected without file-system access.
+// mvp-reader-1-core AC-5: forward-slash UNC paths are rejected without file-system access.
 void TestResourcePolicy::rejectsUncForwardSlashes()
 {
     QVERIFY(!ResourcePolicy::isAllowed(docs_, QStringLiteral("//host/share/x.png")));
 }
 
-// mvp-reader AC-7: backslash UNC paths are rejected without file-system access.
+// mvp-reader-1-core AC-5: backslash UNC paths are rejected without file-system access.
 void TestResourcePolicy::rejectsUncBackslashes()
 {
     QVERIFY(!ResourcePolicy::isAllowed(docs_, QStringLiteral("\\\\host\\share\\x.png")));
 }
 
-// mvp-reader AC-7: mixed-slash UNC prefixes are rejected in every combination.
+// mvp-reader-1-core AC-5: mixed-slash UNC prefixes are rejected in every combination.
 void TestResourcePolicy::rejectsMixedSlashUncPaths()
 {
     QVERIFY(!ResourcePolicy::isAllowed(docs_, QStringLiteral("/\\host/share/x.png")));
@@ -170,7 +170,7 @@ void TestResourcePolicy::rejectsMixedSlashUncPaths()
     QVERIFY(!ResourcePolicy::isAllowed(docs_, QStringLiteral("file:%2F%2Fhost/share/x.png")));
 }
 
-// mvp-reader AC-7: drive-relative and device/extended-length paths are rejected lexically.
+// mvp-reader-1-core AC-5: drive-relative and device/extended-length paths are rejected lexically.
 void TestResourcePolicy::rejectsDriveRelativeAndDevicePaths()
 {
     QVERIFY(!ResourcePolicy::isAllowed(docs_, QStringLiteral("C:images/logo.png")));
@@ -178,19 +178,19 @@ void TestResourcePolicy::rejectsDriveRelativeAndDevicePaths()
     QVERIFY(!ResourcePolicy::isAllowed(docs_, QStringLiteral("\\\\.\\pipe\\x.png")));
 }
 
-// mvp-reader AC-7: file: URLs with a host are rejected.
+// mvp-reader-1-core AC-5: file: URLs with a host are rejected.
 void TestResourcePolicy::rejectsFileUrlWithHost()
 {
     QVERIFY(!ResourcePolicy::isAllowed(docs_, QStringLiteral("file://host/share/x.png")));
 }
 
-// mvp-reader AC-7: a directory is not a regular file and is rejected.
+// mvp-reader-1-core AC-5: a directory is not a regular file and is rejected.
 void TestResourcePolicy::rejectsDirectory()
 {
     QVERIFY(!ResourcePolicy::isAllowed(docs_, docs_ + QStringLiteral("/images")));
 }
 
-// mvp-reader AC-7: a FIFO is rejected before any content probe that could block.
+// mvp-reader-1-core AC-5: a FIFO is rejected before any content probe that could block.
 void TestResourcePolicy::rejectsFifo()
 {
 #ifdef Q_OS_WIN
@@ -200,26 +200,26 @@ void TestResourcePolicy::rejectsFifo()
 #endif
 }
 
-// mvp-reader AC-7: a non-image file inside the document directory is rejected.
+// mvp-reader-1-core AC-5: a non-image file inside the document directory is rejected.
 void TestResourcePolicy::rejectsNonImageFile()
 {
     QVERIFY(!ResourcePolicy::isAllowed(docs_, docs_ + QStringLiteral("/text.txt")));
 }
 
-// mvp-reader AC-7: a .png whose content is text is refused by the content MIME check.
+// mvp-reader-1-core AC-5: a .png whose content is text is refused by the content MIME check.
 void TestResourcePolicy::rejectsSpoofedPng()
 {
     QVERIFY(!ResourcePolicy::isAllowed(docs_, docs_ + QStringLiteral("/images/fake.png")));
 }
 
-// mvp-reader AC-7: empty and missing paths are rejected.
+// mvp-reader-1-core AC-5: empty and missing paths are rejected.
 void TestResourcePolicy::rejectsEmptyAndMissing()
 {
     QVERIFY(!ResourcePolicy::isAllowed(docs_, QString()));
     QVERIFY(!ResourcePolicy::isAllowed(docs_, docs_ + QStringLiteral("/missing.png")));
 }
 
-// mvp-reader AC-7: the document directory itself is not a file and is rejected.
+// mvp-reader-1-core AC-5: the document directory itself is not a file and is rejected.
 void TestResourcePolicy::rejectsDocumentDirectoryItself()
 {
     QVERIFY(!ResourcePolicy::isAllowed(docs_, docs_));

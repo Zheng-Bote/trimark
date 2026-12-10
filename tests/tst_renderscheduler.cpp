@@ -99,14 +99,14 @@ private Q_SLOTS:
     void rendersFiveMegabytesOnWorkerThread();
 };
 
-// mvp-reader AC-5: the default debounce interval is 300 ms.
+// mvp-reader-1-core AC-3: the default debounce interval is 300 ms.
 void TestRenderScheduler::defaultDebounceIsThreeHundredMilliseconds()
 {
     RenderScheduler scheduler;
     QCOMPARE(scheduler.debounceInterval(), 300);
 }
 
-// mvp-reader AC-5: a render happens only after the debounce interval has passed.
+// mvp-reader-1-core AC-3: a render happens only after the debounce interval has passed.
 void TestRenderScheduler::rendersOnlyAfterDebounce()
 {
     RenderScheduler scheduler;
@@ -120,7 +120,7 @@ void TestRenderScheduler::rendersOnlyAfterDebounce()
     QTRY_COMPARE_WITH_TIMEOUT(spy.count(), 1, 5000);
 }
 
-// mvp-reader AC-5: rapid edits restart the timer and only the newest edit renders.
+// mvp-reader-1-core AC-3: rapid edits restart the timer and only the newest edit renders.
 void TestRenderScheduler::coalescesRapidRequests()
 {
     RenderScheduler scheduler;
@@ -143,7 +143,7 @@ void TestRenderScheduler::coalescesRapidRequests()
     QCOMPARE(spy.count(), 1);
 }
 
-// mvp-reader AC-6: a debounced request that supersedes a running render drops the old result.
+// mvp-reader-1-core AC-4: a debounced request that supersedes a running render drops the old result.
 void TestRenderScheduler::supersedesRunningRenderOnDebouncedRequest()
 {
     QSemaphore started;
@@ -174,7 +174,7 @@ void TestRenderScheduler::supersedesRunningRenderOnDebouncedRequest()
     QCOMPARE(preprocessor->entries(), 2);
 }
 
-// mvp-reader AC-6: renders already queued behind a newer request are skipped, not executed.
+// mvp-reader-1-core AC-4: renders already queued behind a newer request are skipped, not executed.
 void TestRenderScheduler::skipsSupersededQueuedRenders()
 {
     QSemaphore started;
@@ -205,7 +205,7 @@ void TestRenderScheduler::skipsSupersededQueuedRenders()
     QVERIFY(!result.html.contains(QStringLiteral("second")));
 }
 
-// mvp-reader AC-19: a 5 MB document renders on a non-GUI thread in under 5 s.
+// mvp-reader-1-core AC-8: a 5 MB document renders on a non-GUI thread in under 5 s.
 void TestRenderScheduler::rendersFiveMegabytesOnWorkerThread()
 {
     std::atomic<void*> workerThread{nullptr};

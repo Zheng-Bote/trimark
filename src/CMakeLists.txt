@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 #
-# Targets (constitution, Architecture rules 1-2; Tech Spec mvp-reader):
+# Targets (constitution, Architecture rules 1-2; docs/notes/mvp-reader-architecture.md):
 #   trimark_core       - static library, src/core; no Qt Widgets/WebEngine,
 #                        unit-testable. Links cmark-gfm.
 #   trimark_extensions - static library, src/extensions; uses only the

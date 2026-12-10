@@ -99,7 +99,7 @@ void TestLinkPolicy::cleanup()
     dir_.reset();
 }
 
-// mvp-reader AC-15: http, https and mailto links are classified as External.
+// mvp-reader-1-core AC-6: http, https and mailto links are classified as External.
 void TestLinkPolicy::classifiesExternalUrls()
 {
     QCOMPARE(LinkPolicy::classify(QStringLiteral("https://example.com"), root_).kind,
@@ -110,14 +110,14 @@ void TestLinkPolicy::classifiesExternalUrls()
              LinkPolicy::Kind::External);
 }
 
-// mvp-reader AC-15: a #fragment is an in-page navigation.
+// mvp-reader-1-core AC-6: a #fragment is an in-page navigation.
 void TestLinkPolicy::classifiesInPageFragment()
 {
     QCOMPARE(LinkPolicy::classify(QStringLiteral("#section"), root_).kind,
              LinkPolicy::Kind::InPage);
 }
 
-// mvp-reader AC-15: a Markdown file inside the root is a LocalMarkdown link.
+// mvp-reader-1-core AC-6: a Markdown file inside the root is a LocalMarkdown link.
 void TestLinkPolicy::classifiesLocalMarkdownAbsolutePath()
 {
     const LinkPolicy::Result result = LinkPolicy::classify(docs_ + QStringLiteral("/a.md"), root_);
@@ -125,7 +125,7 @@ void TestLinkPolicy::classifiesLocalMarkdownAbsolutePath()
     QCOMPARE(result.path, QFileInfo(docs_ + QStringLiteral("/a.md")).canonicalFilePath());
 }
 
-// mvp-reader AC-15: .markdown and .mdown count as Markdown files.
+// mvp-reader-1-core AC-6: .markdown and .mdown count as Markdown files.
 void TestLinkPolicy::classifiesAllMarkdownExtensions()
 {
     QCOMPARE(LinkPolicy::classify(docs_ + QStringLiteral("/b.markdown"), root_).kind,
@@ -134,14 +134,14 @@ void TestLinkPolicy::classifiesAllMarkdownExtensions()
              LinkPolicy::Kind::LocalMarkdown);
 }
 
-// mvp-reader AC-15: the Markdown extension check is case-insensitive.
+// mvp-reader-1-core AC-6: the Markdown extension check is case-insensitive.
 void TestLinkPolicy::classifiesCaseInsensitiveExtension()
 {
     QCOMPARE(LinkPolicy::classify(docs_ + QStringLiteral("/UPPER.MD"), root_).kind,
              LinkPolicy::Kind::LocalMarkdown);
 }
 
-// mvp-reader AC-15: a trimark://doc/link URL is classified as LocalMarkdown.
+// mvp-reader-1-core AC-6: a trimark://doc/link URL is classified as LocalMarkdown.
 void TestLinkPolicy::classifiesTrimarkLinkUrl()
 {
     const LinkPolicy::Result result =
@@ -149,21 +149,21 @@ void TestLinkPolicy::classifiesTrimarkLinkUrl()
     QCOMPARE(result.kind, LinkPolicy::Kind::LocalMarkdown);
 }
 
-// mvp-reader AC-15: a file: URL without host is a LocalMarkdown link.
+// mvp-reader-1-core AC-6: a file: URL without host is a LocalMarkdown link.
 void TestLinkPolicy::classifiesFileUrl()
 {
     const QString fileUrl = QUrl::fromLocalFile(docs_ + QStringLiteral("/a.md")).toString();
     QCOMPARE(LinkPolicy::classify(fileUrl, root_).kind, LinkPolicy::Kind::LocalMarkdown);
 }
 
-// mvp-reader AC-15: a relative path is resolved against the opened root.
+// mvp-reader-1-core AC-6: a relative path is resolved against the opened root.
 void TestLinkPolicy::classifiesRelativePathAgainstRoot()
 {
     QCOMPARE(LinkPolicy::classify(QStringLiteral("a.md"), docs_).kind,
              LinkPolicy::Kind::LocalMarkdown);
 }
 
-// mvp-reader AC-15: classifyLocalPath classifies a decoded file-system path directly.
+// mvp-reader-1-core AC-6: classifyLocalPath classifies a decoded file-system path directly.
 void TestLinkPolicy::classifiesLocalPathDirectly()
 {
     const LinkPolicy::Result result = LinkPolicy::classifyLocalPath(docs_ + QStringLiteral("/a.md"),
@@ -175,7 +175,7 @@ void TestLinkPolicy::classifiesLocalPathDirectly()
              LinkPolicy::Kind::LocalMarkdown);
 }
 
-// mvp-reader AC-15: '#' and literal '%20' in a file-system path are not truncated or re-decoded.
+// mvp-reader-1-core AC-6: '#' and literal '%20' in a file-system path are not truncated or re-decoded.
 void TestLinkPolicy::classifiesLocalPathWithHashAndPercent()
 {
     const QString hashPath = docs_ + QStringLiteral("/C# notes.md");
@@ -189,21 +189,21 @@ void TestLinkPolicy::classifiesLocalPathWithHashAndPercent()
     QCOMPARE(percentResult.path, QFileInfo(percentPath).canonicalFilePath());
 }
 
-// mvp-reader AC-15: a Markdown file outside the opened root is blocked.
+// mvp-reader-1-core AC-6: a Markdown file outside the opened root is blocked.
 void TestLinkPolicy::rejectsPathOutsideRoot()
 {
     QCOMPARE(LinkPolicy::classify(dir_->path() + QStringLiteral("/outside.md"), root_).kind,
              LinkPolicy::Kind::Blocked);
 }
 
-// mvp-reader AC-15: a parent escape is blocked even though the file exists.
+// mvp-reader-1-core AC-6: a parent escape is blocked even though the file exists.
 void TestLinkPolicy::rejectsParentEscape()
 {
     QCOMPARE(LinkPolicy::classify(docs_ + QStringLiteral("/../outside.md"), root_).kind,
              LinkPolicy::Kind::Blocked);
 }
 
-// mvp-reader AC-15: a symlink that resolves outside the root is blocked.
+// mvp-reader-1-core AC-6: a symlink that resolves outside the root is blocked.
 void TestLinkPolicy::rejectsSymlinkEscape()
 {
 #ifdef Q_OS_WIN
@@ -216,21 +216,21 @@ void TestLinkPolicy::rejectsSymlinkEscape()
 #endif
 }
 
-// mvp-reader AC-15: /root and /root-secret are compared component-wise, not by prefix.
+// mvp-reader-1-core AC-6: /root and /root-secret are compared component-wise, not by prefix.
 void TestLinkPolicy::rejectsSiblingRootWithCommonPrefix()
 {
     QCOMPARE(LinkPolicy::classifyLocalPath(rootSecret_ + QStringLiteral("/x.md"), root_).kind,
              LinkPolicy::Kind::Blocked);
 }
 
-// mvp-reader AC-15: non-Markdown files inside the root are blocked.
+// mvp-reader-1-core AC-6: non-Markdown files inside the root are blocked.
 void TestLinkPolicy::rejectsNonMarkdown()
 {
     QCOMPARE(LinkPolicy::classify(docs_ + QStringLiteral("/note.txt"), root_).kind,
              LinkPolicy::Kind::Blocked);
 }
 
-// mvp-reader AC-15: UNC paths and file: URLs with a host are blocked.
+// mvp-reader-1-core AC-6: UNC paths and file: URLs with a host are blocked.
 void TestLinkPolicy::rejectsUncAndFileHost()
 {
     QCOMPARE(LinkPolicy::classify(QStringLiteral("//host/share/a.md"), root_).kind,
@@ -241,7 +241,7 @@ void TestLinkPolicy::rejectsUncAndFileHost()
              LinkPolicy::Kind::Blocked);
 }
 
-// mvp-reader AC-15: a UNC path hidden in a trimark link query is blocked before file access.
+// mvp-reader-1-core AC-6: a UNC path hidden in a trimark link query is blocked before file access.
 void TestLinkPolicy::rejectsUncInsideTrimarkUrl()
 {
     const QString uncUrl =
@@ -257,7 +257,7 @@ void TestLinkPolicy::rejectsUncInsideTrimarkUrl()
              LinkPolicy::Kind::Blocked);
 }
 
-// mvp-reader AC-15: drive-relative, device and mixed-slash paths are blocked lexically.
+// mvp-reader-1-core AC-6: drive-relative, device and mixed-slash paths are blocked lexically.
 void TestLinkPolicy::rejectsDriveRelativeDeviceAndMixedSlashPaths()
 {
     QCOMPARE(LinkPolicy::classifyLocalPath(QStringLiteral("C:a.md"), root_).kind,
@@ -274,7 +274,7 @@ void TestLinkPolicy::rejectsDriveRelativeDeviceAndMixedSlashPaths()
              LinkPolicy::Kind::Blocked);
 }
 
-// mvp-reader AC-15: a lexically invalid root path blocks local links before file access.
+// mvp-reader-1-core AC-6: a lexically invalid root path blocks local links before file access.
 void TestLinkPolicy::rejectsLexicallyInvalidRoot()
 {
     QCOMPARE(LinkPolicy::classify(docs_ + QStringLiteral("/a.md"),
@@ -283,7 +283,7 @@ void TestLinkPolicy::rejectsLexicallyInvalidRoot()
              LinkPolicy::Kind::Blocked);
 }
 
-// mvp-reader AC-15: javascript: and data: URLs are blocked.
+// mvp-reader-1-core AC-6: javascript: and data: URLs are blocked.
 void TestLinkPolicy::rejectsJavascriptAndData()
 {
     QCOMPARE(LinkPolicy::classify(QStringLiteral("javascript:alert(1)"), root_).kind,
@@ -292,14 +292,14 @@ void TestLinkPolicy::rejectsJavascriptAndData()
              LinkPolicy::Kind::Blocked);
 }
 
-// mvp-reader AC-15: a missing Markdown file cannot be a LocalMarkdown link.
+// mvp-reader-1-core AC-6: a missing Markdown file cannot be a LocalMarkdown link.
 void TestLinkPolicy::rejectsMissingFile()
 {
     QCOMPARE(LinkPolicy::classify(docs_ + QStringLiteral("/missing.md"), root_).kind,
              LinkPolicy::Kind::Blocked);
 }
 
-// mvp-reader AC-15: image resource URLs are never navigation targets.
+// mvp-reader-1-core AC-6: image resource URLs are never navigation targets.
 void TestLinkPolicy::rejectsImageUrl()
 {
     const QString imageUrl = PreviewUrl::image(docs_ + QStringLiteral("/a.md"));

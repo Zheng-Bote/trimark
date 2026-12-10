@@ -33,7 +33,7 @@ private Q_SLOTS:
     void loadsFiveMegabytesUnderFiveSeconds();
 };
 
-// mvp-reader AC-16: loading records the text, BOM/line-ending format and SHA-256 disk hash.
+// mvp-reader-1-core AC-7: loading records the text, BOM/line-ending format and SHA-256 disk hash.
 void TestDocumentManager::loadsFileAsynchronously()
 {
     QTemporaryDir dir;
@@ -57,7 +57,7 @@ void TestDocumentManager::loadsFileAsynchronously()
     QCOMPARE(manager.currentPath(), path);
 }
 
-// mvp-reader AC-16: a missing file reports a non-empty load error.
+// mvp-reader-1-core AC-7: a missing file reports a non-empty load error.
 void TestDocumentManager::loadFailureEmitsMessage()
 {
     QTemporaryDir dir;
@@ -72,7 +72,7 @@ void TestDocumentManager::loadFailureEmitsMessage()
     QVERIFY(!message.isEmpty());
 }
 
-// mvp-reader AC-16: a directory is not a regular file and reports loadFailed, never empty text.
+// mvp-reader-1-core AC-7: a directory is not a regular file and reports loadFailed, never empty text.
 void TestDocumentManager::rejectsDirectoryAsNonRegularFile()
 {
     QTemporaryDir dir;
@@ -87,7 +87,7 @@ void TestDocumentManager::rejectsDirectoryAsNonRegularFile()
     QVERIFY(!failed.at(0).at(0).toString().isEmpty());
 }
 
-// mvp-reader AC-16: an empty path reports loadFailed.
+// mvp-reader-1-core AC-7: an empty path reports loadFailed.
 void TestDocumentManager::rejectsEmptyPath()
 {
     DocumentManager manager;
@@ -99,7 +99,7 @@ void TestDocumentManager::rejectsEmptyPath()
     QVERIFY(!failed.at(0).at(0).toString().isEmpty());
 }
 
-// mvp-reader AC-16: BOM and CRLF are preserved in the document format.
+// mvp-reader-1-core AC-7: BOM and CRLF are preserved in the document format.
 void TestDocumentManager::preservesBomAndCrLf()
 {
     QTemporaryDir dir;
@@ -120,7 +120,7 @@ void TestDocumentManager::preservesBomAndCrLf()
     QCOMPARE(document.text, QStringLiteral("a\nb\n"));
 }
 
-// mvp-reader AC-19: a result for a path that is no longer current is dropped.
+// mvp-reader-1-core AC-8: a result for a path that is no longer current is dropped.
 void TestDocumentManager::staleLoadForNonCurrentPathIsDropped()
 {
     QTemporaryDir dir;
@@ -142,7 +142,7 @@ void TestDocumentManager::staleLoadForNonCurrentPathIsDropped()
     QCOMPARE(document.path, fastPath);
 }
 
-// mvp-reader AC-16: setText marks the document dirty exactly once.
+// mvp-reader-1-core AC-7: setText marks the document dirty exactly once.
 void TestDocumentManager::setTextMarksDocumentDirty()
 {
     QTemporaryDir dir;
@@ -164,7 +164,7 @@ void TestDocumentManager::setTextMarksDocumentDirty()
     QCOMPARE(manager.current().text, QStringLiteral("changed\n"));
 }
 
-// mvp-reader AC-19: a 5 MB file loads asynchronously and finishes well under 5 s.
+// mvp-reader-1-core AC-8: a 5 MB file loads asynchronously and finishes well under 5 s.
 void TestDocumentManager::loadsFiveMegabytesUnderFiveSeconds()
 {
     QTemporaryDir dir;

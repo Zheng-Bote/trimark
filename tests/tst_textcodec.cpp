@@ -28,7 +28,7 @@ private Q_SLOTS:
     void invalidUtf8UsesReplacementCharacters();
 };
 
-// mvp-reader AC-16: plain UTF-8 without BOM decodes to LF and stays writable.
+// mvp-reader-1-core AC-7: plain UTF-8 without BOM decodes to LF and stays writable.
 void TestTextCodec::plainTextDefaultsToLf()
 {
     const auto result = TextCodec::decode(QByteArray("line one\nline two\n"));
@@ -39,7 +39,7 @@ void TestTextCodec::plainTextDefaultsToLf()
     QCOMPARE(result->readOnly, false);
 }
 
-// mvp-reader AC-16: a UTF-8 BOM is stripped from the text and remembered.
+// mvp-reader-1-core AC-7: a UTF-8 BOM is stripped from the text and remembered.
 void TestTextCodec::utf8BomIsStrippedAndRemembered()
 {
     QByteArray data("\xEF\xBB\xBF", 3);
@@ -50,7 +50,7 @@ void TestTextCodec::utf8BomIsStrippedAndRemembered()
     QCOMPARE(result->format.hasBom, true);
 }
 
-// mvp-reader AC-16: CRLF files are detected and normalised to LF in memory.
+// mvp-reader-1-core AC-7: CRLF files are detected and normalised to LF in memory.
 void TestTextCodec::crLfIsDetectedAndNormalised()
 {
     const auto result = TextCodec::decode(QByteArray("a\r\nb\r\n"));
@@ -59,7 +59,7 @@ void TestTextCodec::crLfIsDetectedAndNormalised()
     QCOMPARE(result->text, QStringLiteral("a\nb\n"));
 }
 
-// mvp-reader AC-16: the dominant line ending decides the stored format.
+// mvp-reader-1-core AC-7: the dominant line ending decides the stored format.
 void TestTextCodec::dominantLineEndingWins()
 {
     const auto mostlyCrLf = TextCodec::decode(QByteArray("a\r\nb\r\nc\n"));
@@ -71,7 +71,7 @@ void TestTextCodec::dominantLineEndingWins()
     QCOMPARE(mostlyLf->format.lineEnding, LineEnding::Lf);
 }
 
-// mvp-reader AC-16: encoding restores the BOM and CRLF line endings.
+// mvp-reader-1-core AC-7: encoding restores the BOM and CRLF line endings.
 void TestTextCodec::encodeRestoresBomAndCrLf()
 {
     const TextFormat format{true, LineEnding::CrLf};
@@ -81,7 +81,7 @@ void TestTextCodec::encodeRestoresBomAndCrLf()
     QCOMPARE(encoded, expected);
 }
 
-// mvp-reader AC-16: decode(encode(text)) round-trips text and format.
+// mvp-reader-1-core AC-7: decode(encode(text)) round-trips text and format.
 void TestTextCodec::decodeEncodeRoundTrip()
 {
     const TextFormat format{true, LineEnding::CrLf};
@@ -93,7 +93,7 @@ void TestTextCodec::decodeEncodeRoundTrip()
     QCOMPARE(decoded->format, format);
 }
 
-// mvp-reader AC-16: a truncated trailing UTF-8 sequence makes the file read-only.
+// mvp-reader-1-core AC-7: a truncated trailing UTF-8 sequence makes the file read-only.
 void TestTextCodec::truncatedTrailingUtf8IsReadOnly()
 {
     const QByteArray data("abc\xC3", 4);
@@ -102,7 +102,7 @@ void TestTextCodec::truncatedTrailingUtf8IsReadOnly()
     QCOMPARE(result->readOnly, true);
 }
 
-// mvp-reader AC-16: invalid UTF-8 decodes with replacement characters and is read-only.
+// mvp-reader-1-core AC-7: invalid UTF-8 decodes with replacement characters and is read-only.
 void TestTextCodec::invalidUtf8UsesReplacementCharacters()
 {
     const auto result = TextCodec::decode(QByteArray("\xFF", 1));

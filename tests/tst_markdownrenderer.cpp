@@ -50,7 +50,7 @@ private Q_SLOTS:
     void emptiesEscapingLinks();
 };
 
-// mvp-reader AC-3: headings, emphasis and strong emphasis produce GFM HTML.
+// mvp-reader-1-core AC-1: headings, emphasis and strong emphasis produce GFM HTML.
 void TestMarkdownRenderer::rendersHeadingsAndEmphasis()
 {
     const QString html = render(QStringLiteral("# Title\n\n*em* and **strong**\n"));
@@ -59,28 +59,28 @@ void TestMarkdownRenderer::rendersHeadingsAndEmphasis()
     QVERIFY(html.contains(QStringLiteral("<strong>strong</strong>")));
 }
 
-// mvp-reader AC-3: the strikethrough extension renders ~~text~~ as <del>.
+// mvp-reader-1-core AC-1: the strikethrough extension renders ~~text~~ as <del>.
 void TestMarkdownRenderer::rendersStrikethrough()
 {
     const QString html = render(QStringLiteral("~~gone~~\n"));
     QVERIFY(html.contains(QStringLiteral("<del>gone</del>")));
 }
 
-// mvp-reader AC-3: fenced code carries the language-<x> class.
+// mvp-reader-1-core AC-1: fenced code carries the language-<x> class.
 void TestMarkdownRenderer::rendersFencedCodeWithLanguageClass()
 {
     const QString html = render(QStringLiteral("```cpp\nint value = 1;\n```\n"));
     QVERIFY(html.contains(QStringLiteral("<pre><code class=\"language-cpp\">")));
 }
 
-// mvp-reader AC-3: indented code blocks render as pre/code.
+// mvp-reader-1-core AC-1: indented code blocks render as pre/code.
 void TestMarkdownRenderer::rendersIndentedCode()
 {
     const QString html = render(QStringLiteral("    indented code\n"));
     QVERIFY(html.contains(QStringLiteral("<pre><code>")));
 }
 
-// mvp-reader AC-3: the table extension renders table, header and body cells.
+// mvp-reader-1-core AC-1: the table extension renders table, header and body cells.
 void TestMarkdownRenderer::rendersTables()
 {
     const QString html = render(
@@ -90,7 +90,7 @@ void TestMarkdownRenderer::rendersTables()
     QVERIFY(html.contains(QStringLiteral("<td")));
 }
 
-// mvp-reader AC-3: task lists render disabled checkboxes with checked state.
+// mvp-reader-1-core AC-1: task lists render disabled checkboxes with checked state.
 void TestMarkdownRenderer::rendersTaskLists()
 {
     const QString html = render(QStringLiteral("- [x] done\n- [ ] todo\n"));
@@ -98,14 +98,14 @@ void TestMarkdownRenderer::rendersTaskLists()
     QVERIFY(html.contains(QStringLiteral("checked")));
 }
 
-// mvp-reader AC-3: block quotes render as <blockquote>.
+// mvp-reader-1-core AC-1: block quotes render as <blockquote>.
 void TestMarkdownRenderer::rendersBlockQuotes()
 {
     const QString html = render(QStringLiteral("> quoted text\n"));
     QVERIFY(html.contains(QStringLiteral("<blockquote>")));
 }
 
-// mvp-reader AC-3: inline links and GFM autolinks render as anchors.
+// mvp-reader-1-core AC-1: inline links and GFM autolinks render as anchors.
 void TestMarkdownRenderer::rendersLinksAndAutolinks()
 {
     const QString inlineLink = render(QStringLiteral("[TriMark](https://example.com)\n"));
@@ -115,14 +115,14 @@ void TestMarkdownRenderer::rendersLinksAndAutolinks()
     QVERIFY(bareLink.contains(QStringLiteral("<a href=\"https://example.org\">")));
 }
 
-// mvp-reader AC-3: horizontal rules render as <hr />.
+// mvp-reader-1-core AC-1: horizontal rules render as <hr />.
 void TestMarkdownRenderer::rendersHorizontalRules()
 {
     const QString html = render(QStringLiteral("above\n\n---\n\nbelow\n"));
     QVERIFY(html.contains(QStringLiteral("<hr")));
 }
 
-// mvp-reader AC-3: nested lists render nested <ul> elements.
+// mvp-reader-1-core AC-1: nested lists render nested <ul> elements.
 void TestMarkdownRenderer::rendersNestedLists()
 {
     const QString html = render(QStringLiteral("- outer\n  - inner\n"));
@@ -132,7 +132,7 @@ void TestMarkdownRenderer::rendersNestedLists()
     QVERIFY(second > first);
 }
 
-// mvp-reader AC-7: an image in a document sub-directory is rewritten to trimark://doc/img.
+// mvp-reader-1-core AC-5: an image in a document sub-directory is rewritten to trimark://doc/img.
 void TestMarkdownRenderer::rendersLocalImages()
 {
     QTemporaryDir dir;
@@ -147,7 +147,7 @@ void TestMarkdownRenderer::rendersLocalImages()
     QVERIFY(html.contains(QStringLiteral("src=\"trimark://doc/img?path=")));
 }
 
-// mvp-reader AC-4: raw <script> tags never reach the rendered output.
+// mvp-reader-1-core AC-2: raw <script> tags never reach the rendered output.
 void TestMarkdownRenderer::filtersScriptTags()
 {
     const QString html = render(QStringLiteral("<script>alert(1)</script>\n"));
@@ -155,7 +155,7 @@ void TestMarkdownRenderer::filtersScriptTags()
     QVERIFY(!html.contains(QStringLiteral("alert(1)")));
 }
 
-// mvp-reader AC-4: <iframe> and <style> tags are filtered by safe mode.
+// mvp-reader-1-core AC-2: <iframe> and <style> tags are filtered by safe mode.
 void TestMarkdownRenderer::filtersIframeAndStyleTags()
 {
     const QString iframe = render(QStringLiteral("<iframe src=\"https://evil\"></iframe>\n"));
@@ -165,14 +165,14 @@ void TestMarkdownRenderer::filtersIframeAndStyleTags()
     QVERIFY(!style.contains(QStringLiteral("<style")));
 }
 
-// mvp-reader AC-4: event-handler attributes on raw HTML never reach the output.
+// mvp-reader-1-core AC-2: event-handler attributes on raw HTML never reach the output.
 void TestMarkdownRenderer::dropsEventHandlerAttributes()
 {
     const QString html = render(QStringLiteral("<img src=\"x\" onerror=\"alert(1)\">\n"));
     QVERIFY(!html.contains(QStringLiteral("onerror")));
 }
 
-// mvp-reader AC-4: javascript: link targets are emptied.
+// mvp-reader-1-core AC-2: javascript: link targets are emptied.
 void TestMarkdownRenderer::emptiesJavascriptLinks()
 {
     QString html = render(QStringLiteral("[click](javascript:alert(1))\n"));
@@ -181,7 +181,7 @@ void TestMarkdownRenderer::emptiesJavascriptLinks()
     QVERIFY(html.contains(QStringLiteral("<a href=\"\">")));
 }
 
-// mvp-reader AC-7: remote images are refused, leaving an empty source.
+// mvp-reader-1-core AC-5: remote images are refused, leaving an empty source.
 void TestMarkdownRenderer::emptiesRemoteImages()
 {
     const QString html = render(QStringLiteral("![remote](https://example.com/a.png)\n"));
@@ -189,7 +189,7 @@ void TestMarkdownRenderer::emptiesRemoteImages()
     QVERIFY(html.contains(QStringLiteral("src=\"\"")));
 }
 
-// mvp-reader AC-15: a local Markdown link inside the opened root becomes trimark://doc/link.
+// mvp-reader-1-core AC-6: a local Markdown link inside the opened root becomes trimark://doc/link.
 void TestMarkdownRenderer::rewritesLocalMarkdownLinks()
 {
     QTemporaryDir dir;
@@ -205,7 +205,7 @@ void TestMarkdownRenderer::rewritesLocalMarkdownLinks()
     QVERIFY(html.contains(QStringLiteral("href=\"trimark://doc/link?path=")));
 }
 
-// mvp-reader AC-15: a link that leaves the opened root is emptied.
+// mvp-reader-1-core AC-6: a link that leaves the opened root is emptied.
 void TestMarkdownRenderer::emptiesEscapingLinks()
 {
     QTemporaryDir dir;

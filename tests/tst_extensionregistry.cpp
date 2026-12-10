@@ -100,7 +100,7 @@ private Q_SLOTS:
     void storesAssetProviders();
 };
 
-// mvp-reader AC-21: registered pre- and postprocessors are applied by the pipeline.
+// mvp-reader-1-core AC-9: registered pre- and postprocessors are applied by the pipeline.
 void TestExtensionRegistry::appliesPreprocessorAndPostprocessor()
 {
     ExtensionRegistry registry;
@@ -114,7 +114,7 @@ void TestExtensionRegistry::appliesPreprocessorAndPostprocessor()
     QVERIFY(result.html.endsWith(QStringLiteral("<!--post-->")));
 }
 
-// mvp-reader AC-21: stages run in registration order.
+// mvp-reader-1-core AC-9: stages run in registration order.
 void TestExtensionRegistry::appliesStagesInRegistrationOrder()
 {
     ExtensionRegistry registry;
@@ -126,7 +126,7 @@ void TestExtensionRegistry::appliesStagesInRegistrationOrder()
     QVERIFY(result.html.contains(QStringLiteral("helloAB")));
 }
 
-// mvp-reader AC-21: a pipeline snapshot stays valid after the registry is destroyed.
+// mvp-reader-1-core AC-9: a pipeline snapshot stays valid after the registry is destroyed.
 void TestExtensionRegistry::snapshotOutlivesRegistry()
 {
     std::shared_ptr<const RenderPipeline> pipeline;
@@ -142,7 +142,7 @@ void TestExtensionRegistry::snapshotOutlivesRegistry()
     QVERIFY(result.html.contains(QStringLiteral("X-hello")));
 }
 
-// mvp-reader AC-21: commands are stored with their trigger callback.
+// mvp-reader-1-core AC-9: commands are stored with their trigger callback.
 void TestExtensionRegistry::storesCommands()
 {
     ExtensionRegistry registry;
@@ -163,7 +163,7 @@ void TestExtensionRegistry::storesCommands()
     QCOMPARE(invoked, 1);
 }
 
-// mvp-reader AC-21: asset providers are stored and visible in the pipeline snapshot.
+// mvp-reader-1-core AC-9: asset providers are stored and visible in the pipeline snapshot.
 void TestExtensionRegistry::storesAssetProviders()
 {
     ExtensionRegistry registry;

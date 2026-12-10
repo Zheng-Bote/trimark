@@ -1,13 +1,10 @@
 ---
-feature: mvp-reader
-status: draft
-archive-after:
-touches: ["CMakeLists.txt", "src/**", "tests/**", "resources/**", "i18n/**"]
+status: active
 ---
 
-# Tech Spec — MVP Markdown reader and editor (`mvp-reader`)
+# MVP reader — shared architecture
 
-Setzt das PRD `docs/prd/mvp-reader.md` um. Die Verfassung hat Vorrang; diese Tech Spec darf sie präzisieren, nie lockern. Stack and preview approach: ADR 0002; preview image scope and Qt Svg: ADR 0003.
+Shared technical design of the TriMark MVP. It was the Tech Spec of the former feature `mvp-reader`, which was split on 2026-12-10 into four sdd features (one per pull request): `mvp-reader-1-core`, `mvp-reader-2-preview`, `mvp-reader-3-layout`, `mvp-reader-4-persistence`. Features that have not started yet keep their PRD, Tech Spec and Plan in `docs/notes/backlog/`; they move to `docs/prd/`, `docs/design/` and `docs/plans/` in the pull request that implements them, because sdd checks every PRD there for tests. Each feature's Tech Spec (`docs/design/<feature>.md`) names the sections of this document it implements; those sections are binding for that feature as if they were part of its Tech Spec. The constitution and the ADRs take precedence; ADR 0002 (stack, preview approach) and ADR 0003 (preview image scope, Qt Svg) apply.
 
 ## Architektur
 
@@ -242,35 +239,11 @@ Enums (`enum class`): `PanelId {Explorer, Preview, Source}`, `LayoutMode {Explor
 
 No other persistence; no migrations needed.
 
-## Umsetzung der Akzeptanzkriterien
+## Testing conventions
 
-| AC | Umsetzung | Test |
-|---|---|---|
-| AC-1 | `MarkdownFileFilterProxy`, `QFileSystemModel` (asynchronous gatherer) | `tst_markdownfilefilterproxy` |
-| AC-2 | `MainWindow` wiring `fileActivated` → `DocumentManager::open` → editor + render | `tst_mainwindow` |
-| AC-3 | `MarkdownRenderer` with GFM extensions | `tst_markdownrenderer` |
-| AC-4 | renderer safe mode + `tagfilter`, CSP in `shell.html` | `tst_markdownrenderer`, `tst_previewwidget` |
-| AC-5 | `RenderScheduler` debounce, `preview.js` scroll restore | `tst_renderscheduler`, `tst_previewwidget` |
-| AC-6 | `RenderScheduler` generation counter, own `QThreadPool` | `tst_renderscheduler` |
-| AC-7 | `LocalUrlRewriter`, `ResourcePolicy`, `PreviewUrl`, `PreviewSchemeHandler` | `tst_resourcepolicy`, `tst_localurlrewriter`, `tst_previewschemehandler` |
-| AC-8 | `LayoutState`, `LayoutManager`, actions | `tst_layoutstate`, `tst_layoutmanager` |
-| AC-9 | `LayoutState::swapPreviewSource`, `PreferencesDialog`, `LayoutManager` | `tst_layoutstate`, `tst_layoutmanager` |
-| AC-10 | `SettingsManager` | `tst_settingsmanager` |
-| AC-11 | `ThemeManager`, `GithubThemeAssets`, `PreviewBridge::stylesChanged` | `tst_thememanager` |
-| AC-12 | `AutoSaveController`, `DocumentManager::save`, `MainWindow::closeEvent` | `tst_autosavecontroller`, `tst_documentmanager`, `tst_mainwindow` |
-| AC-13 | `DocumentManager` watcher + hash + pre-save check, conflict dialog | `tst_documentmanager` |
-| AC-14 | `MainWindow` drop handling, editor/preview forwarding | `tst_mainwindow` |
-| AC-15 | `LocalUrlRewriter`, `LinkPolicy`, `PreviewPage` (`acceptNavigationRequest`, `newWindowRequested`, `createWindow`) | `tst_linkpolicy`, `tst_localurlrewriter` |
-| AC-16 | `TextCodec`, read-only guard in `DocumentManager::save` | `tst_textcodec`, `tst_documentmanager` |
-| AC-17 | `MainWindow` menus/shortcuts, `AboutDialog` | `tst_mainwindow` |
-| AC-18 | `IconProvider` (`QIconEngine`), `resources/icons` | `tst_iconprovider` |
-| AC-19 | `RenderScheduler` and `DocumentManager` on worker threads | `tst_renderscheduler`, `tst_documentmanager` (5 MB input, work thread ≠ GUI thread, completes < 5 s) |
-| AC-20 | `tr()` everywhere, translators in `Application`, `SOURCE_TARGETS` | `tst_translations` (no `unfinished` entries in `i18n/*.ts`) |
-| AC-21 | `ExtensionRegistry` (`shared_ptr` snapshots), `RenderPipeline`, extension menu | `tst_extensionregistry`, `tst_mainwindow` |
+Qt Test, one executable per `tests/tst_<name>.cpp`, registered with CTest. Tests run with `QT_QPA_PLATFORM=offscreen`; tests that create a `QWebEngineView` set `QTWEBENGINE_CHROMIUM_FLAGS=--headless` (Linux CI: under `xvfb-run` if needed) and use their own `PreviewWidget` (own profile), never the default profile. Every test target calls `trimark_set_warnings()`; Qt Test slots are declared with `Q_SLOTS` (because of `QT_NO_KEYWORDS`). Each test function carries `// <feature> AC-<n>: …` in the line directly above it, where `<feature>` is the sdd feature slug (e.g. `mvp-reader-1-core`). Timing-dependent behaviour is tested with gates (semaphores) and `QTRY_*`, not with sleeps.
 
-Tests run with `QT_QPA_PLATFORM=offscreen`; tests that create a `QWebEngineView` set `QTWEBENGINE_CHROMIUM_FLAGS=--headless` (Linux CI: under `xvfb-run` if needed) and use their own `PreviewWidget` (own profile), never the default profile. Every test target calls `trimark_set_warnings()`; Qt Test slots are declared with `Q_SLOTS` (because of `QT_NO_KEYWORDS`). Each test function carries `// mvp-reader AC-<n>: …` in the line above it.
-
-## Sicherheit
+## Security
 
 - Security rule 1 (untrusted content): safe mode + `tagfilter`; AST URL rewriting; `ResourcePolicy` with lexical UNC rejection before any file-system access, canonical containment and MIME allowlist; CSP; host-syntax scheme with path allowlist; per-widget off-the-record profile; restricted `QWebEngineSettings` incl. DNS prefetch and hyperlink auditing off; no new windows. The page cannot reach the network, `file:` URLs or Qt objects other than the signal-only `PreviewBridge`.
 - Security rule 2 (links): `LinkPolicy` + `PreviewPage::acceptNavigationRequest` (one-time shell load) + `newWindowRequested` + `createWindow`.
@@ -278,6 +251,6 @@ Tests run with `QT_QPA_PLATFORM=offscreen`; tests that create a `QWebEngineView`
 - Security rule 4 (licences): `github-markdown-css` (MIT) and statically linked `cmark-gfm` (BSD-2-Clause) are listed with their notices in `resources/licenses/THIRD_PARTY_NOTICES.md`, shown in the About dialog and installed next to `LICENSE`; Qt Svg (LGPLv3, like the rest of Qt). No new third-party library.
 - Strict rule 8 (no data loss): `QSaveFile`, pre-save disk-hash check, hash-based self-change detection, watch re-added after each save, single conflict dialog, immediate save on "Keep my version", read-only guard, save-before-switch and save-before-close with a three-way fallback dialog, Save / Save As for removed files.
 
-## Offene Punkte
+## Open points
 
-- ADR 0003 (accepted) still names the former `LocalImageUrlRewriter`; this Tech Spec replaces it with the core AST pass `LocalUrlRewriter` with the same rule. No ADR change needed; rename the reference when ADR 0003 is next superseded.
+- ADR 0003 (accepted) still names the former `LocalImageUrlRewriter`; this design replaces it with the core AST pass `LocalUrlRewriter` with the same rule. No ADR change needed; rename the reference when ADR 0003 is next superseded.

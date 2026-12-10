@@ -8,8 +8,12 @@ C++23 and Qt 6. It opens a folder, shows its Markdown files in an explorer,
 renders the selected file as GitHub-Flavored Markdown (GFM) and lets you edit
 the source with a live, debounced preview.
 
-The project is under active development. The current milestone, `mvp-reader`,
-is delivered in four issues; this repository state contains the GUI-free core:
+The project is under active development. The current milestone is the MVP,
+delivered as four sdd features: `mvp-reader-1-core` (this PR),
+`mvp-reader-2-preview`, `mvp-reader-3-layout` and
+`mvp-reader-4-persistence`. The shared design lives in
+[`docs/notes/mvp-reader-architecture.md`](docs/notes/mvp-reader-architecture.md).
+This repository state contains the GUI-free core of `mvp-reader-1-core`:
 document decoding and loading, GFM rendering with mandatory URL rewriting, and
 the extension interfaces.
 

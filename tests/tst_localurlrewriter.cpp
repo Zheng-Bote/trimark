@@ -93,20 +93,20 @@ void TestLocalUrlRewriter::cleanup()
     dir_.reset();
 }
 
-// mvp-reader AC-7: an image target that is only a fragment is removed.
+// mvp-reader-1-core AC-5: an image target that is only a fragment is removed.
 void TestLocalUrlRewriter::removesFragmentImage()
 {
     QVERIFY(LocalUrlRewriter::rewriteImageUrl(QStringLiteral("#top"), context_).isEmpty());
 }
 
-// mvp-reader AC-15: a fragment-only link stays unchanged for in-page navigation.
+// mvp-reader-1-core AC-6: a fragment-only link stays unchanged for in-page navigation.
 void TestLocalUrlRewriter::keepsFragmentLink()
 {
     QCOMPARE(LocalUrlRewriter::rewriteLinkUrl(QStringLiteral("#top"), context_),
              QStringLiteral("#top"));
 }
 
-// mvp-reader AC-7: a relative image inside the document directory becomes trimark://doc/img.
+// mvp-reader-1-core AC-5: a relative image inside the document directory becomes trimark://doc/img.
 void TestLocalUrlRewriter::rewritesAllowedRelativeImage()
 {
     const QString rewritten =
@@ -116,7 +116,7 @@ void TestLocalUrlRewriter::rewritesAllowedRelativeImage()
              QFileInfo(docs_ + QStringLiteral("/images/logo.png")).canonicalFilePath());
 }
 
-// mvp-reader AC-7: an absolute image path inside the document directory is allowed.
+// mvp-reader-1-core AC-5: an absolute image path inside the document directory is allowed.
 void TestLocalUrlRewriter::rewritesAllowedAbsoluteImage()
 {
     const QString imagePath = docs_ + QStringLiteral("/images/logo.png");
@@ -125,7 +125,7 @@ void TestLocalUrlRewriter::rewritesAllowedAbsoluteImage()
     QCOMPARE(PreviewUrl::parse(rewritten).path, QFileInfo(imagePath).canonicalFilePath());
 }
 
-// mvp-reader AC-7: a file: URL without host is resolved and allowed.
+// mvp-reader-1-core AC-5: a file: URL without host is resolved and allowed.
 void TestLocalUrlRewriter::rewritesFileUrlImage()
 {
     const QString imagePath = docs_ + QStringLiteral("/images/logo.png");
@@ -134,13 +134,13 @@ void TestLocalUrlRewriter::rewritesFileUrlImage()
     QVERIFY(rewritten.startsWith(QStringLiteral("trimark://doc/img?path=")));
 }
 
-// mvp-reader AC-7: an image above the document directory is removed.
+// mvp-reader-1-core AC-5: an image above the document directory is removed.
 void TestLocalUrlRewriter::removesParentEscapeImage()
 {
     QVERIFY(LocalUrlRewriter::rewriteImageUrl(QStringLiteral("../top.png"), context_).isEmpty());
 }
 
-// mvp-reader AC-7: UNC images are refused lexically without any file-system access.
+// mvp-reader-1-core AC-5: UNC images are refused lexically without any file-system access.
 void TestLocalUrlRewriter::removesUncImage()
 {
     QVERIFY(LocalUrlRewriter::rewriteImageUrl(QStringLiteral("//host/share/x.png"), context_)
@@ -149,14 +149,14 @@ void TestLocalUrlRewriter::removesUncImage()
                 .isEmpty());
 }
 
-// mvp-reader AC-7: file: URLs with a host are refused.
+// mvp-reader-1-core AC-5: file: URLs with a host are refused.
 void TestLocalUrlRewriter::removesFileUrlWithHostImage()
 {
     QVERIFY(LocalUrlRewriter::rewriteImageUrl(QStringLiteral("file://host/share/x.png"), context_)
                 .isEmpty());
 }
 
-// mvp-reader AC-7: a file: URL that decodes to a double-slash path is refused before cleaning.
+// mvp-reader-1-core AC-5: a file: URL that decodes to a double-slash path is refused before cleaning.
 void TestLocalUrlRewriter::removesDoubleSlashFileUrlImage()
 {
     const QString doubleSlashUrl =
@@ -168,7 +168,7 @@ void TestLocalUrlRewriter::removesDoubleSlashFileUrlImage()
     QVERIFY(LocalUrlRewriter::rewriteImageUrl(encodedDoubleSlash, context_).isEmpty());
 }
 
-// mvp-reader AC-7: without a document directory no relative URL resolves against the CWD.
+// mvp-reader-1-core AC-5: without a document directory no relative URL resolves against the CWD.
 void TestLocalUrlRewriter::refusesLocalUrlsWithoutDocumentDir()
 {
     const LocalUrlRewriter::Context withoutDocument{QString(), root_};
@@ -180,7 +180,7 @@ void TestLocalUrlRewriter::refusesLocalUrlsWithoutDocumentDir()
     QVERIFY(LocalUrlRewriter::rewriteLinkUrl(QStringLiteral("other.md"), withoutDocument).isEmpty());
 }
 
-// mvp-reader AC-7: canonicalisation resolves symlinks before '..', so this image stays inside.
+// mvp-reader-1-core AC-5: canonicalisation resolves symlinks before '..', so this image stays inside.
 void TestLocalUrlRewriter::keepsImageThroughSymlinkedParent()
 {
 #ifdef Q_OS_WIN
@@ -194,7 +194,7 @@ void TestLocalUrlRewriter::keepsImageThroughSymlinkedParent()
 #endif
 }
 
-// mvp-reader AC-7: remote images are always removed.
+// mvp-reader-1-core AC-5: remote images are always removed.
 void TestLocalUrlRewriter::removesRemoteImage()
 {
     QVERIFY(LocalUrlRewriter::rewriteImageUrl(QStringLiteral("https://example.com/x.png"),
@@ -202,7 +202,7 @@ void TestLocalUrlRewriter::removesRemoteImage()
                 .isEmpty());
 }
 
-// mvp-reader AC-15: external links stay unchanged and open in the system browser.
+// mvp-reader-1-core AC-6: external links stay unchanged and open in the system browser.
 void TestLocalUrlRewriter::keepsExternalLink()
 {
     QCOMPARE(LocalUrlRewriter::rewriteLinkUrl(QStringLiteral("https://example.com"), context_),
@@ -211,14 +211,14 @@ void TestLocalUrlRewriter::keepsExternalLink()
              QStringLiteral("mailto:user@example.com"));
 }
 
-// mvp-reader AC-15: a Markdown file inside the opened root becomes trimark://doc/link.
+// mvp-reader-1-core AC-6: a Markdown file inside the opened root becomes trimark://doc/link.
 void TestLocalUrlRewriter::rewritesLocalMarkdownLink()
 {
     const QString rewritten = LocalUrlRewriter::rewriteLinkUrl(QStringLiteral("other.md"), context_);
     QVERIFY(rewritten.startsWith(QStringLiteral("trimark://doc/link?path=")));
 }
 
-// mvp-reader AC-15: the fragment of a rewritten local link is preserved.
+// mvp-reader-1-core AC-6: the fragment of a rewritten local link is preserved.
 void TestLocalUrlRewriter::keepsFragmentOnRewrittenLink()
 {
     const QString rewritten =
@@ -227,7 +227,7 @@ void TestLocalUrlRewriter::keepsFragmentOnRewrittenLink()
     QVERIFY(rewritten.endsWith(QStringLiteral("#section")));
 }
 
-// mvp-reader AC-15: the fragment stays percent-encoded in the URL and decodes once on parse.
+// mvp-reader-1-core AC-6: the fragment stays percent-encoded in the URL and decodes once on parse.
 void TestLocalUrlRewriter::percentEncodesFragmentOnRewrittenLink()
 {
     const QString spaced =
@@ -241,7 +241,7 @@ void TestLocalUrlRewriter::percentEncodesFragmentOnRewrittenLink()
     QCOMPARE(PreviewUrl::parse(percent).fragment, QStringLiteral("100%"));
 }
 
-// mvp-reader AC-15: a literal '#' in the file name is not treated as a URL fragment.
+// mvp-reader-1-core AC-6: a literal '#' in the file name is not treated as a URL fragment.
 void TestLocalUrlRewriter::rewritesLinkWithHashInPath()
 {
     const QString rewritten = LocalUrlRewriter::rewriteLinkUrl(QStringLiteral("c%23.md"), context_);
@@ -250,7 +250,7 @@ void TestLocalUrlRewriter::rewritesLinkWithHashInPath()
              QFileInfo(docs_ + QStringLiteral("/c#.md")).canonicalFilePath());
 }
 
-// mvp-reader AC-15: a literal '%20' in the file name is not percent-decoded a second time.
+// mvp-reader-1-core AC-6: a literal '%20' in the file name is not percent-decoded a second time.
 void TestLocalUrlRewriter::rewritesLinkWithPercentLiteralInPath()
 {
     const QString rewritten =
@@ -260,27 +260,27 @@ void TestLocalUrlRewriter::rewritesLinkWithPercentLiteralInPath()
              QFileInfo(docs_ + QStringLiteral("/100%20done.md")).canonicalFilePath());
 }
 
-// mvp-reader AC-15: local non-Markdown links are emptied.
+// mvp-reader-1-core AC-6: local non-Markdown links are emptied.
 void TestLocalUrlRewriter::removesLocalNonMarkdownLink()
 {
     QVERIFY(LocalUrlRewriter::rewriteLinkUrl(QStringLiteral("note.txt"), context_).isEmpty());
 }
 
-// mvp-reader AC-15: a link that leaves the opened root is emptied.
+// mvp-reader-1-core AC-6: a link that leaves the opened root is emptied.
 void TestLocalUrlRewriter::removesEscapingLink()
 {
     QVERIFY(LocalUrlRewriter::rewriteLinkUrl(QStringLiteral("../../outside.md"), context_)
                 .isEmpty());
 }
 
-// mvp-reader AC-15: javascript: links are emptied.
+// mvp-reader-1-core AC-6: javascript: links are emptied.
 void TestLocalUrlRewriter::removesJavascriptLink()
 {
     QVERIFY(LocalUrlRewriter::rewriteLinkUrl(QStringLiteral("javascript:alert(1)"), context_)
                 .isEmpty());
 }
 
-// mvp-reader AC-15: UNC links are emptied.
+// mvp-reader-1-core AC-6: UNC links are emptied.
 void TestLocalUrlRewriter::removesUncLink()
 {
     QVERIFY(LocalUrlRewriter::rewriteLinkUrl(QStringLiteral("//host/share/a.md"), context_)
