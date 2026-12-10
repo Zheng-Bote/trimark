@@ -68,6 +68,16 @@ public:
     /** @brief Shows @p result in the preview body. */
     void setContent(const core::RenderResult& result);
 
+    /**
+     * @brief Scrolls the page to the element with @p anchorId.
+     *
+     * Increments the sequence of the read-only scrollTarget property (after
+     * ensuring a bridge exists), so the page scrolls also for a repeated
+     * target, and only for a new sequence. The page does the lookup with
+     * getElementById and ignores an unknown id.
+     */
+    void scrollToAnchor(const QString& anchorId);
+
     /** @brief Forwards URLs dropped on the panel; emits urlsDropped. */
     void handleUrlDrop(const QList<QUrl>& urls);
 
@@ -114,6 +124,10 @@ private:
     // bridge hands the page the current values again (bridge invariant).
     int fontSize_;
     bool showFrontmatter_;
+    // Newest scroll request; the page scrolls only for a sequence it has not
+    // seen yet, so a re-created bridge does not scroll on its own.
+    int scrollSeq_{0};
+    QString scrollAnchor_;
     // QPointer empties itself when a web-engine child is destroyed, without a
     // callback that would run after this object's members are gone.
     QList<QPointer<QWidget>> dropTargets_;

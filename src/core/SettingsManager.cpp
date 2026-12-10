@@ -26,6 +26,7 @@ constexpr auto kAutoSaveDelayKey = "editor/autosaveDelayMs";
 constexpr auto kPreviewDebounceKey = "preview/debounceMs";
 constexpr auto kPreviewFontSizeKey = "preview/fontSizePx";
 constexpr auto kFrontmatterKey = "preview/frontmatter";
+constexpr auto kSidePanelTabKey = "explorer/tab";
 constexpr auto kSettingsVersionKey = "settings/version";
 
 constexpr int kSettingsVersion = 1;
@@ -73,6 +74,25 @@ constexpr int kMaxPanelSize = 100000;
         return FrontmatterDisplay::Hidden;
     }
     return FrontmatterDisplay::Collapsed;
+}
+
+[[nodiscard]] QString sidePanelTabToString(SidePanelTab tab)
+{
+    switch (tab) {
+    case SidePanelTab::Files:
+        return QStringLiteral("files");
+    case SidePanelTab::Contents:
+        return QStringLiteral("contents");
+    }
+    return QStringLiteral("files");
+}
+
+[[nodiscard]] SidePanelTab sidePanelTabFromString(const QString& name)
+{
+    if (name == QStringLiteral("contents")) {
+        return SidePanelTab::Contents;
+    }
+    return SidePanelTab::Files;
 }
 
 [[nodiscard]] bool readBool(const QSettings& settings, const char* key, bool fallback)
@@ -266,6 +286,17 @@ FrontmatterDisplay SettingsManager::frontmatterDisplay() const
 void SettingsManager::setFrontmatterDisplay(FrontmatterDisplay display)
 {
     settings_->setValue(QString::fromLatin1(kFrontmatterKey), frontmatterDisplayToString(display));
+}
+
+SidePanelTab SettingsManager::sidePanelTab() const
+{
+    return sidePanelTabFromString(
+        settings_->value(QString::fromLatin1(kSidePanelTabKey)).toString());
+}
+
+void SettingsManager::setSidePanelTab(SidePanelTab tab)
+{
+    settings_->setValue(QString::fromLatin1(kSidePanelTabKey), sidePanelTabToString(tab));
 }
 
 void SettingsManager::sync()

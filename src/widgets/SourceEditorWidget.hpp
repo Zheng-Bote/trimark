@@ -38,6 +38,15 @@ public:
     void setText(const QString& text);
     [[nodiscard]] QString text() const;
 
+    /**
+     * @brief Makes @p line the first visible line and puts the cursor there.
+     *
+     * The 1-based line is clamped to the document. The cursor is placed at the
+     * start of the line without a selection and without taking the focus, so
+     * the keyboard focus stays wherever the user activated the heading.
+     */
+    void revealLine(int line);
+
     void setReadOnly(bool readOnly);
     [[nodiscard]] bool isReadOnly() const;
 

@@ -21,6 +21,8 @@ namespace trimark::core {
 /** @brief Output of a render pipeline run. */
 struct RenderResult {
     QString html;
+    /** @brief Headings of the rendered document, collected on the render thread. */
+    Outline outline;
     QString documentPath;
     QString rootPath;
 

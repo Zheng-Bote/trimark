@@ -32,6 +32,8 @@ flowchart LR
     MainWindow --> IconProvider
   end
   subgraph widgets
+    SidePanelWidget --> ExplorerWidget
+    SidePanelWidget --> OutlineWidget
     ExplorerWidget --> MarkdownFileFilterProxy
     PreviewWidget --> PreviewPage
     PreviewWidget --> PreviewSchemeHandler
@@ -94,6 +96,8 @@ src/
 │   └── GithubThemeAssets.{hpp,cpp}      IPreviewAssetProvider: github-markdown light/dark CSS
 ├── widgets/
 │   ├── ExplorerWidget.{hpp,cpp}
+│   ├── OutlineWidget.{hpp,cpp}           headings of the open document (feature document-outline)
+│   ├── SidePanelWidget.{hpp,cpp}         Explorer panel: Files / Contents tabs
 │   ├── MarkdownFileFilterProxy.{hpp,cpp}  QSortFilterProxyModel over QFileSystemModel
 │   ├── PreviewWidget.{hpp,cpp}           owns an off-the-record QWebEngineProfile
 │   ├── PreviewPage.{hpp,cpp}             QWebEnginePage: blocks navigation and new windows, emits link signals
@@ -156,7 +160,7 @@ cmark-gfm's safe mode empties `javascript:`, `vbscript:`, `file:` and `data:` UR
 - `shell.html` sets `Content-Security-Policy: default-src 'none'; script-src trimark://app; style-src trimark://app; img-src trimark://doc trimark://app; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`. `trimark://doc` never appears in `script-src`, `frame-src` or `object-src`, so SVG images load only as passive `<img>`.
 - Each `PreviewWidget` creates its own off-the-record `QWebEngineProfile` (`new QWebEngineProfile(this)`, no storage name), installs the scheme handler on it and never uses `QWebEngineProfile::defaultProfile()`.
 - `QWebEngineSettings` on that profile: `LocalContentCanAccessRemoteUrls=false`, `LocalContentCanAccessFileUrls=false`, `JavascriptCanOpenWindows=false`, `JavascriptCanAccessClipboard=false`, `PluginsEnabled=false`, `DnsPrefetchEnabled=false`, `HyperlinkAuditingEnabled=false`, `NavigateOnDropEnabled=false`. JavaScript stays on for `preview.js` only (CSP).
-- `PreviewPage::acceptNavigationRequest` allows the shell URL exactly once (`isMainFrame`, `url == shellUrl()` exactly, `!shellLoaded_` and type ≠ `NavigationTypeLinkClicked`) and in-page fragment navigation (same document, only the fragment differs); every other request — including a later request for `shell.html` or an empty `href` — is refused; only requests of type `NavigationTypeLinkClicked` (and new-window requests, below) are passed to `LinkPolicy` — typed, redirected, form, reload and sub-frame navigations are refused silently: `External` → `QDesktopServices::openUrl`; `LocalMarkdown` → `openFileRequested(path)` (fragment ignored in the MVP); `InPage`/`Blocked` → ignored. New-window requests (middle-click, `target="_blank"`) arrive via the Qt 6 signal `QWebEnginePage::newWindowRequested(QWebEngineNewWindowRequest&)`: `request.requestedUrl()` goes through the same `LinkPolicy` path and `openIn()` is never called; `createWindow()` additionally returns `nullptr`.
+- `PreviewPage::acceptNavigationRequest` allows the shell URL exactly once (`isMainFrame`, `url == shellUrl()` exactly, `!shellLoaded_` and type ≠ `NavigationTypeLinkClicked`) ; every other request — including a later request for `shell.html` or an empty `href` — is refused; only requests of type `NavigationTypeLinkClicked` (and new-window requests, below) are passed to `LinkPolicy` — typed, redirected, form, reload and sub-frame navigations are refused silently: `External` → `QDesktopServices::openUrl`; `LocalMarkdown` → `openFileRequested(path)` (fragment ignored in the MVP); `InPage` → `inPageLinkRequested(fragment)`, which `PreviewWidget` turns into a scroll to `user-content-<fragment>` (feature `document-outline`); `Blocked` → ignored. New-window requests (middle-click, `target="_blank"`) arrive via the Qt 6 signal `QWebEnginePage::newWindowRequested(QWebEngineNewWindowRequest&)`: `request.requestedUrl()` goes through the same `LinkPolicy` path and `openIn()` is never called; `createWindow()` additionally returns `nullptr`.
 - `PreviewBridge` exposes read-only properties with notify signals only (no `WRITE`, no invokable slots). QWebChannel also exposes inherited `QObject` slots such as `deleteLater()`; this is acceptable because only `preview.js` can run (CSP), and `PreviewWidget` re-creates the bridge if it is destroyed (`QPointer`, `destroyed` handler, re-registration as `trimark`, current state restored; not while `PreviewWidget` itself is being destroyed). This relies on `QWebChannel` connecting the notify signals of a re-registered object with the same name and keeping the client's `channel.objects["trimark"]`; Qt warns "Registered new object after initialization" and that is expected. **Invariant:** every value the bridge sends to the page is a `Q_PROPERTY` with a `NOTIFY` signal, never a plain signal, so the re-created bridge keeps working. A test covers the real path (`deleteLater()` → automatic re-creation through the event loop → further updates reach the DOM).
 - Object lifetime: Qt WebEngine requires the profile to outlive its pages. `~PreviewWidget()` detaches the page from the view and deletes the page before the profile (and its scheme handler) is destroyed.
 - `PreviewSchemeHandler` serves `trimark://doc/img` only for an **absolute** local path (no `file:` URL, no relative path), checks `ResourcePolicy::isAllowed(currentDocumentDir, path)` and then opens and MIME-checks the **canonical** path (`QFileInfo::canonicalFilePath()`, empty → deny), never the raw query value. URLs are passed on as `QUrl::FullyEncoded`; `trimark://app` requests with a port or user info are refused.
@@ -234,6 +238,8 @@ namespace trimark::ext {
 struct RenderInput { QString markdown; QString documentPath; QString rootPath; };
 class IMarkdownPreprocessor { public: virtual ~IMarkdownPreprocessor() = default;
   virtual QString id() const = 0; virtual QString process(QString markdown, const RenderInput&) const = 0; };
+// Contract (feature document-outline): a pre-processor keeps every line in place;
+// removed content is replaced by the same number of empty lines, so outline line numbers stay correct.
 class IHtmlPostprocessor { public: virtual ~IHtmlPostprocessor() = default;
   virtual QString id() const = 0; virtual QString process(QString html, const RenderInput&) const = 0; };
 struct PreviewAsset { enum class Kind { Css, Script }; Kind kind; QString url; std::optional<Theme> theme; };
@@ -250,7 +256,7 @@ struct Command { QString id; QString text; QString iconName; QKeySequence shortc
 ## Schnittstellen
 
 - Signals (selection): `ExplorerWidget::fileActivated(QString)`, `SourceEditorWidget::textEdited(QString)`, `DocumentManager::{documentLoaded, loadFailed(QString), dirtyChanged(bool), saved, saveFailed(QString), externalChange(bool hasLocalChanges), fileRemoved}`, `RenderScheduler::rendered(RenderResult)`, `ThemeManager::themeChanged(Theme)`, `PreviewPage::{externalLinkRequested(QUrl), openFileRequested(QString)}`.
-- JS bridge (`PreviewBridge`, object name `trimark`): read-only properties `html` (`QString`), `styles` and `scripts` (`QStringList`) with the notify signals `contentChanged(QString html)`, `stylesChanged(QStringList cssUrls)`, `scriptsChanged(QStringList scriptUrls)`; no `WRITE` accessors, no invokable slots (no data flows from page to C++ except navigation requests).
+- JS bridge (`PreviewBridge`, object name `trimark`): read-only properties `html` (`QString`), `styles` and `scripts` (`QStringList`) with the notify signals `contentChanged(QString html)`, `stylesChanged(QStringList cssUrls)`, `scriptsChanged(QStringList scriptUrls)`; plus (feature `preview-polish`) `fontSize` (`int`) and `showFrontmatter` (`bool`) and (feature `document-outline`) `scrollTarget` (`QVariantMap {seq, anchor}`), each with its notify signal; no `WRITE` accessors, no invokable slots (no data flows from page to C++ except navigation requests).
 - Shortcuts; where a standard key is empty on a platform, the fallback applies:
 
 | Action | Shortcut |
@@ -263,6 +269,7 @@ struct Command { QString id; QString text; QString iconName; QKeySequence shortc
 | Explorer / Preview / Source only | Ctrl+1 / Ctrl+2 / Ctrl+3 |
 | Two Panel / Three Panel | Ctrl+4 / Ctrl+5 |
 | Swap | Ctrl+6 |
+| Files / Contents tab | Ctrl+7 / Ctrl+8 |
 
 - Icons: `IconProvider::icon(IconId)` returns a `QIcon` backed by a custom `QIconEngine` that renders `:/icons/<name>.svg` with `QSvgRenderer` at paint time, using the current palette (`currentColor` → `QPalette::WindowText` of the icon mode's colour group, i.e. `Disabled`/`WindowText` for the disabled mode; the colour's alpha is kept, e.g. as `fill-opacity`/painter opacity) and the device pixel ratio; theme changes therefore need no icon re-assignment.
 - `QApplication`: application name `TriMark`, organisation name and domain from `rz_config.hpp`.
@@ -285,6 +292,9 @@ Enums (`enum class`): `PanelId {Explorer, Preview, Source}`, `LayoutMode {Explor
 | `appearance/theme` | `system` / `light` / `dark` | `system` |
 | `editor/autosaveDelayMs` | int 500–60000 | 2000 |
 | `preview/debounceMs` | int 300–500 | 300 |
+| `preview/fontSizePx` | int 12–24 | 15 |
+| `preview/frontmatter` | `collapsed` / `hidden` | `collapsed` |
+| `explorer/tab` | `files` / `contents` | `files` |
 
 No other persistence; no migrations needed.
 

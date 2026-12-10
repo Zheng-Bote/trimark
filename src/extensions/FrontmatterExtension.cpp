@@ -206,7 +206,12 @@ QString FrontmatterExtension::Preprocessor::process(QString markdown,
     if (!block.has_value()) {
         return markdown;
     }
-    return markdown.sliced(block->bodyStart);
+    // The block keeps its line count: cmark-gfm never sees it, and every body
+    // line keeps the number it has in the source document (outline line
+    // numbers, amendment of docs/design/document-outline.md).
+    const QStringView prefix = QStringView(markdown).first(block->bodyStart);
+    const QString emptyLines(prefix.count(QLatin1Char('\n')), QLatin1Char('\n'));
+    return emptyLines + markdown.sliced(block->bodyStart);
 }
 
 QString FrontmatterExtension::Postprocessor::id() const

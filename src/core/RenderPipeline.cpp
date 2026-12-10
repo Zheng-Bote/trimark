@@ -29,7 +29,10 @@ RenderResult RenderPipeline::render(const ext::RenderInput& input) const
     }
 
     RenderResult result;
-    result.html = renderer_.render(markdown, input.documentPath, input.rootPath);
+    RenderedMarkdown rendered =
+        renderer_.render(markdown, input.documentPath, input.rootPath);
+    result.html = std::move(rendered.html);
+    result.outline = std::move(rendered.outline);
     for (const auto& postprocessor : postprocessors_) {
         if (postprocessor) {
             result.html = postprocessor->process(std::move(result.html), input);

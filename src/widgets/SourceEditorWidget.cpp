@@ -11,8 +11,14 @@
 #include <QEvent>
 #include <QFontDatabase>
 #include <QMimeData>
+#include <QScrollBar>
 #include <QSignalBlocker>
+#include <QTextBlock>
+#include <QTextCursor>
+#include <QTextDocument>
 #include <QVBoxLayout>
+
+#include <algorithm>
 
 namespace {
 
@@ -80,6 +86,27 @@ void SourceEditorWidget::setText(const QString& text)
 QString SourceEditorWidget::text() const
 {
     return editor_->toPlainText();
+}
+
+void SourceEditorWidget::revealLine(int line)
+{
+    const QTextDocument* document = editor_->document();
+    const int lastBlock = std::max(document->blockCount() - 1, 0);
+    const int blockNumber = std::clamp(line - 1, 0, lastBlock);
+    const QTextBlock block = document->findBlockByNumber(blockNumber);
+    if (!block.isValid()) {
+        return;
+    }
+
+    // A cursor at the block start, without selection and without setFocus: the
+    // keyboard focus stays in the outline that asked for the jump.
+    QTextCursor cursor(block);
+    cursor.clearSelection();
+    editor_->setTextCursor(cursor);
+
+    // QPlainTextEdit scrolls in lines, so the block's first line number is the
+    // scroll value that puts it at the top of the visible area.
+    editor_->verticalScrollBar()->setValue(block.firstLineNumber());
 }
 
 void SourceEditorWidget::setReadOnly(bool readOnly)

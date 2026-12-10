@@ -39,6 +39,11 @@ bool PreviewBridge::showFrontmatter() const
     return showFrontmatter_;
 }
 
+QVariantMap PreviewBridge::scrollTarget() const
+{
+    return scrollTarget_;
+}
+
 void PreviewBridge::setHtml(const QString& html)
 {
     if (html_ == html) {
@@ -82,6 +87,18 @@ void PreviewBridge::setShowFrontmatter(bool show)
     }
     showFrontmatter_ = show;
     Q_EMIT showFrontmatterChanged(showFrontmatter_);
+}
+
+void PreviewBridge::setScrollTarget(int seq, const QString& anchorId)
+{
+    QVariantMap target;
+    target.insert(QStringLiteral("seq"), seq);
+    target.insert(QStringLiteral("anchor"), anchorId);
+    if (target == scrollTarget_) {
+        return;
+    }
+    scrollTarget_ = target;
+    Q_EMIT scrollTargetChanged(scrollTarget_);
 }
 
 } // namespace trimark::widgets

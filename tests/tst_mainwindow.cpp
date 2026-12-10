@@ -18,8 +18,10 @@
 #include "ui/PreferencesDialog.hpp"
 #include "widgets/ExplorerWidget.hpp"
 #include "widgets/MarkdownFileFilterProxy.hpp"
+#include "widgets/OutlineWidget.hpp"
 #include "widgets/PreviewBridge.hpp"
 #include "widgets/PreviewWidget.hpp"
+#include "widgets/SidePanelWidget.hpp"
 #include "widgets/SourceEditorWidget.hpp"
 
 #include "TestFiles.hpp"
@@ -48,13 +50,19 @@
 #include <QSpinBox>
 #include <QSplitter>
 #include <QStatusBar>
+#include <QScrollBar>
 #include <QString>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTextBlock>
 #include <QTextCursor>
 #include <QTimer>
 #include <QTreeView>
+#include <QTreeWidget>
+#include <QTreeWidgetItem>
 #include <QUrl>
+#include <QVariant>
+#include <QWebEnginePage>
 #include <QWebEngineUrlScheme>
 #include <QWebEngineView>
 
@@ -90,6 +98,9 @@ private Q_SLOTS:
     void frontmatterNeverChangesTheDocument();
     void reloadAndCloseConfirmBeforeDiscarding();
     void restoresPersistedSessionOnNextStart();
+    void sidePanelTabsShortcutsAndPersistence();
+    void outlineFollowsTheDocument();
+    void outlineActivationMovesPreviewAndSource();
 
     void saveAndSaveAsActionsFollowAvailability();
     void switchingFilesSavesFirst();
@@ -141,6 +152,8 @@ private:
     void makeDirty(const QString& suffix);
     [[nodiscard]] QByteArray readBytes(const QString& path) const;
     void drainEvents(int milliseconds);
+    [[nodiscard]] QVariant evalJs(QWebEnginePage* page, const QString& script,
+                                  int timeoutMs = 15000);
 
     std::unique_ptr<QTemporaryDir> dir_;
     std::unique_ptr<QSettings> settings_;
@@ -235,6 +248,29 @@ void TestMainWindow::drainEvents(int milliseconds)
     loop.exec();
 }
 
+QVariant TestMainWindow::evalJs(QWebEnginePage* page, const QString& script, int timeoutMs)
+{
+    struct State {
+        QVariant value;
+    };
+
+    if (page == nullptr) {
+        return {};
+    }
+    auto loop = std::make_shared<QEventLoop>();
+    auto state = std::make_shared<State>();
+    QTimer timer;
+    timer.setSingleShot(true);
+    QObject::connect(&timer, &QTimer::timeout, loop.get(), &QEventLoop::quit);
+    page->runJavaScript(script, [loop, state](const QVariant& value) {
+        state->value = value;
+        loop->quit();
+    });
+    timer.start(timeoutMs);
+    loop->exec();
+    return state->value;
+}
+
 // mvp-reader-2-preview AC-1: Open Folder shows sub-directories and Markdown files only.
 void TestMainWindow::opensFolderAndFiltersMarkdown()
 {
@@ -270,8 +306,9 @@ void TestMainWindow::selectingFileLoadsSourceAndPreview()
     QTRY_COMPARE(activated.count(), 1);
     QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
     QTRY_VERIFY_WITH_TIMEOUT(
-        window->previewWidget()->contentHtml().contains(QStringLiteral("<h1>Hello</h1>")),
+        window->previewWidget()->contentHtml().contains(QStringLiteral("user-content-hello")),
         20000);
+    QVERIFY(window->previewWidget()->contentHtml().contains(QStringLiteral(">Hello</h1>")));
     QCOMPARE(QFileInfo(window->rootPath()).absoluteFilePath(),
              QFileInfo(dir_->path()).absoluteFilePath());
 }
@@ -412,7 +449,7 @@ void TestMainWindow::switchesLayoutModesViaActions()
 void TestMainWindow::swapAndResetRearrangeExistingPanels()
 {
     trimark::ui::MainWindow* window = application_->mainWindow();
-    QWidget* explorer = window->explorer();
+    QWidget* explorer = window->sidePanel();
     QWidget* preview = window->previewWidget();
     QWidget* source = window->sourceEditor();
 
@@ -429,7 +466,7 @@ void TestMainWindow::swapAndResetRearrangeExistingPanels()
     QCOMPARE(window->splitter()->widget(0), explorer);
     QCOMPARE(window->splitter()->widget(1), source);
     QCOMPARE(window->splitter()->widget(2), preview);
-    QCOMPARE(window->explorer(), explorer);
+    QCOMPARE(window->explorer(), window->sidePanel()->explorer());
     QCOMPARE(window->sourceEditor(), source);
 
     reset->trigger();
@@ -764,7 +801,7 @@ void TestMainWindow::restoresPersistedSessionOnNextStart()
     QVERIFY(restored->previewWidget()->isVisible());
     QVERIFY(restored->sourceEditor()->isVisible());
     QCOMPARE(restored->splitter()->widget(0), restored->sourceEditor());
-    QCOMPARE(restored->splitter()->widget(1), restored->explorer());
+    QCOMPARE(restored->splitter()->widget(1), restored->sidePanel());
     QCOMPARE(restored->splitter()->widget(2), restored->previewWidget());
     QCOMPARE(application_->themeManager().preference(), ThemePreference::Dark);
     QCOMPARE(application_->renderScheduler().debounceInterval(), 450);
@@ -817,6 +854,192 @@ void TestMainWindow::restoresPersistedSessionOnNextStart()
     application_ = std::make_unique<trimark::app::Application>(settings_.get());
     application_->show();
     QCOMPARE(application_->mainWindow()->layoutState().mode, LayoutMode::All);
+}
+
+// document-outline AC-1: the Explorer panel has the Files and Contents tabs,
+// Ctrl+7/Ctrl+8 select them in the View menu, a hidden panel leaves the layout
+// untouched and the chosen tab is restored on the next start.
+void TestMainWindow::sidePanelTabsShortcutsAndPersistence()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    trimark::widgets::SidePanelWidget* sidePanel = window->sidePanel();
+    QVERIFY(sidePanel != nullptr);
+    QCOMPARE(sidePanel->tabWidget()->count(), 2);
+    QCOMPARE(sidePanel->tabWidget()->tabText(0),
+             trimark::widgets::SidePanelWidget::tr("Files"));
+    QCOMPARE(sidePanel->tabWidget()->tabText(1),
+             trimark::widgets::SidePanelWidget::tr("Contents"));
+
+    auto* files = window->findChild<QAction*>(QStringLiteral("actionShowFiles"));
+    auto* contents = window->findChild<QAction*>(QStringLiteral("actionShowContents"));
+    QVERIFY(files != nullptr);
+    QVERIFY(contents != nullptr);
+    QCOMPARE(files->shortcut(), QKeySequence(QStringLiteral("Ctrl+7")));
+    QCOMPARE(contents->shortcut(), QKeySequence(QStringLiteral("Ctrl+8")));
+    QVERIFY(files->isCheckable());
+    QVERIFY(contents->isCheckable());
+    QCOMPARE(files->actionGroup(), contents->actionGroup());
+    QVERIFY(files->isChecked());
+    QVERIFY(!contents->isChecked());
+
+    contents->trigger();
+    QCOMPARE(sidePanel->currentTab(), trimark::core::SidePanelTab::Contents);
+    QCOMPARE(sidePanel->tabWidget()->currentIndex(), 1);
+    QVERIFY(contents->isChecked());
+    QVERIFY(!files->isChecked());
+    QCOMPARE(settings_->value(QStringLiteral("explorer/tab")).toString(),
+             QStringLiteral("contents"));
+
+    // The Explorer panel is hidden in this mode; selecting a tab must not
+    // change the layout.
+    window->setLayoutMode(LayoutMode::PreviewOnly);
+    QVERIFY(!window->explorer()->isVisible());
+    files->trigger();
+    QCOMPARE(window->layoutState().mode, LayoutMode::PreviewOnly);
+    QCOMPARE(sidePanel->currentTab(), trimark::core::SidePanelTab::Files);
+
+    // The selected tab persists and is restored with the checked action.
+    contents->trigger();
+    window->close();
+    settings_->sync();
+
+    application_.reset();
+    application_ = std::make_unique<trimark::app::Application>(settings_.get());
+    application_->show();
+    trimark::ui::MainWindow* restored = application_->mainWindow();
+    QCOMPARE(restored->sidePanel()->currentTab(), trimark::core::SidePanelTab::Contents);
+    QCOMPARE(restored->sidePanel()->tabWidget()->currentIndex(), 1);
+    auto* restoredContents =
+        restored->findChild<QAction*>(QStringLiteral("actionShowContents"));
+    QVERIFY(restoredContents != nullptr);
+    QVERIFY(restoredContents->isChecked());
+}
+
+// document-outline AC-3: the outline follows typing with the preview delay,
+// another document, a reload and the no-document / no-headings placeholders.
+void TestMainWindow::outlineFollowsTheDocument()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    trimark::widgets::OutlineWidget* outline = window->sidePanel()->outlineWidget();
+    QVERIFY(outline != nullptr);
+    QCOMPARE(outline->placeholder()->text(),
+             trimark::widgets::OutlineWidget::tr("No document open"));
+
+    window->openFolder(dir_->path());
+    QTRY_VERIFY_WITH_TIMEOUT(indexOfFile(QStringLiteral("note.md")).isValid(), 20000);
+    clickFile(QStringLiteral("note.md"));
+
+    QTRY_VERIFY_WITH_TIMEOUT(outline->outline().size() == 1, 20000);
+    QCOMPARE(outline->outline().constFirst().text, QStringLiteral("Hello"));
+
+    // A new heading appears after the preview render delay.
+    QPlainTextEdit* editor = window->sourceEditor()->editor();
+    editor->moveCursor(QTextCursor::End);
+    editor->insertPlainText(QStringLiteral("\n## Added\n"));
+    QTRY_VERIFY_WITH_TIMEOUT(outline->outline().size() == 2, 20000);
+    QCOMPARE(outline->outline().at(1).level, 2);
+    QCOMPARE(outline->outline().at(1).text, QStringLiteral("Added"));
+
+    // Another document replaces the outline.
+    clickFile(QStringLiteral("a.md"));
+    QTRY_VERIFY_WITH_TIMEOUT(outline->outline().size() == 1, 20000);
+    QCOMPARE(outline->outline().constFirst().text, QStringLiteral("A"));
+
+    // Reload reads the file again and follows its headings.
+    QVERIFY(trimark::test::writeFile(dir_->path() + QStringLiteral("/a.md"),
+                                     QByteArray("# A\n\n## From disk\n")));
+    window->findChild<QAction*>(QStringLiteral("actionReload"))->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(outline->outline().size() == 2, 20000);
+    QCOMPARE(outline->outline().at(1).text, QStringLiteral("From disk"));
+
+    // A document without headings shows the placeholder.
+    const QString plain = dir_->path() + QStringLiteral("/plain.md");
+    QVERIFY(trimark::test::writeFile(plain, QByteArray("no headings here\n")));
+    window->openFile(plain);
+    QTRY_COMPARE_WITH_TIMEOUT(outline->placeholder()->text(),
+                              trimark::widgets::OutlineWidget::tr("No headings"),
+                              20000);
+    QVERIFY(!outline->tree()->isVisible());
+}
+
+// document-outline AC-4: activating an outline entry (click or Enter) scrolls
+// the preview to the heading and the source to the heading's line, without
+// taking the keyboard focus out of the outline; front matter does not shift it.
+void TestMainWindow::outlineActivationMovesPreviewAndSource()
+{
+    QString document = QStringLiteral("---\ntitle: Outline\n---\n\n# Top\n\n");
+    for (int index = 0; index < 40; ++index) {
+        document += QStringLiteral("Paragraph %1.\n\n").arg(index);
+    }
+    document += QStringLiteral("## Late\n\n");
+    for (int index = 0; index < 120; ++index) {
+        document += QStringLiteral("Tail %1.\n\n").arg(index);
+    }
+    const QString path = dir_->path() + QStringLiteral("/outline.md");
+    QVERIFY(trimark::test::writeFile(path, document.toUtf8()));
+
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    window->openFile(path);
+
+    trimark::widgets::OutlineWidget* outline = window->sidePanel()->outlineWidget();
+    window->selectSidePanelTab(trimark::core::SidePanelTab::Contents);
+    QTRY_VERIFY_WITH_TIMEOUT(outline->outline().size() == 2, 20000);
+    QCOMPARE(outline->outline().at(1).text, QStringLiteral("Late"));
+    const int lateLine = outline->outline().at(1).line;
+    QVERIFY(lateLine > 1);
+
+    // The line is the source line, including the front matter lines.
+    QPlainTextEdit* editor = window->sourceEditor()->editor();
+    QCOMPARE(editor->document()->findBlockByNumber(lateLine - 1).text(),
+             QStringLiteral("## Late"));
+
+    QTRY_VERIFY_WITH_TIMEOUT(
+        window->previewWidget()->contentHtml().contains(
+            QStringLiteral("user-content-late")),
+        20000);
+    QTRY_VERIFY_WITH_TIMEOUT(
+        evalJs(window->previewWidget()->page(),
+               QStringLiteral("!!document.getElementById('user-content-late')"))
+            .toBool(),
+        20000);
+
+    QTreeWidget* tree = outline->tree();
+    QTreeWidgetItem* late = tree->topLevelItem(0)->child(0);
+    QVERIFY(late != nullptr);
+    QCOMPARE(late->text(0), QStringLiteral("Late"));
+
+    tree->setFocus();
+    tree->setCurrentItem(late);
+    const QRect rect = tree->visualRect(tree->indexFromItem(late));
+    QVERIFY(rect.isValid());
+    QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier, rect.center());
+
+    QCOMPARE(editor->textCursor().blockNumber(), lateLine - 1);
+    QCOMPARE(editor->verticalScrollBar()->value(), lateLine - 1);
+    QVERIFY(tree->hasFocus());
+
+    const auto previewShowsLateAtTop = [this, window] {
+        const double top = evalJs(window->previewWidget()->page(),
+                                  QStringLiteral("(function(){"
+                                                 "var a=document.getElementById("
+                                                 "'user-content-late');"
+                                                 "var h=a?a.closest('h1,h2,h3,h4,h5,h6'):null;"
+                                                 "return h?String(h.getBoundingClientRect().top)"
+                                                 ":'-9999';})()"))
+                               .toDouble();
+        return std::abs(top) <= 8.0;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(previewShowsLateAtTop(), 20000);
+
+    // Enter on the current item activates the same entry again.
+    editor->moveCursor(QTextCursor::Start);
+    tree->setFocus();
+    QTRY_VERIFY(tree->hasFocus());
+    tree->setCurrentItem(late);
+    QTest::keyClick(tree->viewport(), Qt::Key_Return);
+    QCOMPARE(editor->textCursor().blockNumber(), lateLine - 1);
+    QVERIFY(tree->hasFocus());
 }
 
 // mvp-reader-4-persistence AC-5: Save and Save As follow the specification:
@@ -2245,6 +2468,7 @@ void TestMainWindow::failedSaveAsReevaluatesTheDeferredChange()
 int main(int argc, char* argv[])
 {
     QWebEngineUrlScheme scheme(QByteArrayLiteral("trimark"));
+    scheme.setSyntax(QWebEngineUrlScheme::Syntax::Host);
     scheme.setFlags(QWebEngineUrlScheme::SecureScheme);
     QWebEngineUrlScheme::registerScheme(scheme);
 

@@ -54,13 +54,9 @@ bool PreviewPage::acceptNavigationRequest(const QUrl& url,
         return true;
     }
 
-    if (isMainFrame && url.hasFragment() && !this->url().isEmpty()
-        && url.adjusted(QUrl::RemoveFragment) == this->url().adjusted(QUrl::RemoveFragment)) {
-        return true; // in-page anchor; the page itself scrolls
-    }
-
-    // Only real link activations in the main frame reach LinkPolicy; typed,
-    // redirected, form, reload and sub-frame navigations are refused silently.
+    // The page never navigates for an in-page link: a fragment target is
+    // reported to the widget, which scrolls to the heading anchor itself. All
+    // other requests except real link activations are refused silently.
     if (isMainFrame && type == NavigationTypeLinkClicked) {
         routeLink(url);
     }
@@ -75,6 +71,16 @@ QWebEnginePage* PreviewPage::createWindow(WebWindowType type)
 
 void PreviewPage::routeLink(const QUrl& url)
 {
+    // A link into this document (only the fragment differs) never navigates:
+    // it is reported so the widget can scroll to the heading anchor itself,
+    // which also handles the lower-case fallback and a missing anchor.
+    if (url.hasFragment() && !this->url().isEmpty()
+        && url.adjusted(QUrl::RemoveFragment) == this->url().adjusted(QUrl::RemoveFragment)) {
+        Q_EMIT inPageLinkRequested(
+            QUrl::fromPercentEncoding(url.fragment(QUrl::FullyEncoded).toUtf8()));
+        return;
+    }
+
     const core::LinkPolicy::Result classified =
         core::LinkPolicy::classify(url.toString(QUrl::FullyEncoded), rootPath_);
     switch (classified.kind) {
@@ -85,6 +91,9 @@ void PreviewPage::routeLink(const QUrl& url)
         Q_EMIT openFileRequested(classified.path);
         break;
     case core::LinkPolicy::Kind::InPage:
+        Q_EMIT inPageLinkRequested(
+            QUrl::fromPercentEncoding(url.fragment(QUrl::FullyEncoded).toUtf8()));
+        break;
     case core::LinkPolicy::Kind::Blocked:
         break;
     }

@@ -15,11 +15,11 @@ namespace trimark::widgets {
  * @brief QWebEnginePage with the navigation rules of the preview.
  *
  * The shell document is accepted exactly once, in the main frame and with the
- * exact shell URL. In-page fragment navigation is allowed. Every other
- * navigation is refused; only link clicks and new-window requests are
- * classified with LinkPolicy: external URLs are reported for the system
- * browser, local Markdown files for TriMark, everything else is ignored. New
- * windows are never created.
+ * exact shell URL. In-page fragment links never navigate; they are reported
+ * through inPageLinkRequested(). Every other navigation is refused; only link
+ * clicks and new-window requests are classified with LinkPolicy: external URLs
+ * are reported for the system browser, local Markdown files for TriMark,
+ * everything else is ignored. New windows are never created.
  */
 class PreviewPage final : public QWebEnginePage {
     Q_OBJECT
@@ -45,6 +45,8 @@ public:
 Q_SIGNALS:
     void externalLinkRequested(const QUrl& url);
     void openFileRequested(const QString& path);
+    /** @brief A link to a fragment of this document was activated. */
+    void inPageLinkRequested(const QString& fragment);
 
 private:
     void routeLink(const QUrl& url);

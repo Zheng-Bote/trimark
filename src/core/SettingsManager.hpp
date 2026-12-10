@@ -24,6 +24,12 @@ enum class FrontmatterDisplay {
     Hidden,    ///< No front matter in the preview.
 };
 
+/** @brief The tab selected in the Explorer panel. */
+enum class SidePanelTab {
+    Files,    ///< The file tree of the opened folder.
+    Contents, ///< The headings of the open document.
+};
+
 /**
  * @brief The only class that reads and writes QSettings.
  *
@@ -74,6 +80,10 @@ public:
     [[nodiscard]] FrontmatterDisplay frontmatterDisplay() const;
     void setFrontmatterDisplay(FrontmatterDisplay display);
 
+    /** @brief Tab of the Explorer panel, default and fallback Files. */
+    [[nodiscard]] SidePanelTab sidePanelTab() const;
+    void setSidePanelTab(SidePanelTab tab);
+
     /** @brief Flushes pending writes to the backend. */
     void sync();
 
@@ -99,3 +109,4 @@ private:
 } // namespace trimark::core
 
 Q_DECLARE_METATYPE(trimark::core::FrontmatterDisplay)
+Q_DECLARE_METATYPE(trimark::core::SidePanelTab)

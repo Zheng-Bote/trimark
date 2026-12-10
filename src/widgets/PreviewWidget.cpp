@@ -103,6 +103,11 @@ PreviewWidget::PreviewWidget(QWidget* parent)
     connect(page_, &PreviewPage::externalLinkRequested, this,
             [](const QUrl& url) { QDesktopServices::openUrl(url); });
     connect(page_, &PreviewPage::openFileRequested, this, &PreviewWidget::openFileRequested);
+    // An in-page link never navigates: the widget scrolls to the heading anchor
+    // itself, with the same id prefix the renderer inserted.
+    connect(page_, &PreviewPage::inPageLinkRequested, this, [this](const QString& fragment) {
+        scrollToAnchor(QStringLiteral("user-content-") + fragment);
+    });
     // The focus proxy is created lazily by the web engine.
     connect(page_, &QWebEnginePage::loadFinished, this,
             [this] { watchDropTarget(view_->focusProxy()); });
@@ -180,6 +185,19 @@ void PreviewWidget::setContent(const core::RenderResult& result)
     handler_->setDocumentDirectory(directory);
     contentHtml_ = result.html;
     publishBridgeState();
+}
+
+void PreviewWidget::scrollToAnchor(const QString& anchorId)
+{
+    if (anchorId.isEmpty()) {
+        return;
+    }
+    ensureBridge();
+    ++scrollSeq_;
+    scrollAnchor_ = anchorId;
+    if (bridge_ != nullptr) {
+        bridge_->setScrollTarget(scrollSeq_, scrollAnchor_);
+    }
 }
 
 QWebEngineProfile* PreviewWidget::profile() const noexcept
@@ -363,6 +381,7 @@ void PreviewWidget::createBridge()
     bridge->setScripts(scriptUrls_);
     bridge->setFontSize(fontSize_);
     bridge->setShowFrontmatter(showFrontmatter_);
+    bridge->setScrollTarget(scrollSeq_, scrollAnchor_);
 
     connect(bridge, &QObject::destroyed, this, [this] {
         if (destroying_) {

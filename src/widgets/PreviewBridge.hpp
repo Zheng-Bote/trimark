@@ -8,6 +8,7 @@
 #include <QObject>
 #include <QString>
 #include <QStringList>
+#include <QVariantMap>
 
 namespace trimark::widgets {
 
@@ -15,11 +16,11 @@ namespace trimark::widgets {
  * @brief C++ to JavaScript bridge of the preview page.
  *
  * The object is registered as "trimark" on the QWebChannel. It exposes the
- * current html, style and script state as read-only properties with notify
- * signals, so preview.js can read the full state after connecting and follow
- * later changes. There are no invokable slots and no WRITE accessors, so no
- * data flows from the page to C++ except navigation requests handled by
- * PreviewPage.
+ * current html, style and script state, the preview preferences and the scroll
+ * target as read-only properties with notify signals, so preview.js can read
+ * the full state after connecting and follow later changes. There are no
+ * invokable slots and no WRITE accessors, so no data flows from the page to C++
+ * except navigation requests handled by PreviewPage.
  */
 class PreviewBridge final : public QObject {
     Q_OBJECT
@@ -28,6 +29,7 @@ class PreviewBridge final : public QObject {
     Q_PROPERTY(QStringList scripts READ scripts NOTIFY scriptsChanged)
     Q_PROPERTY(int fontSize READ fontSize NOTIFY fontSizeChanged)
     Q_PROPERTY(bool showFrontmatter READ showFrontmatter NOTIFY showFrontmatterChanged)
+    Q_PROPERTY(QVariantMap scrollTarget READ scrollTarget NOTIFY scrollTargetChanged)
 
 public:
     explicit PreviewBridge(QObject* parent = nullptr);
@@ -38,6 +40,8 @@ public:
     [[nodiscard]] QStringList scripts() const;
     [[nodiscard]] int fontSize() const;
     [[nodiscard]] bool showFrontmatter() const;
+    /** @brief Current scroll target as { "seq": int, "anchor": QString }. */
+    [[nodiscard]] QVariantMap scrollTarget() const;
 
     /** @brief Replaces the html and emits contentChanged if it changed. */
     void setHtml(const QString& html);
@@ -50,12 +54,23 @@ public:
     /** @brief Sets the front matter visibility and emits showFrontmatterChanged if it changed. */
     void setShowFrontmatter(bool show);
 
+    /**
+     * @brief Publishes a new scroll target and emits scrollTargetChanged.
+     *
+     * The page scrolls only when @p seq differs from the sequence it has
+     * already seen, so repeating a target scrolls again while loading the page
+     * or re-creating the bridge does not.
+     */
+    void setScrollTarget(int seq, const QString& anchorId);
+
 Q_SIGNALS:
     void contentChanged(const QString& html);
     void stylesChanged(const QStringList& cssUrls);
     void scriptsChanged(const QStringList& scriptUrls);
     void fontSizeChanged(int pixels);
     void showFrontmatterChanged(bool show);
+    /** @brief The read-only scrollTarget property changed. */
+    void scrollTargetChanged(const QVariantMap& target);
 
 private:
     QString html_;
@@ -63,6 +78,7 @@ private:
     QStringList scriptUrls_;
     int fontSize_{15};
     bool showFrontmatter_{true};
+    QVariantMap scrollTarget_;
 };
 
 } // namespace trimark::widgets

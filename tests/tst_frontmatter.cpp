@@ -4,6 +4,7 @@
  * @brief Tests for front matter detection, stripping and the escaped block.
  */
 #include "core/TextCodec.hpp"
+#include "core/MarkdownRenderer.hpp"
 #include "extensions/FrontmatterExtension.hpp"
 
 #include <QByteArray>
@@ -56,6 +57,8 @@ private Q_SLOTS:
     void stripsMatchingQuotesFromSimpleValues();
     void escapesHtmlInGeneratedText();
     void preprocessorRemovesOnlyTheBlock();
+    void preprocessorKeepsLineNumbers();
+    void preprocessorKeepsTheRenderedHtml();
     void postprocessorPrependsTheBlockToTheBody();
     void detectsTheBlockAfterTextCodecNormalisation();
     void ignoresDelimitersInsideALaterFence();
@@ -188,13 +191,42 @@ void TestFrontmatter::escapesHtmlInGeneratedText()
                                          "&lt;/script&gt;</pre>")));
 }
 
-// preview-polish AC-1: the pre-processor returns exactly the body, so cmark-gfm
-// never sees the block and the document text itself stays untouched.
+// preview-polish AC-1: the pre-processor replaces the block by empty lines, so
+// cmark-gfm never sees it, every body line keeps its source line number and the
+// document text itself stays untouched.
 void TestFrontmatter::preprocessorRemovesOnlyTheBlock()
 {
     const QString markdown = QStringLiteral("---\ntitle: Hello\n---\n\n# Body\n");
-    QCOMPARE(preprocessed(markdown), QStringLiteral("\n# Body\n"));
+    QCOMPARE(preprocessed(markdown), QStringLiteral("\n\n\n\n# Body\n"));
     QCOMPARE(markdown, QStringLiteral("---\ntitle: Hello\n---\n\n# Body\n"));
+}
+
+// document-outline AC-4: the block is replaced by as many empty lines as it had
+// (delimiters included), so every body line keeps its source line number.
+void TestFrontmatter::preprocessorKeepsLineNumbers()
+{
+    const QString markdown = QStringLiteral("---\n"
+                                            "title: Hello\n"
+                                            "tags:\n"
+                                            "  - one\n"
+                                            "---\n"
+                                            "\n"
+                                            "# Heading\n");
+    const QString result = preprocessed(markdown);
+    QCOMPARE(result.count(QLatin1Char('\n')), markdown.count(QLatin1Char('\n')));
+    QCOMPARE(result.section(QLatin1Char('\n'), 6, 6), QStringLiteral("# Heading"));
+}
+
+// document-outline AC-4: the leading empty lines never change what cmark-gfm
+// renders, so the preview HTML is exactly the body HTML.
+void TestFrontmatter::preprocessorKeepsTheRenderedHtml()
+{
+    const QString markdown = QStringLiteral("---\ntitle: Hello\n---\n\n# Body\n\nText\n");
+    const trimark::core::MarkdownRenderer renderer;
+    const QString body = QStringLiteral("\n# Body\n\nText\n");
+
+    QCOMPARE(renderer.render(preprocessed(markdown), QString(), QString()).html,
+             renderer.render(body, QString(), QString()).html);
 }
 
 // preview-polish AC-1: the post-processor runs the detection on the original
@@ -221,7 +253,7 @@ void TestFrontmatter::detectsTheBlockAfterTextCodecNormalisation()
     const std::optional<FrontmatterBlock> block = splitFrontmatter(decoded->text);
     QVERIFY(block.has_value());
     QCOMPARE(block->lines, QStringList({QStringLiteral("title: Hello")}));
-    QCOMPARE(preprocessed(decoded->text), QStringLiteral("# Body\n"));
+    QCOMPARE(preprocessed(decoded->text), QStringLiteral("\n\n\n# Body\n"));
 
     const QByteArray withBom = QByteArray::fromHex("efbbbf") + bytes;
     const auto bomDecoded = TextCodec::decode(withBom);
@@ -232,7 +264,7 @@ void TestFrontmatter::detectsTheBlockAfterTextCodecNormalisation()
     const std::optional<FrontmatterBlock> bomBlock = splitFrontmatter(bomDecoded->text);
     QVERIFY(bomBlock.has_value());
     QCOMPARE(bomBlock->lines, QStringList({QStringLiteral("title: Hello")}));
-    QCOMPARE(preprocessed(bomDecoded->text), QStringLiteral("# Body\n"));
+    QCOMPARE(preprocessed(bomDecoded->text), QStringLiteral("\n\n\n# Body\n"));
 }
 
 // preview-polish AC-1: the first closing delimiter ends the block; a `---` that
@@ -251,7 +283,7 @@ void TestFrontmatter::ignoresDelimitersInsideALaterFence()
     QVERIFY(block.has_value());
     QCOMPARE(block->lines, QStringList({QStringLiteral("title: Hello")}));
     QCOMPARE(markdown.sliced(block->bodyStart), QStringLiteral("\n```\n---\n```\n"));
-    QCOMPARE(preprocessed(markdown), QStringLiteral("\n```\n---\n```\n"));
+    QCOMPARE(preprocessed(markdown), QStringLiteral("\n\n\n\n```\n---\n```\n"));
 }
 
 // preview-polish AC-1: a huge document that opens with `---` and never closes

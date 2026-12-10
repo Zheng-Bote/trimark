@@ -21,7 +21,7 @@ namespace {
                              const QString& rootPath = QStringLiteral("/tmp"))
 {
     const MarkdownRenderer renderer;
-    return renderer.render(markdown, documentPath, rootPath);
+    return renderer.render(markdown, documentPath, rootPath).html;
 }
 
 } // namespace

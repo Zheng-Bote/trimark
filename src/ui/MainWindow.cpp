@@ -16,7 +16,9 @@
 #include "ui/LayoutManager.hpp"
 #include "ui/PreferencesDialog.hpp"
 #include "widgets/ExplorerWidget.hpp"
+#include "widgets/OutlineWidget.hpp"
 #include "widgets/PreviewWidget.hpp"
+#include "widgets/SidePanelWidget.hpp"
 #include "widgets/SourceEditorWidget.hpp"
 
 #include <QAction>
@@ -118,12 +120,14 @@ MainWindow::MainWindow(core::DocumentManager& documentManager,
     , extensionRegistry_(extensionRegistry)
     , settingsManager_(settingsManager)
     , explorer_(nullptr)
+    , sidePanel_(nullptr)
     , sourceEditor_(nullptr)
     , previewWidget_(nullptr)
     , splitter_(nullptr)
     , layoutManager_(nullptr)
     , autoSaveController_(nullptr)
     , layoutActionGroup_(new QActionGroup(this))
+    , sidePanelActionGroup_(new QActionGroup(this))
     , openFolderAction_(nullptr)
     , saveAction_(nullptr)
     , saveAsAction_(nullptr)
@@ -136,6 +140,8 @@ MainWindow::MainWindow(core::DocumentManager& documentManager,
     , threePanelAction_(nullptr)
     , swapAction_(nullptr)
     , resetLayoutAction_(nullptr)
+    , actionShowFiles_(nullptr)
+    , actionShowContents_(nullptr)
     , preferencesAction_(nullptr)
     , aboutAction_(nullptr)
     , extensionsMenu_(nullptr)
@@ -196,6 +202,21 @@ MainWindow::MainWindow(core::DocumentManager& documentManager,
     connect(&themeManager_, &core::ThemeManager::themeChanged, this,
             [this](core::Theme theme) { previewWidget_->applyTheme(theme); });
 
+    // The stored tab is restored before the first render; the outline starts
+    // with the "No document open" placeholder.
+    sidePanel_->setCurrentTab(settingsManager_.sidePanelTab());
+    updateSidePanelActions();
+    connect(sidePanel_, &widgets::SidePanelWidget::currentTabChanged, this,
+            [this](core::SidePanelTab tab) {
+                settingsManager_.setSidePanelTab(tab);
+                updateSidePanelActions();
+            });
+    connect(sidePanel_->outlineWidget(), &widgets::OutlineWidget::headingActivated, this,
+            [this](const core::OutlineEntry& entry) {
+                previewWidget_->scrollToAnchor(entry.anchor);
+                sourceEditor_->revealLine(entry.line);
+            });
+
     // The default layout is applied without persisting it: Application restores
     // the stored layout after the window exists and stores it back then.
     layoutManager_->apply(core::defaultLayout());
@@ -213,6 +234,7 @@ MainWindow::~MainWindow() = default;
 void MainWindow::createPanels()
 {
     explorer_ = new widgets::ExplorerWidget(this);
+    sidePanel_ = new widgets::SidePanelWidget(explorer_, this);
     sourceEditor_ = new widgets::SourceEditorWidget(this);
     previewWidget_ = new widgets::PreviewWidget(this);
 
@@ -220,8 +242,10 @@ void MainWindow::createPanels()
     splitter_->setChildrenCollapsible(false);
     setCentralWidget(splitter_);
 
+    // The side panel is the "Explorer" panel of the layout model; its tab does
+    // not change modes, order or sizes.
     layoutManager_ = new LayoutManager(
-        splitter_, std::array<QWidget*, 3>{explorer_, previewWidget_, sourceEditor_}, this);
+        splitter_, std::array<QWidget*, 3>{sidePanel_, previewWidget_, sourceEditor_}, this);
 }
 
 void MainWindow::createActions()
@@ -295,6 +319,25 @@ void MainWindow::createActions()
     resetLayoutAction_->setObjectName(QStringLiteral("actionResetLayout"));
     connect(resetLayoutAction_, &QAction::triggered, this, &MainWindow::resetLayout);
 
+    // Files and Contents select the Explorer panel's tab. They never change the
+    // layout: if the panel is hidden, the tab is simply shown next time.
+    sidePanelActionGroup_->setExclusive(true);
+    actionShowFiles_ = new QAction(tr("&Files"), this);
+    actionShowFiles_->setObjectName(QStringLiteral("actionShowFiles"));
+    actionShowFiles_->setCheckable(true);
+    actionShowFiles_->setShortcut(QKeySequence(QStringLiteral("Ctrl+7")));
+    connect(actionShowFiles_, &QAction::triggered, this,
+            [this] { selectSidePanelTab(core::SidePanelTab::Files); });
+    sidePanelActionGroup_->addAction(actionShowFiles_);
+
+    actionShowContents_ = new QAction(tr("&Contents"), this);
+    actionShowContents_->setObjectName(QStringLiteral("actionShowContents"));
+    actionShowContents_->setCheckable(true);
+    actionShowContents_->setShortcut(QKeySequence(QStringLiteral("Ctrl+8")));
+    connect(actionShowContents_, &QAction::triggered, this,
+            [this] { selectSidePanelTab(core::SidePanelTab::Contents); });
+    sidePanelActionGroup_->addAction(actionShowContents_);
+
     preferencesAction_ = new QAction(IconProvider::icon(IconId::Settings), tr("&Preferences…"),
                                      this);
     preferencesAction_->setObjectName(QStringLiteral("actionPreferences"));
@@ -337,6 +380,9 @@ void MainWindow::createMenus()
     viewMenu->addSeparator();
     viewMenu->addAction(swapAction_);
     viewMenu->addAction(resetLayoutAction_);
+    viewMenu->addSeparator();
+    viewMenu->addAction(actionShowFiles_);
+    viewMenu->addAction(actionShowContents_);
 
     QMenu* settingsMenu = menuBar()->addMenu(tr("&Settings"));
     settingsMenu->setObjectName(QStringLiteral("menuSettings"));
@@ -439,6 +485,25 @@ void MainWindow::updateLayoutActions()
     }
     const QSignalBlocker blocker(action);
     action->setChecked(true);
+}
+
+void MainWindow::selectSidePanelTab(core::SidePanelTab tab)
+{
+    settingsManager_.setSidePanelTab(tab);
+    sidePanel_->setCurrentTab(tab);
+    updateSidePanelActions();
+}
+
+void MainWindow::updateSidePanelActions()
+{
+    if (actionShowFiles_ == nullptr || actionShowContents_ == nullptr) {
+        return;
+    }
+    const bool contents = sidePanel_->currentTab() == core::SidePanelTab::Contents;
+    const QSignalBlocker filesBlocker(actionShowFiles_);
+    const QSignalBlocker contentsBlocker(actionShowContents_);
+    actionShowFiles_->setChecked(!contents);
+    actionShowContents_->setChecked(contents);
 }
 
 QAction* MainWindow::actionForMode(core::LayoutMode mode) const
@@ -1302,6 +1367,7 @@ void MainWindow::handleDocumentLoaded(const core::Document& document)
 void MainWindow::handleRendered(const core::RenderResult& result)
 {
     previewWidget_->setContent(result);
+    sidePanel_->outlineWidget()->setOutline(result.outline);
 }
 
 void MainWindow::handleTextEdited(const QString& text)
@@ -1372,6 +1438,11 @@ void MainWindow::showPreferences()
 widgets::ExplorerWidget* MainWindow::explorer() const noexcept
 {
     return explorer_;
+}
+
+widgets::SidePanelWidget* MainWindow::sidePanel() const noexcept
+{
+    return sidePanel_;
 }
 
 widgets::SourceEditorWidget* MainWindow::sourceEditor() const noexcept
