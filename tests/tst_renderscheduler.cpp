@@ -152,20 +152,23 @@ void TestRenderScheduler::supersedesRunningRenderOnDebouncedRequest()
 
     RenderScheduler scheduler;
     scheduler.setPipeline(makePipeline(preprocessor));
-    scheduler.setDebounceInterval(100);
+    scheduler.setDebounceInterval(300);
 
     QSignalSpy spy(&scheduler, &RenderScheduler::rendered);
     scheduler.requestRender(QStringLiteral("first"), QStringLiteral("/tmp/doc.md"),
                             QStringLiteral("/tmp"), true);
     QVERIFY2(started.tryAcquire(1, 5000), "first render must reach the worker");
 
-    // While the first render is blocked, a debounced request arrives.
+    // While the first render is blocked, a debounced request arrives and supersedes it.
     scheduler.requestRender(QStringLiteral("second"), QStringLiteral("/tmp/doc.md"),
                             QStringLiteral("/tmp"));
-    QTest::qWait(250); // longer than the debounce; the first render is still blocked
-    QCOMPARE(spy.count(), 0);
+    release.release(); // finish "first" before the 300 ms debounce timer fires
 
-    release.release(); // let the superseded render finish
+    // The finished handler must drop "first" instead of delivering it.
+    QTest::qWait(100); // less than the debounce, enough to deliver the finished event
+    QCOMPARE(spy.count(), 0);
+    QCOMPARE(preprocessor->entries(), 1);
+
     QTRY_COMPARE_WITH_TIMEOUT(spy.count(), 1, 5000);
 
     const RenderResult result = spy.at(0).at(0).value<RenderResult>();

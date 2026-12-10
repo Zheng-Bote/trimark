@@ -59,7 +59,8 @@ private:
     quint64 generation_{0};
     quint64 pendingGeneration_{0};
     quint64 runningGeneration_{0};
-    std::atomic<quint64> latestGeneration_{0};
+    std::shared_ptr<std::atomic<quint64>> latestGeneration_{
+        std::make_shared<std::atomic<quint64>>(0)};
     QTimer timer_;
     QThreadPool pool_;
     QFutureWatcher<RenderResult> watcher_;
