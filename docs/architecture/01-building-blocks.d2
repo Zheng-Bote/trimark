@@ -1,0 +1,66 @@
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    pad: 28
+  }
+}
+
+classes: {
+  internal: {style: {fill: "#E8F1FB"; stroke: "#2B6CB0"; font-color: "#1A202C"; border-radius: 6}}
+  external: {style: {fill: "#F2F2F2"; stroke: "#6B7280"; font-color: "#1A202C"; stroke-dash: 3; border-radius: 6}}
+  data: {shape: cylinder; style: {fill: "#FFF7E6"; stroke: "#B7791F"; font-color: "#1A202C"}}
+  boundary: {style: {fill: "#FDF2F2"; stroke: "#C53030"; stroke-dash: 4; font-color: "#742A2A"}}
+  optional: {style: {fill: "#F0FFF4"; stroke: "#2F855A"; stroke-dash: 3; font-color: "#1A202C"}}
+  person: {shape: person; style: {fill: "#E8F1FB"; stroke: "#2B6CB0"; font-color: "#1A202C"}}
+  layer: {style: {fill: "#FFFFFF"; stroke: "#A0AEC0"; font-color: "#2D3748"; border-radius: 8}}
+}
+
+direction: down
+
+app: "app (trimark_app)" {
+  class: layer
+  Application: "Application\nwires objects, translators,\nsession restore" {class: internal}
+}
+
+ui: "ui (trimark_ui)" {
+  class: layer
+  grid-columns: 3
+  MainWindow: "MainWindow\nactions, menus, drops,\nsave and conflict dialogs" {class: internal}
+  LayoutManager: "LayoutManager\napplies LayoutState\nto the splitter" {class: internal}
+  Dialogs: "PreferencesDialog, AboutDialog,\nIconProvider, UiResources" {class: internal}
+}
+
+widgets: "widgets (trimark_widgets)" {
+  class: layer
+  grid-columns: 3
+  Explorer: "ExplorerWidget\n+ MarkdownFileFilterProxy" {class: internal}
+  Preview: "PreviewWidget, PreviewPage,\nPreviewBridge, PreviewSchemeHandler" {class: internal}
+  Source: "SourceEditorWidget" {class: internal}
+}
+
+extensions: "extensions (trimark_extensions)" {
+  class: layer
+  Github: "GithubThemeAssets\n(github-markdown-css)" {class: internal}
+}
+
+core: "core (trimark_core): no Qt Widgets, no Qt WebEngine" {
+  class: layer
+  grid-columns: 3
+  Documents: "DocumentManager, TextCodec,\nAutoSaveController" {class: internal}
+  Rendering: "RenderScheduler, RenderPipeline,\nMarkdownRenderer" {class: internal}
+  Policies: "PathGuard, ResourcePolicy,\nLinkPolicy, PreviewUrl,\nLocalUrlRewriter" {class: internal}
+  State: "SettingsManager, LayoutState,\nThemeManager, BuildInfo" {class: internal}
+  Registry: "ExtensionRegistry,\nIMarkdownPreprocessor,\nIHtmlPostprocessor,\nIPreviewAssetProvider, Command" {class: internal}
+}
+
+cmark: "cmark-gfm\n(static, FetchContent)" {class: external}
+
+app -> ui: "creates MainWindow"
+app -> extensions: "registers"
+app -> core: "owns managers"
+ui -> widgets: "hosts panels"
+ui -> core: "opens, saves, lays out"
+widgets -> core: "checks URLs and links"
+extensions -> core: "implements interfaces"
+core -> cmark: "parses GFM"

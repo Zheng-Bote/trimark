@@ -1,0 +1,50 @@
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    pad: 28
+  }
+}
+
+classes: {
+  internal: {style: {fill: "#E8F1FB"; stroke: "#2B6CB0"; font-color: "#1A202C"; border-radius: 6}}
+  external: {style: {fill: "#F2F2F2"; stroke: "#6B7280"; font-color: "#1A202C"; stroke-dash: 3; border-radius: 6}}
+  data: {shape: cylinder; style: {fill: "#FFF7E6"; stroke: "#B7791F"; font-color: "#1A202C"}}
+  boundary: {style: {fill: "#FDF2F2"; stroke: "#C53030"; stroke-dash: 4; font-color: "#742A2A"}}
+  optional: {style: {fill: "#F0FFF4"; stroke: "#2F855A"; stroke-dash: 3; font-color: "#1A202C"}}
+  person: {shape: person; style: {fill: "#E8F1FB"; stroke: "#2B6CB0"; font-color: "#1A202C"}}
+  layer: {style: {fill: "#FFFFFF"; stroke: "#A0AEC0"; font-color: "#2D3748"; border-radius: 8}}
+}
+
+direction: right
+
+app: "TriMark process (trusted)" {
+  class: layer
+  direction: down
+  bridge: "PreviewBridge\nread-only properties:\nhtml, styles, scripts" {class: internal}
+  scheme: "PreviewSchemeHandler\ntrimark://app = bundled assets\ntrimark://doc = guarded files" {class: internal}
+  respol: "ResourcePolicy\nimages only, inside the\ndocument's directory" {class: internal}
+  page: "PreviewPage\nacceptNavigationRequest" {class: internal}
+  links: "LinkPolicy\nExternal / LocalMarkdown /\nInPage / Blocked" {class: internal}
+  scheme -> respol: "checks every request"
+  page -> links: "classifies clicked links"
+}
+
+web: "Preview web page (untrusted content)" {
+  class: boundary
+  direction: down
+  profile: "Off-the-record profile\nper PreviewWidget" {class: internal}
+  csp: "CSP: default-src 'none',\nscripts/styles trimark://app,\nimg trimark://doc|app,\nno connect, frames, forms" {class: internal}
+  content: "Rendered Markdown\n(raw HTML omitted)" {class: internal}
+}
+
+files: "Document directory\n(images)" {class: data}
+browser: "System browser" {class: external}
+remote: "Remote URLs" {class: external}
+
+web.content -> app.bridge: "reads via QWebChannel"
+web.content -> app.scheme: "requests trimark:// URLs"
+app.respol -> files: "reads permitted images"
+web.content -> app.page: "link clicks, new windows"
+app.links -> browser: "opens External"
+web.content -> remote: "blocked" {style: {stroke: "#C53030"; stroke-dash: 4}}
