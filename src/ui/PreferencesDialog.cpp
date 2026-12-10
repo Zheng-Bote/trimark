@@ -10,6 +10,7 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
+#include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QSignalBlocker>
@@ -42,6 +43,8 @@ constexpr std::array<core::PanelId, 3> kPanels{core::PanelId::Explorer, core::Pa
 
 PreferencesDialog::PreferencesDialog(core::LayoutState layout, core::ThemePreference theme,
                                      int autoSaveDelayMs, int previewDebounceMs,
+                                     int previewFontSize,
+                                     core::FrontmatterDisplay frontmatterDisplay,
                                      QWidget* parent)
     : QDialog(parent)
 {
@@ -50,6 +53,8 @@ PreferencesDialog::PreferencesDialog(core::LayoutState layout, core::ThemePrefer
                                                         : core::defaultLayout().order);
     setAutoSaveDelayMs(autoSaveDelayMs);
     setPreviewDebounceMs(previewDebounceMs);
+    setPreviewFontSize(previewFontSize);
+    setFrontmatterDisplay(frontmatterDisplay);
 }
 
 PreferencesDialog::~PreferencesDialog() = default;
@@ -102,6 +107,31 @@ void PreferencesDialog::createUi(core::ThemePreference theme)
     form->addRow(tr("Preview debounce:"), debounceSpin_);
     connect(debounceSpin_, &QSpinBox::valueChanged, this,
             [this](int value) { Q_EMIT previewDebounceChanged(value); });
+
+    auto* previewGroup = new QGroupBox(tr("Preview"), this);
+    auto* previewForm = new QFormLayout(previewGroup);
+
+    fontSizeSpin_ = new QSpinBox(previewGroup);
+    fontSizeSpin_->setObjectName(QStringLiteral("previewFontSizeSpin"));
+    fontSizeSpin_->setRange(core::SettingsManager::kPreviewFontSizeMin,
+                            core::SettingsManager::kPreviewFontSizeMax);
+    fontSizeSpin_->setSingleStep(1);
+    fontSizeSpin_->setSuffix(tr(" px"));
+    previewForm->addRow(tr("Font size:"), fontSizeSpin_);
+    connect(fontSizeSpin_, &QSpinBox::valueChanged, this,
+            [this](int value) { Q_EMIT previewFontSizeChanged(value); });
+
+    frontmatterCombo_ = new QComboBox(previewGroup);
+    frontmatterCombo_->setObjectName(QStringLiteral("frontmatterCombo"));
+    frontmatterCombo_->addItem(tr("Collapsed"),
+                               static_cast<int>(core::FrontmatterDisplay::Collapsed));
+    frontmatterCombo_->addItem(tr("Hidden"),
+                               static_cast<int>(core::FrontmatterDisplay::Hidden));
+    previewForm->addRow(tr("Front matter:"), frontmatterCombo_);
+    connect(frontmatterCombo_, &QComboBox::currentIndexChanged, this,
+            [this] { Q_EMIT frontmatterDisplayChanged(frontmatterDisplay()); });
+
+    form->addRow(previewGroup);
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::close);
@@ -208,6 +238,33 @@ void PreferencesDialog::setPreviewDebounceMs(int milliseconds)
 {
     const QSignalBlocker blocker(debounceSpin_);
     debounceSpin_->setValue(milliseconds);
+}
+
+int PreferencesDialog::previewFontSize() const
+{
+    return fontSizeSpin_->value();
+}
+
+void PreferencesDialog::setPreviewFontSize(int pixels)
+{
+    const QSignalBlocker blocker(fontSizeSpin_);
+    fontSizeSpin_->setValue(pixels);
+}
+
+core::FrontmatterDisplay PreferencesDialog::frontmatterDisplay() const
+{
+    const int index = frontmatterCombo_->currentIndex();
+    if (index < 0) {
+        return core::FrontmatterDisplay::Collapsed;
+    }
+    return static_cast<core::FrontmatterDisplay>(frontmatterCombo_->itemData(index).toInt());
+}
+
+void PreferencesDialog::setFrontmatterDisplay(core::FrontmatterDisplay display)
+{
+    const QSignalBlocker blocker(frontmatterCombo_);
+    const int index = frontmatterCombo_->findData(static_cast<int>(display));
+    frontmatterCombo_->setCurrentIndex(index >= 0 ? index : 0);
 }
 
 } // namespace trimark::ui

@@ -18,6 +18,7 @@
 #include "ui/PreferencesDialog.hpp"
 #include "widgets/ExplorerWidget.hpp"
 #include "widgets/MarkdownFileFilterProxy.hpp"
+#include "widgets/PreviewBridge.hpp"
 #include "widgets/PreviewWidget.hpp"
 #include "widgets/SourceEditorWidget.hpp"
 
@@ -84,6 +85,9 @@ private Q_SLOTS:
     void extensionCommandsAppearInMenu();
     void preferencesApplyImmediately();
     void preferencesDialogIsDeletedOnEscape();
+    void frontmatterPreferenceReachesThePreviewImmediately();
+    void previewFontSizePreferenceReachesThePreviewImmediately();
+    void frontmatterNeverChangesTheDocument();
     void reloadAndCloseConfirmBeforeDiscarding();
     void restoresPersistedSessionOnNextStart();
 
@@ -565,6 +569,87 @@ void TestMainWindow::preferencesApplyImmediately()
     QVERIFY(trimark::core::isValidOrder(window->layoutState().order));
 
     dialog->close();
+}
+
+// preview-polish AC-2: the front matter choice applies to the open preview at
+// once and is persisted.
+void TestMainWindow::frontmatterPreferenceReachesThePreviewImmediately()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    trimark::ui::PreferencesDialog* dialog = window->createPreferencesDialog();
+    QVERIFY(dialog != nullptr);
+
+    auto* frontmatter = dialog->findChild<QComboBox*>(QStringLiteral("frontmatterCombo"));
+    QVERIFY(frontmatter != nullptr);
+    QCOMPARE(application_->settingsManager().frontmatterDisplay(),
+             trimark::core::FrontmatterDisplay::Collapsed);
+    QCOMPARE(window->previewWidget()->bridge()->property("showFrontmatter").toBool(), true);
+
+    frontmatter->setCurrentIndex(
+        frontmatter->findData(static_cast<int>(trimark::core::FrontmatterDisplay::Hidden)));
+    QCOMPARE(settings_->value(QStringLiteral("preview/frontmatter")).toString(),
+             QStringLiteral("hidden"));
+    QCOMPARE(window->previewWidget()->bridge()->property("showFrontmatter").toBool(), false);
+
+    frontmatter->setCurrentIndex(
+        frontmatter->findData(static_cast<int>(trimark::core::FrontmatterDisplay::Collapsed)));
+    QCOMPARE(window->previewWidget()->bridge()->property("showFrontmatter").toBool(), true);
+    dialog->close();
+}
+
+// preview-polish AC-5: the font size choice reaches the open preview at once and
+// stays in its documented range.
+void TestMainWindow::previewFontSizePreferenceReachesThePreviewImmediately()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    trimark::ui::PreferencesDialog* dialog = window->createPreferencesDialog();
+    QVERIFY(dialog != nullptr);
+
+    auto* fontSize = dialog->findChild<QSpinBox*>(QStringLiteral("previewFontSizeSpin"));
+    QVERIFY(fontSize != nullptr);
+    QCOMPARE(window->previewWidget()->bridge()->property("fontSize").toInt(),
+             trimark::core::SettingsManager::kPreviewFontSizeDefault);
+
+    fontSize->setValue(21);
+    QCOMPARE(settings_->value(QStringLiteral("preview/fontSizePx")).toInt(), 21);
+    QCOMPARE(window->previewWidget()->bridge()->property("fontSize").toInt(), 21);
+
+    fontSize->setValue(99);
+    QCOMPARE(settings_->value(QStringLiteral("preview/fontSizePx")).toInt(),
+             trimark::core::SettingsManager::kPreviewFontSizeMax);
+    QCOMPARE(window->previewWidget()->bridge()->property("fontSize").toInt(),
+             trimark::core::SettingsManager::kPreviewFontSizeMax);
+    dialog->close();
+}
+
+// preview-polish AC-3: the source panel and the file keep the front matter; only
+// the rendered preview leaves it out of the Markdown body.
+void TestMainWindow::frontmatterNeverChangesTheDocument()
+{
+    const QString document = QStringLiteral("---\ntitle: Hello\n---\n\n# Body\n");
+    const QString path = dir_->path() + QStringLiteral("/with-frontmatter.md");
+    QVERIFY(trimark::test::writeFile(path, document.toUtf8()));
+
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    window->openFile(path);
+    QTRY_COMPARE(window->sourceEditor()->text(), document);
+
+    QTRY_VERIFY_WITH_TIMEOUT(
+        window->previewWidget()->contentHtml().contains(
+            QStringLiteral("class=\"trimark-frontmatter\"")),
+        20000);
+    QVERIFY(!window->previewWidget()->contentHtml().contains(QStringLiteral("title: Hello")));
+
+    QPlainTextEdit* editor = window->sourceEditor()->editor();
+    editor->moveCursor(QTextCursor::End);
+    editor->insertPlainText(QStringLiteral("\nEdited.\n"));
+    QTRY_VERIFY(application_->documentManager().isDirty());
+
+    window->saveCurrentDocument();
+    QTRY_VERIFY(!application_->documentManager().isDirty());
+    QCOMPARE(QString::fromUtf8(readBytes(path)),
+             document + QStringLiteral("\nEdited.\n"));
 }
 
 // mvp-reader-3-layout AC-8: Reload asks before discarding unsaved changes and

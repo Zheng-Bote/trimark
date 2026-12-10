@@ -32,6 +32,8 @@ private Q_SLOTS:
     void invalidLayoutSizesFallBackToTheWholeDefaultLayout();
     void settingsVersionIsWrittenForInjectedSettings();
     void settersClampToRanges();
+    void roundTripsPreviewTypographyAndFrontmatter();
+    void invalidPreviewValuesFallBackToDefaults();
 
 private:
     std::unique_ptr<QTemporaryDir> dir_;
@@ -209,6 +211,56 @@ void TestSettingsManager::settersClampToRanges()
     QCOMPARE(manager_->previewDebounceMs(), SettingsManager::kPreviewDebounceMin);
     manager_->setPreviewDebounceMs(1000);
     QCOMPARE(manager_->previewDebounceMs(), SettingsManager::kPreviewDebounceMax);
+
+    manager_->setPreviewFontSize(2);
+    QCOMPARE(manager_->previewFontSize(), SettingsManager::kPreviewFontSizeMin);
+    manager_->setPreviewFontSize(99);
+    QCOMPARE(manager_->previewFontSize(), SettingsManager::kPreviewFontSizeMax);
+}
+
+// preview-polish AC-5: the preview font size round-trips under
+// `preview/fontSizePx`, is clamped and persists across managers.
+void TestSettingsManager::roundTripsPreviewTypographyAndFrontmatter()
+{
+    QCOMPARE(manager_->previewFontSize(), SettingsManager::kPreviewFontSizeDefault);
+    QCOMPARE(manager_->frontmatterDisplay(), trimark::core::FrontmatterDisplay::Collapsed);
+
+    manager_->setPreviewFontSize(18);
+    manager_->setFrontmatterDisplay(trimark::core::FrontmatterDisplay::Hidden);
+    manager_->sync();
+
+    QCOMPARE(settings_->value(QStringLiteral("preview/fontSizePx")).toInt(), 18);
+    QCOMPARE(settings_->value(QStringLiteral("preview/frontmatter")).toString(),
+             QStringLiteral("hidden"));
+
+    SettingsManager other(*settings_);
+    QCOMPARE(other.previewFontSize(), 18);
+    QCOMPARE(other.frontmatterDisplay(), trimark::core::FrontmatterDisplay::Hidden);
+
+    // preview-polish AC-2: "Collapsed" is the documented default and persists.
+    manager_->setFrontmatterDisplay(trimark::core::FrontmatterDisplay::Collapsed);
+    manager_->sync();
+    QCOMPARE(settings_->value(QStringLiteral("preview/frontmatter")).toString(),
+             QStringLiteral("collapsed"));
+    QCOMPARE(manager_->frontmatterDisplay(), trimark::core::FrontmatterDisplay::Collapsed);
+
+    // Only new keys: the settings version stays 1.
+    QCOMPARE(settings_->value(QStringLiteral("settings/version")).toInt(), 1);
+}
+
+// preview-polish AC-5: an out-of-range font size and an unknown front matter
+// value fall back to the defaults.
+void TestSettingsManager::invalidPreviewValuesFallBackToDefaults()
+{
+    settings_->setValue(QStringLiteral("preview/fontSizePx"), 99);
+    settings_->setValue(QStringLiteral("preview/frontmatter"), QStringLiteral("expanded"));
+    settings_->sync();
+    QCOMPARE(manager_->previewFontSize(), SettingsManager::kPreviewFontSizeDefault);
+    QCOMPARE(manager_->frontmatterDisplay(), trimark::core::FrontmatterDisplay::Collapsed);
+
+    settings_->setValue(QStringLiteral("preview/fontSizePx"), QStringLiteral("large"));
+    settings_->sync();
+    QCOMPARE(manager_->previewFontSize(), SettingsManager::kPreviewFontSizeDefault);
 }
 
 QTEST_MAIN(TestSettingsManager)
