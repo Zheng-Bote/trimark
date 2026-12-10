@@ -13,6 +13,7 @@ qt_add_library(
   core/TextCodec.cpp
   core/DocumentManager.cpp
   core/PreviewUrl.cpp
+  core/PathGuard.cpp
   core/ResourcePolicy.cpp
   core/LinkPolicy.cpp
   core/LocalUrlRewriter.cpp

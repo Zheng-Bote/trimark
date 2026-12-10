@@ -6,10 +6,12 @@
 #include "core/LocalUrlRewriter.hpp"
 
 #include "core/LinkPolicy.hpp"
+#include "core/PathGuard.hpp"
 #include "core/PreviewUrl.hpp"
 #include "core/ResourcePolicy.hpp"
 
 #include <QDir>
+#include <QFileInfo>
 #include <QRegularExpression>
 #include <QUrl>
 
@@ -18,6 +20,8 @@
 #include <memory>
 
 namespace {
+
+using trimark::core::PathGuard;
 
 struct IterDeleter {
     void operator()(cmark_iter* iter) const noexcept
@@ -51,19 +55,14 @@ struct ClassifiedUrl {
     }
     if (url.startsWith(QLatin1Char('#'))) {
         result.kind = UrlClass::Fragment;
-        result.fragment = url.mid(1);
+        result.fragment = QUrl::fromPercentEncoding(url.mid(1).toUtf8());
         return result;
     }
-    if (url.startsWith(QStringLiteral("//")) || url.startsWith(QStringLiteral("\\\\"))) {
-        return result; // UNC, \\?\ , \\.\ and network paths are blocked lexically
+    if (PathGuard::isLexicallyRejected(url)) {
+        return result; // UNC, \\?\ , \\.\ and mixed-slash network paths are blocked lexically
     }
 
     static const QRegularExpression driveAbsolute(QStringLiteral("^[A-Za-z]:[\\\\/]"));
-    static const QRegularExpression driveRelative(QStringLiteral("^[A-Za-z]:(?![\\\\/])"));
-    if (driveRelative.match(url).hasMatch()) {
-        return result;
-    }
-
     const QUrl parsed(url);
     const QString scheme = parsed.scheme().toLower();
     if (scheme == QStringLiteral("http") || scheme == QStringLiteral("https")
@@ -75,17 +74,27 @@ struct ClassifiedUrl {
         if (!parsed.host().isEmpty()) {
             return result;
         }
+        const QString localPath = parsed.toLocalFile();
+        if (PathGuard::isLexicallyRejected(localPath)) {
+            return result; // e.g. file:////host/share/x.png decodes to a UNC path
+        }
         result.kind = UrlClass::Local;
-        result.localPath = parsed.toLocalFile();
+        result.localPath = localPath;
         result.fragment = parsed.fragment(QUrl::FullyDecoded);
         return result;
     }
     if (scheme.isEmpty() || driveAbsolute.match(url).hasMatch()) {
         const qsizetype fragmentIndex = url.indexOf(QLatin1Char('#'));
         const QString pathPart = fragmentIndex >= 0 ? url.left(fragmentIndex) : url;
+        const QString localPath = QUrl::fromPercentEncoding(pathPart.toUtf8());
+        if (PathGuard::isLexicallyRejected(localPath)) {
+            return result;
+        }
         result.kind = UrlClass::Local;
-        result.localPath = QUrl::fromPercentEncoding(pathPart.toUtf8());
-        result.fragment = fragmentIndex >= 0 ? url.mid(fragmentIndex + 1) : QString();
+        result.localPath = localPath;
+        result.fragment =
+            fragmentIndex >= 0 ? QUrl::fromPercentEncoding(url.mid(fragmentIndex + 1).toUtf8())
+                               : QString();
         return result;
     }
     return result;
@@ -93,10 +102,16 @@ struct ClassifiedUrl {
 
 [[nodiscard]] QString resolveLocalPath(const QString& localPath, const QString& documentDir)
 {
-    if (QDir::isAbsolutePath(localPath)) {
-        return QDir::cleanPath(localPath);
+    if (PathGuard::isLexicallyRejected(localPath)) {
+        return {};
     }
-    return QDir::cleanPath(QDir(documentDir).absoluteFilePath(localPath));
+    if (QDir::isAbsolutePath(localPath)) {
+        return localPath;
+    }
+    if (PathGuard::isLexicallyRejected(documentDir)) {
+        return {}; // no document directory, so never fall back to the process CWD
+    }
+    return QDir(documentDir).filePath(localPath);
 }
 
 } // namespace
@@ -149,11 +164,19 @@ QString LocalUrlRewriter::rewriteImageUrl(const QString& url, const Context& con
     case UrlClass::Blocked:
         return {};
     case UrlClass::Local: {
-        const QString absolute = resolveLocalPath(classified.localPath, context.documentDir);
-        if (!ResourcePolicy::isAllowed(context.documentDir, absolute)) {
+        const QString resolved = resolveLocalPath(classified.localPath, context.documentDir);
+        if (resolved.isEmpty()) {
             return {};
         }
-        return PreviewUrl::image(absolute);
+        if (!ResourcePolicy::isAllowed(context.documentDir, resolved)) {
+            return {};
+        }
+        // Canonicalise before encoding so '..' and symlinks are resolved once.
+        const QString canonical = QFileInfo(resolved).canonicalFilePath();
+        if (canonical.isEmpty()) {
+            return {};
+        }
+        return PreviewUrl::image(canonical);
     }
     }
     return {};
@@ -170,8 +193,11 @@ QString LocalUrlRewriter::rewriteLinkUrl(const QString& url, const Context& cont
     case UrlClass::Blocked:
         return {};
     case UrlClass::Local: {
-        const QString absolute = resolveLocalPath(classified.localPath, context.documentDir);
-        const LinkPolicy::Result result = LinkPolicy::classify(absolute, context.rootPath);
+        const QString resolved = resolveLocalPath(classified.localPath, context.documentDir);
+        if (resolved.isEmpty()) {
+            return {};
+        }
+        const LinkPolicy::Result result = LinkPolicy::classifyLocalPath(resolved, context.rootPath);
         if (result.kind != LinkPolicy::Kind::LocalMarkdown) {
             return {};
         }

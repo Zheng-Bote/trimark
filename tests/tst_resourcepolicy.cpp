@@ -32,15 +32,20 @@ private Q_SLOTS:
     void allowsImageInSubdirectory();
     void allowsAbsoluteImageAndFileUrl();
     void allowsSvgImage();
+    void resolvesRelativePathAgainstDocumentDir();
     void rejectsParentEscape();
+    void rejectsRelativeParentEscape();
     void rejectsSymlinkEscape();
     void rejectsSiblingWithCommonPrefix();
     void rejectsUncForwardSlashes();
     void rejectsUncBackslashes();
+    void rejectsMixedSlashUncPaths();
+    void rejectsDriveRelativeAndDevicePaths();
     void rejectsFileUrlWithHost();
     void rejectsDirectory();
     void rejectsFifo();
     void rejectsNonImageFile();
+    void rejectsSpoofedPng();
     void rejectsEmptyAndMissing();
     void rejectsDocumentDirectoryItself();
 
@@ -70,6 +75,9 @@ void TestResourcePolicy::init()
     QVERIFY(trimark::test::writePng(docsSecret_ + QStringLiteral("/x.png")));
     QVERIFY(trimark::test::writeFile(docs_ + QStringLiteral("/text.txt"),
                                      QByteArray("not an image\n")));
+    QVERIFY(trimark::test::writeFile(
+        docs_ + QStringLiteral("/images/fake.png"),
+        QByteArray("<html><body>not an image</body></html>\n")));
     QVERIFY(trimark::test::writeFile(
         docs_ + QStringLiteral("/image.svg"),
         QByteArray("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"></svg>")));
@@ -107,10 +115,22 @@ void TestResourcePolicy::allowsSvgImage()
     QVERIFY(ResourcePolicy::isAllowed(docs_, docs_ + QStringLiteral("/image.svg")));
 }
 
+// mvp-reader AC-7: relative paths resolve against the document directory, not the CWD.
+void TestResourcePolicy::resolvesRelativePathAgainstDocumentDir()
+{
+    QVERIFY(ResourcePolicy::isAllowed(docs_, QStringLiteral("images/logo.png")));
+}
+
 // mvp-reader AC-7: a relative escape above the document directory is rejected.
 void TestResourcePolicy::rejectsParentEscape()
 {
     QVERIFY(!ResourcePolicy::isAllowed(docs_, docs_ + QStringLiteral("/../secret/outside.png")));
+}
+
+// mvp-reader AC-7: a relative parent escape is rejected after resolving against the document dir.
+void TestResourcePolicy::rejectsRelativeParentEscape()
+{
+    QVERIFY(!ResourcePolicy::isAllowed(docs_, QStringLiteral("../secret/outside.png")));
 }
 
 // mvp-reader AC-7: a symlink that resolves outside the document directory is rejected.
@@ -141,6 +161,23 @@ void TestResourcePolicy::rejectsUncBackslashes()
     QVERIFY(!ResourcePolicy::isAllowed(docs_, QStringLiteral("\\\\host\\share\\x.png")));
 }
 
+// mvp-reader AC-7: mixed-slash UNC prefixes are rejected in every combination.
+void TestResourcePolicy::rejectsMixedSlashUncPaths()
+{
+    QVERIFY(!ResourcePolicy::isAllowed(docs_, QStringLiteral("/\\host/share/x.png")));
+    QVERIFY(!ResourcePolicy::isAllowed(docs_, QStringLiteral("\\/host/share/x.png")));
+    QVERIFY(!ResourcePolicy::isAllowed(docs_, QStringLiteral("file:////host/share/x.png")));
+    QVERIFY(!ResourcePolicy::isAllowed(docs_, QStringLiteral("file:%2F%2Fhost/share/x.png")));
+}
+
+// mvp-reader AC-7: drive-relative and device/extended-length paths are rejected lexically.
+void TestResourcePolicy::rejectsDriveRelativeAndDevicePaths()
+{
+    QVERIFY(!ResourcePolicy::isAllowed(docs_, QStringLiteral("C:images/logo.png")));
+    QVERIFY(!ResourcePolicy::isAllowed(docs_, QStringLiteral("\\\\?\\C:\\docs\\logo.png")));
+    QVERIFY(!ResourcePolicy::isAllowed(docs_, QStringLiteral("\\\\.\\pipe\\x.png")));
+}
+
 // mvp-reader AC-7: file: URLs with a host are rejected.
 void TestResourcePolicy::rejectsFileUrlWithHost()
 {
@@ -167,6 +204,12 @@ void TestResourcePolicy::rejectsFifo()
 void TestResourcePolicy::rejectsNonImageFile()
 {
     QVERIFY(!ResourcePolicy::isAllowed(docs_, docs_ + QStringLiteral("/text.txt")));
+}
+
+// mvp-reader AC-7: a .png whose content is text is refused by the content MIME check.
+void TestResourcePolicy::rejectsSpoofedPng()
+{
+    QVERIFY(!ResourcePolicy::isAllowed(docs_, docs_ + QStringLiteral("/images/fake.png")));
 }
 
 // mvp-reader AC-7: empty and missing paths are rejected.

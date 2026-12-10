@@ -31,7 +31,8 @@ QString PreviewUrl::link(const QString& absolutePath, const QString& fragment)
 {
     QString url = QStringLiteral("trimark://doc/link?path=") + encodePath(absolutePath);
     if (!fragment.isEmpty()) {
-        url += QLatin1Char('#') + fragment;
+        // Fragments stay percent-encoded in the URL and are decoded again by parse().
+        url += QLatin1Char('#') + QString::fromLatin1(QUrl::toPercentEncoding(fragment));
     }
     return url;
 }
@@ -45,17 +46,32 @@ PreviewUrl::Parsed PreviewUrl::parse(const QString& url)
         return result;
     }
 
+    Parsed::Type type = Parsed::Type::Invalid;
     const QString path = parsed.path();
     if (path == QStringLiteral("/img")) {
-        result.type = Parsed::Type::Image;
+        type = Parsed::Type::Image;
     } else if (path == QStringLiteral("/link")) {
-        result.type = Parsed::Type::Link;
+        type = Parsed::Type::Link;
     } else {
         return result;
     }
 
+    if (parsed.port() != -1 || !parsed.userInfo().isEmpty()) {
+        return result; // a trimark://doc URL never carries credentials or a port
+    }
+
     const QUrlQuery query(parsed);
-    result.path = query.queryItemValue(QStringLiteral("path"), QUrl::FullyDecoded);
+    if (!query.hasQueryItem(QStringLiteral("path"))) {
+        return result;
+    }
+    const QString decodedPath =
+        query.queryItemValue(QStringLiteral("path"), QUrl::FullyDecoded);
+    if (decodedPath.isEmpty()) {
+        return result;
+    }
+
+    result.type = type;
+    result.path = decodedPath;
     result.fragment = parsed.fragment(QUrl::FullyDecoded);
     return result;
 }

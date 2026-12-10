@@ -5,28 +5,16 @@
  */
 #include "core/ResourcePolicy.hpp"
 
+#include "core/PathGuard.hpp"
+
 #include <QDir>
 #include <QFileInfo>
 #include <QMimeDatabase>
 #include <QMimeType>
-#include <QRegularExpression>
 #include <QStringList>
 #include <QUrl>
 
 namespace {
-
-[[nodiscard]] bool isLexicallyRejected(const QString& raw)
-{
-    if (raw.isEmpty()) {
-        return true;
-    }
-    if (raw.startsWith(QStringLiteral("//")) || raw.startsWith(QStringLiteral("\\\\"))) {
-        return true; // UNC and extended-length prefixes (forward slashes or backslashes)
-    }
-    // Drive-relative paths such as C:foo are not allowed; C:/foo and C:\foo are.
-    static const QRegularExpression driveRelative(QStringLiteral("^[A-Za-z]:(?![\\\\/])"));
-    return driveRelative.match(raw).hasMatch();
-}
 
 [[nodiscard]] bool isContained(const QString& canonicalDir, const QString& canonicalTarget)
 {
@@ -52,7 +40,8 @@ namespace trimark::core {
 
 bool ResourcePolicy::isAllowed(const QString& documentDir, const QString& requestedPath)
 {
-    if (isLexicallyRejected(documentDir) || isLexicallyRejected(requestedPath)) {
+    if (PathGuard::isLexicallyRejected(documentDir)
+        || PathGuard::isLexicallyRejected(requestedPath)) {
         return false;
     }
 
@@ -63,7 +52,7 @@ bool ResourcePolicy::isAllowed(const QString& documentDir, const QString& reques
             return false;
         }
         target = url.toLocalFile();
-        if (isLexicallyRejected(target)) {
+        if (PathGuard::isLexicallyRejected(target)) {
             return false;
         }
     }
@@ -77,7 +66,13 @@ bool ResourcePolicy::isAllowed(const QString& documentDir, const QString& reques
         return false;
     }
 
-    const QFileInfo targetInfo(target);
+    // Relative requests resolve against the document directory, never the CWD.
+    QString resolved = target;
+    if (!QDir::isAbsolutePath(resolved)) {
+        resolved = QDir(canonicalDir).filePath(resolved);
+    }
+
+    const QFileInfo targetInfo(resolved);
     if (!targetInfo.exists() || !targetInfo.isFile()) {
         return false; // rejects directories, FIFOs, sockets and devices before MIME probing
     }

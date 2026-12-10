@@ -36,6 +36,17 @@ public:
      * @param rootPath Opened root directory; must exist for local links.
      */
     [[nodiscard]] static Result classify(const QString& url, const QString& rootPath);
+
+    /**
+     * @brief Classifies an already decoded file-system @p localPath.
+     *
+     * The path is neither percent-decoded nor split at '#'; use this for paths
+     * that came from the file system instead of from a URL.
+     * @param localPath Decoded absolute or root-relative path.
+     * @param rootPath Opened root directory; must exist for local links.
+     */
+    [[nodiscard]] static Result classifyLocalPath(const QString& localPath,
+                                                  const QString& rootPath);
 };
 
 } // namespace trimark::core

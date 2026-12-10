@@ -5,6 +5,7 @@
  */
 #include "core/LinkPolicy.hpp"
 
+#include "core/PathGuard.hpp"
 #include "core/PreviewUrl.hpp"
 
 #include <QDir>
@@ -13,18 +14,6 @@
 #include <QUrl>
 
 namespace {
-
-[[nodiscard]] bool isLexicallyRejected(const QString& raw)
-{
-    if (raw.isEmpty()) {
-        return true;
-    }
-    if (raw.startsWith(QStringLiteral("//")) || raw.startsWith(QStringLiteral("\\\\"))) {
-        return true;
-    }
-    static const QRegularExpression driveRelative(QStringLiteral("^[A-Za-z]:(?![\\\\/])"));
-    return driveRelative.match(raw).hasMatch();
-}
 
 [[nodiscard]] bool isMarkdownPath(const QString& path)
 {
@@ -64,44 +53,43 @@ LinkPolicy::Result LinkPolicy::classify(const QString& url, const QString& rootP
         result.kind = Kind::InPage;
         return result;
     }
-    if (isLexicallyRejected(url)) {
-        return result;
-    }
 
-    QString candidate;
     const PreviewUrl::Parsed parsed = PreviewUrl::parse(url);
     if (parsed.type == PreviewUrl::Parsed::Type::Link) {
-        candidate = parsed.path;
-    } else if (parsed.type == PreviewUrl::Parsed::Type::Image) {
+        return classifyLocalPath(parsed.path, rootPath); // already decoded by PreviewUrl
+    }
+    if (parsed.type == PreviewUrl::Parsed::Type::Image) {
         return result;
-    } else {
-        static const QRegularExpression driveAbsolute(QStringLiteral("^[A-Za-z]:[\\\\/]"));
-        const QUrl parsedUrl(url);
-        const QString scheme = parsedUrl.scheme().toLower();
-        if (scheme == QStringLiteral("http") || scheme == QStringLiteral("https")
-            || scheme == QStringLiteral("mailto")) {
-            result.kind = Kind::External;
-            return result;
-        }
-        if (scheme == QStringLiteral("file")) {
-            if (!parsedUrl.host().isEmpty()) {
-                return result;
-            }
-            candidate = parsedUrl.toLocalFile();
-        } else if (scheme.isEmpty() || driveAbsolute.match(url).hasMatch()) {
-            const qsizetype fragmentIndex = url.indexOf(QLatin1Char('#'));
-            const QString pathPart = fragmentIndex >= 0 ? url.left(fragmentIndex) : url;
-            candidate = QUrl::fromPercentEncoding(pathPart.toUtf8());
-        } else {
-            return result;
-        }
     }
 
-    if (candidate.isEmpty()) {
+    static const QRegularExpression driveAbsolute(QStringLiteral("^[A-Za-z]:[\\\\/]"));
+    const QUrl parsedUrl(url);
+    const QString scheme = parsedUrl.scheme().toLower();
+    if (scheme == QStringLiteral("http") || scheme == QStringLiteral("https")
+        || scheme == QStringLiteral("mailto")) {
+        result.kind = Kind::External;
         return result;
     }
-    if (isLexicallyRejected(candidate)) {
-        return result; // also reject UNC/network paths hidden inside a trimark:// query
+    if (scheme == QStringLiteral("file")) {
+        if (!parsedUrl.host().isEmpty()) {
+            return result;
+        }
+        return classifyLocalPath(parsedUrl.toLocalFile(), rootPath);
+    }
+    if (scheme.isEmpty() || driveAbsolute.match(url).hasMatch()) {
+        const qsizetype fragmentIndex = url.indexOf(QLatin1Char('#'));
+        const QString pathPart = fragmentIndex >= 0 ? url.left(fragmentIndex) : url;
+        return classifyLocalPath(QUrl::fromPercentEncoding(pathPart.toUtf8()), rootPath);
+    }
+    return result;
+}
+
+LinkPolicy::Result LinkPolicy::classifyLocalPath(const QString& localPath,
+                                                 const QString& rootPath)
+{
+    Result result;
+    if (PathGuard::isLexicallyRejected(localPath) || PathGuard::isLexicallyRejected(rootPath)) {
+        return result;
     }
 
     const QFileInfo rootInfo(rootPath);
@@ -113,7 +101,7 @@ LinkPolicy::Result LinkPolicy::classify(const QString& url, const QString& rootP
         return result;
     }
 
-    QString absolute = candidate;
+    QString absolute = localPath;
     if (!QDir::isAbsolutePath(absolute)) {
         absolute = QDir(canonicalRoot).absoluteFilePath(absolute);
     }

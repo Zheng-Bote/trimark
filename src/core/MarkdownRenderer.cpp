@@ -93,7 +93,10 @@ QString MarkdownRenderer::render(const QString& markdown,
         return {};
     }
 
-    const QString documentDir = QFileInfo(documentPath).absolutePath();
+    // An empty path yields an empty document directory so nothing resolves
+    // against the process working directory.
+    const QString documentDir = documentPath.isEmpty() ? QString()
+                                                       : QFileInfo(documentPath).absolutePath();
     LocalUrlRewriter::rewrite(document.get(), {documentDir, rootPath});
 
     HtmlPtr html(cmark_render_html(document.get(), kRenderOptions,
