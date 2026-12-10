@@ -14,6 +14,7 @@
 #include "extensions/GithubThemeAssets.hpp"
 
 #include <QApplication>
+#include <QColor>
 #include <QCoreApplication>
 #include <QDir>
 #include <QDragEnterEvent>
@@ -214,6 +215,7 @@ private Q_SLOTS:
     void frontmatterVisibilityTogglesWithoutRendering();
     void centresTheColumnWithTheConfiguredFontSize();
     void fontSizeChangesKeepTheScrollPositionWithoutRendering();
+    void pageBackgroundFollowsTheTheme();
     void cspStaysIdenticalAndTheNewBridgePropertiesAreReadOnly();
 
 private:
@@ -599,6 +601,57 @@ void TestPreviewWidget::fontSizeChangesKeepTheScrollPositionWithoutRendering()
         return std::abs(after - before) <= 0.02;
     };
     QTRY_VERIFY_WITH_TIMEOUT(keepsRatio(), 10000);
+}
+
+// preview-polish AC-8: the page background, the area around the content column
+// and the scrollbar colour scheme follow the theme in both directions; the body
+// loses its default margin and the page background colour matches at once.
+void TestPreviewWidget::pageBackgroundFollowsTheTheme()
+{
+    widget_->setAssetProviders({std::make_shared<trimark::extensions::GithubThemeAssets>()});
+    widget_->applyTheme(Theme::Light);
+
+    QCOMPARE(widget_->styleUrls(),
+             QStringList({QStringLiteral("trimark://app/css/github-markdown-light.css"),
+                          QStringLiteral("trimark://app/css/trimark-page-light.css")}));
+    // Set by setBackgroundColor before any stylesheet has loaded.
+    QCOMPARE(widget_->page()->backgroundColor(), QColor(0xff, 0xff, 0xff));
+
+    QSignalSpy loadSpy(widget_->page(), &QWebEnginePage::loadFinished);
+    widget_->setContent(renderResult(QStringLiteral("<p>text</p>")));
+    QTRY_COMPARE_WITH_TIMEOUT(loadSpy.count(), 1, kShellTimeout);
+
+    const auto computed = [this](const QString& selector, const QString& property) {
+        return evalJs(widget_->page(), styleScript(selector, property)).toString();
+    };
+    const auto backgroundColor = [&computed](const QString& selector) {
+        return computed(selector, QStringLiteral("background-color"));
+    };
+    const auto colorScheme = [&computed] {
+        return computed(QStringLiteral(":root"), QStringLiteral("color-scheme")).trimmed();
+    };
+
+    QTRY_COMPARE(backgroundColor(QStringLiteral("html")), QStringLiteral("rgb(255, 255, 255)"));
+    QTRY_COMPARE(backgroundColor(QStringLiteral("body")), QStringLiteral("rgb(255, 255, 255)"));
+    QTRY_COMPARE(colorScheme(), QStringLiteral("light"));
+    QCOMPARE(computed(QStringLiteral("body"), QStringLiteral("margin-top")), QStringLiteral("0px"));
+    QCOMPARE(computed(QStringLiteral("body"), QStringLiteral("margin-left")), QStringLiteral("0px"));
+
+    widget_->applyTheme(Theme::Dark);
+    QCOMPARE(widget_->styleUrls(),
+             QStringList({QStringLiteral("trimark://app/css/github-markdown-dark.css"),
+                          QStringLiteral("trimark://app/css/trimark-page-dark.css")}));
+    QCOMPARE(widget_->page()->backgroundColor(), QColor(0x0d, 0x11, 0x17));
+    QTRY_COMPARE(backgroundColor(QStringLiteral("html")), QStringLiteral("rgb(13, 17, 23)"));
+    QTRY_COMPARE(backgroundColor(QStringLiteral("body")), QStringLiteral("rgb(13, 17, 23)"));
+    QTRY_COMPARE(colorScheme(), QStringLiteral("dark"));
+    QCOMPARE(computed(QStringLiteral("body"), QStringLiteral("margin-top")), QStringLiteral("0px"));
+
+    widget_->applyTheme(Theme::Light);
+    QCOMPARE(widget_->page()->backgroundColor(), QColor(0xff, 0xff, 0xff));
+    QTRY_COMPARE(backgroundColor(QStringLiteral("html")), QStringLiteral("rgb(255, 255, 255)"));
+    QTRY_COMPARE(backgroundColor(QStringLiteral("body")), QStringLiteral("rgb(255, 255, 255)"));
+    QTRY_COMPARE(colorScheme(), QStringLiteral("light"));
 }
 
 // preview-polish AC-6: the Content-Security-Policy is byte-identical and the
