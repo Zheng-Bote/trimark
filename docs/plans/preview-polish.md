@@ -12,8 +12,8 @@ One issue, one branch `feat/preview-polish`, one pull request. The PR builds wit
 
 ## Tasks
 
-- [ ] AC-1 AC-3 AC-6 `FrontmatterExtension` (split, strip, escaped block), registered in `Application`; `tst_frontmatter`.
-- [ ] AC-4 `preview.css`, linked in `shell.html`.
-- [ ] AC-2 AC-5 Bridge properties `fontSize` and `showFrontmatter`, `preview.js`, `PreviewWidget` setters.
-- [ ] AC-2 AC-5 Settings keys, Preferences "Preview" group, wiring in `MainWindow`/`Application`.
-- [ ] AC-7 German translations; README and CHANGELOG.
+- [x] AC-1 AC-3 AC-6 `FrontmatterExtension` (split, strip, escaped block), registered in `Application`; `tst_frontmatter`.
+- [x] AC-4 `preview.css`, linked in `shell.html`.
+- [x] AC-2 AC-5 Bridge properties `fontSize` and `showFrontmatter`, `preview.js`, `PreviewWidget` setters.
+- [x] AC-2 AC-5 Settings keys, Preferences "Preview" group, wiring in `MainWindow`/`Application`.
+- [x] AC-7 German translations; README and CHANGELOG.

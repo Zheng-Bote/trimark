@@ -36,9 +36,21 @@ exchanges Preview and Source, Reset Layout restores the default, and the
 Preferences dialog sets the panel order, the theme, the auto-save delay and the
 preview debounce. The window geometry, maximized state, layout, last folder and
 preferences persist through `QSettings`, and the normal light/dark theme is
-overridable. Reload asks before discarding unsaved changes; Exit and closing the
-window save first. Toolbar and menu icons are TriMark's own SVGs under
-`resources/icons/`, rendered with the current palette by `IconProvider`.
+overridable. Reload asks before discarding unsaved changes; Exit and closing the window save first. Toolbar and
+menu icons are TriMark's own SVGs under `resources/icons/`, rendered with the
+current palette by `IconProvider`.
+
+The preview sets the text in a centred column of at most 860 px with page
+margins and a 15 px base size, so headings, code and tables keep their GitHub
+proportions. A document that starts with `---` and later has a `---` or `...`
+line carries YAML front matter: the preview shows it as a small, collapsed
+"Front matter" block with a key/value table (simple `key: value` lines) and the
+remaining lines verbatim in a monospace block, or hides it entirely. The block
+is built from escaped text only, so front matter can never inject markup, and
+the source panel and the file are never changed. The Preferences dialog's
+"Preview" group sets the base font size (12–24 px, default 15) and the front
+matter display (Collapsed or Hidden); both apply to the open preview at once,
+without re-rendering, and keep the scroll position.
 
 The user interface follows the system locale. German is fully translated
 (`i18n/trimark_de.ts`); English is the source language and the fallback for any
@@ -120,11 +132,11 @@ cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=build/conan_toolchain.cmake \
 
 ```text
 src/core/        documents, rendering, layout, settings, theme, policies, extension interfaces
-src/extensions/  built-in extension: GitHub Markdown light/dark CSS assets
+src/extensions/  built-in extensions: GitHub Markdown CSS assets, front matter block
 src/widgets/     Explorer, Preview and Source panels
 src/ui/          main window, layout, menus, dialogs and icon provider
 src/app/         composition root (Application)
-resources/       preview shell and script, vendored CSS, own icons, third-party notices
+resources/       preview shell, script and stylesheet, vendored CSS, own icons, third-party notices
 tests/           Qt Test suites, one executable per tst_*.cpp
 docs/            constitution, ADRs, PRD, Tech Spec, plan
 ```

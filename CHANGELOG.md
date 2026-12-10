@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Front matter support (`preview-polish`): a document whose first line is
+  exactly `---` and that later has a `---` or `...` line has YAML front matter.
+  The new built-in `FrontmatterExtension` removes the block before cmark-gfm
+  sees it (no more stray horizontal rule and setext heading) and puts an escaped
+  `<details>` block in front of the rendered body: a collapsed "Front matter"
+  summary, a table of top-level `key: value` pairs (matching quotes stripped)
+  and every other line verbatim in a monospace block. Front matter is never
+  interpreted, the source text and the saved file are unchanged, and all text
+  is HTML-escaped, so `<script>` or `<img onerror=…>` stays plain text.
+- Preview typography: a new bundled stylesheet `resources/preview/preview.css`
+  sets the content in a centred column of at most 860 px with 32 px side margins
+  (16 px on narrow panels) and a 15 px base size; headings, code, tables and
+  both GitHub themes scale with it.
+- Preview preferences: a "Preview" group in the Preferences dialog sets the
+  base font size (12–24 px, default 15) and the front matter display (Collapsed,
+  the default, or Hidden). Both apply to the open preview immediately without
+  re-rendering and keep the scroll position; they persist under
+  `preview/fontSizePx` and `preview/frontmatter`, and invalid stored values fall
+  back to the defaults. The page reads them from two new read-only
+  `PreviewBridge` properties (`fontSize`, `showFrontmatter`), which are
+  re-applied when the bridge is re-created. The Content-Security-Policy is
+  unchanged.
+- `tst_frontmatter` for the detection edge cases (no closing delimiter, `---`
+  not on the first line, `...` as closing line, empty front matter, CRLF after
+  `TextCodec` normalisation, quoting, nested lines) and the escaping of
+  generated text, plus new cases in the preview, main window, settings,
+  preferences and translation suites.
+
 ## [0.1.0] - 2026-12-10
 
 ### Added
