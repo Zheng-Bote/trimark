@@ -423,14 +423,25 @@ void TestPreviewWidget::anchorNavigationOnLoadedShellIsAccepted()
     QCOMPARE(local.count(), 0);
 }
 
-// mvp-reader-2-preview AC-4: a destroyed bridge is re-created through the event loop.
+// preview-polish AC-2: a destroyed bridge is re-created through the event loop
+// with the current font size and front matter preference, and both reach the DOM.
 void TestPreviewWidget::recreatesBridgeAfterDeletion()
 {
-    QSignalSpy loadSpy(widget_->page(), &QWebEnginePage::loadFinished);
-    widget_->setContent(renderResult(QStringLiteral("<p id=\"marker\">first</p>")));
-    QTRY_COMPARE_WITH_TIMEOUT(loadSpy.count(), 1, kShellTimeout);
-    QTRY_COMPARE(evalJs(widget_->page(), markerScript()).toString(),
-                 QStringLiteral("first"));
+    widget_->resize(900, 700);
+    widget_->show();
+    widget_->setContent(renderFrontmatter(frontmatterMarkdown(), markdown_, dir_->path()));
+
+    const QString displayScript =
+        styleScript(QStringLiteral("details.trimark-frontmatter"), QStringLiteral("display"));
+    const QString fontSizeScript =
+        styleScript(QStringLiteral("#content"), QStringLiteral("font-size"));
+    QTRY_COMPARE(evalJs(widget_->page(), displayScript).toString(), QStringLiteral("block"));
+    QTRY_COMPARE(evalJs(widget_->page(), fontSizeScript).toString(), QStringLiteral("15px"));
+
+    widget_->setFontSize(20);
+    widget_->setShowFrontmatter(false);
+    QTRY_COMPARE(evalJs(widget_->page(), fontSizeScript).toString(), QStringLiteral("20px"));
+    QTRY_COMPARE(evalJs(widget_->page(), displayScript).toString(), QStringLiteral("none"));
 
     QPointer<PreviewBridge> original = widget_->bridge();
     QVERIFY(!original.isNull());
@@ -440,14 +451,21 @@ void TestPreviewWidget::recreatesBridgeAfterDeletion()
     // the next event-loop turn, independent of the next update.
     QTRY_VERIFY(original.isNull() && widget_->bridge() != nullptr);
 
-    // Two consecutive updates after the automatic re-creation reach the DOM.
-    widget_->setContent(renderResult(QStringLiteral("<p id=\"marker\">second</p>")));
-    QTRY_COMPARE(evalJs(widget_->page(), markerScript()).toString(),
-                 QStringLiteral("second"));
+    // The new bridge carries the values that were set before the deletion, not
+    // the defaults (15 / true).
+    QCOMPARE(widget_->bridge()->property("fontSize").toInt(), 20);
+    QCOMPARE(widget_->bridge()->property("showFrontmatter").toBool(), false);
+    QCOMPARE(widget_->bridge()->property("html").toString(),
+             renderFrontmatter(frontmatterMarkdown(), markdown_, dir_->path()).html);
 
-    widget_->setContent(renderResult(QStringLiteral("<p id=\"marker\">third</p>")));
-    QTRY_COMPARE(evalJs(widget_->page(), markerScript()).toString(),
-                 QStringLiteral("third"));
+    // A later document arrives through the re-created bridge and keeps both
+    // remembered preferences in the DOM.
+    widget_->setContent(renderFrontmatter(
+        QStringLiteral("---\ntitle: Second\n---\n\n# Second\n"), markdown_, dir_->path()));
+    QTRY_COMPARE(evalJs(widget_->page(), frontmatterScript()).toString(),
+                 QStringLiteral("closed|Front matter|title|Second|h1"));
+    QTRY_COMPARE(evalJs(widget_->page(), fontSizeScript).toString(), QStringLiteral("20px"));
+    QTRY_COMPARE(evalJs(widget_->page(), displayScript).toString(), QStringLiteral("none"));
 }
 
 // mvp-reader-2-preview AC-4: destroying the preview deletes the page before the profile.
