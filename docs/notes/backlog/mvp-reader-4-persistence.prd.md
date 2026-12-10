@@ -15,7 +15,7 @@ TriMark can display and edit documents but cannot keep the edits. Saving must be
 
 Edits are saved automatically and explicitly, atomically and off the GUI thread; external changes and deletions are detected and resolved without silent overwrites; single Markdown files can be dropped onto the window; the UI is fully translated into German and English.
 
-Part of the TriMark MVP (split of the former feature `mvp-reader` on 2026-12-10). Shared design: `docs/notes/mvp-reader-architecture.md`. Source requirements: `data/prompt.md` as amended by ADR 0002, ADR 0003 and the owner's decisions of 2026-12-10.
+Part of the TriMark MVP (split of the former feature `mvp-reader` on 2026-12-10). Shared design: `docs/notes/mvp-reader-architecture.md`. Source requirements: the owner's original brief (formerly `data/prompt.md`, removed on 2026-12-10, see git history; its content is fully covered by the PRDs, the shared architecture and the ADRs), as amended by ADR 0002, ADR 0003 and the owner's decisions of 2026-12-10.
 
 ## Nutzer
 
