@@ -21,6 +21,8 @@
 #include <QDropEvent>
 #include <QEventLoop>
 #include <QFile>
+#include <QMetaMethod>
+#include <QMetaType>
 #include <QMimeData>
 #include <QPointF>
 #include <QPointer>
@@ -164,8 +166,7 @@ public:
                           "+(document.querySelector(\"#content h1\")?\"h1\":\"\");})()");
 }
 
-/** @brief Renders @p markdown through the front matter pipeline stages. */
-[[nodiscard]] RenderResult renderFrontmatter(const QString& markdown, const QString& documentPath,
+/** @brief Renders @p markdown through the front matter pipeline stages. */[[nodiscard]] RenderResult renderFrontmatter(const QString& markdown, const QString& documentPath,
                                              const QString& rootPath)
 {
     trimark::core::ExtensionRegistry registry;
@@ -191,6 +192,36 @@ public:
                           "# Body\n");
 }
 
+/** @brief Long HTML whose second anchored heading sits far below the first. */
+[[nodiscard]] QString anchorHtml()
+{
+    QString html = QStringLiteral("<h1><a id=\"user-content-top\" class=\"trimark-anchor\" "
+                                  "aria-hidden=\"true\"></a>Top</h1>");
+    for (int index = 0; index < 200; ++index) {
+        html += QStringLiteral("<p>filler %1</p>").arg(index);
+    }
+    html += QStringLiteral("<h2><a id=\"user-content-late\" class=\"trimark-anchor\" "
+                           "aria-hidden=\"true\"></a>Late</h2>");
+    for (int index = 0; index < 40; ++index) {
+        html += QStringLiteral("<p>tail %1</p>").arg(index);
+    }
+    return html;
+}
+
+/** @brief Top of the heading that contains the anchor @p id, in CSS pixels. */
+[[nodiscard]] QString headingTopScript(const QString& id)
+{
+    return QStringLiteral("(function(){var a=document.getElementById(\"%1\");"
+                          "var h=a?a.closest(\"h1,h2,h3,h4,h5,h6\"):null;"
+                          "return h?String(h.getBoundingClientRect().top):\"\";})()")
+        .arg(id);
+}
+
+[[nodiscard]] QString scrollYScript()
+{
+    return QStringLiteral("String(window.scrollY || 0)");
+}
+
 } // namespace
 
 class TestPreviewWidget : public QObject {
@@ -207,7 +238,10 @@ private Q_SLOTS:
     void stylesFollowRegistrationOrderAndTheme();
     void scriptsChangeOnlyWhenTheListChanges();
     void themeChangeSwitchesStylesWithoutReload();
-    void anchorNavigationOnLoadedShellIsAccepted();
+    void inPageAnchorNavigationNeverNavigates();
+    void scrollsToTheHeadingAnchor();
+    void followsInPageLinksToTheAnchor();
+    void scrollToAnchorSurvivesBridgeRecreation();
     void recreatesBridgeAfterDeletion();
     void destroysPageBeforeProfileWithoutWarning();
     void dropsOnTheFocusProxyAreForwarded();
@@ -403,8 +437,9 @@ void TestPreviewWidget::themeChangeSwitchesStylesWithoutReload()
     QCOMPARE(loadSpy.count(), 1);
 }
 
-// mvp-reader-2-preview AC-6: in-page anchors on the loaded shell are accepted silently.
-void TestPreviewWidget::anchorNavigationOnLoadedShellIsAccepted()
+// document-outline AC-5: a fragment link into the loaded page is reported as an
+// in-page link and never accepted as a navigation.
+void TestPreviewWidget::inPageAnchorNavigationNeverNavigates()
 {
     QSignalSpy loadSpy(widget_->page(), &QWebEnginePage::loadFinished);
     widget_->setContent(renderResult(QStringLiteral("<p>text</p>")));
@@ -414,13 +449,132 @@ void TestPreviewWidget::anchorNavigationOnLoadedShellIsAccepted()
     QVERIFY(page != nullptr);
     QSignalSpy external(page, &PreviewPage::externalLinkRequested);
     QSignalSpy local(page, &PreviewPage::openFileRequested);
+    QSignalSpy inPage(page, &PreviewPage::inPageLinkRequested);
 
     const QUrl anchor(PreviewPage::shellUrl().toString() + QStringLiteral("#section"));
-    QVERIFY(page->acceptNavigationRequest(anchor, QWebEnginePage::NavigationTypeLinkClicked,
-                                          true));
-    QVERIFY(page->acceptNavigationRequest(anchor, QWebEnginePage::NavigationTypeTyped, true));
+    const QUrl before = page->url();
+    QVERIFY(!page->acceptNavigationRequest(anchor, QWebEnginePage::NavigationTypeLinkClicked,
+                                           true));
+    QCOMPARE(inPage.count(), 1);
+    QCOMPARE(inPage.at(0).at(0).toString(), QStringLiteral("section"));
+    QCOMPARE(page->url(), before);
     QCOMPARE(external.count(), 0);
     QCOMPARE(local.count(), 0);
+}
+
+// document-outline AC-4: scrolling to a heading anchor moves it to the top of
+// the viewport; an unknown anchor keeps the current position.
+void TestPreviewWidget::scrollsToTheHeadingAnchor()
+{
+    widget_->setContent(renderResult(anchorHtml()));
+    widget_->show();
+
+    QTRY_VERIFY_WITH_TIMEOUT(
+        evalJs(widget_->page(),
+               QStringLiteral("!!document.getElementById('user-content-late')"))
+            .toBool(),
+        kShellTimeout);
+    QTRY_COMPARE(evalJs(widget_->page(), QStringLiteral("window.scrollTo(0, 0); "
+                                                       "String(window.scrollY)"))
+                     .toInt(),
+                 0);
+
+    widget_->scrollToAnchor(QStringLiteral("user-content-late"));
+    const auto atTop = [this] {
+        const double top =
+            evalJs(widget_->page(), headingTopScript(QStringLiteral("user-content-late")))
+                .toDouble();
+        return std::abs(top) <= 8.0;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(atTop(), 10000);
+
+    // The eval that reads the position runs after the channel message, so a
+    // missing anchor has already been ignored when this compares.
+    const int before = evalJs(widget_->page(), scrollYScript()).toInt();
+    QVERIFY(before > 0);
+    widget_->scrollToAnchor(QStringLiteral("user-content-missing"));
+    QCOMPARE(evalJs(widget_->page(), scrollYScript()).toInt(), before);
+}
+
+// document-outline AC-5: clicking an in-page link scrolls to the heading, with
+// the exact id and with the lower-case fallback; a missing anchor does nothing.
+void TestPreviewWidget::followsInPageLinksToTheAnchor()
+{
+    widget_->setContent(renderResult(anchorHtml()));
+    widget_->show();
+
+    QTRY_VERIFY_WITH_TIMEOUT(
+        evalJs(widget_->page(),
+               QStringLiteral("!!document.getElementById('user-content-late')"))
+            .toBool(),
+        kShellTimeout);
+
+    auto* page = static_cast<PreviewPage*>(widget_->page());
+    QVERIFY(page != nullptr);
+
+    const QUrl exact(PreviewPage::shellUrl().toString() + QStringLiteral("#late"));
+    QVERIFY(!page->acceptNavigationRequest(exact, QWebEnginePage::NavigationTypeLinkClicked,
+                                           true));
+    const auto lateAtTop = [this] {
+        const double top =
+            evalJs(widget_->page(), headingTopScript(QStringLiteral("user-content-late")))
+                .toDouble();
+        return std::abs(top) <= 8.0;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(lateAtTop(), 10000);
+
+    QTRY_COMPARE(evalJs(widget_->page(), QStringLiteral("window.scrollTo(0, 0); "
+                                                       "String(window.scrollY)"))
+                     .toInt(),
+                 0);
+
+    // `[x](#Late)` is looked up as the lower-cased id.
+    const QUrl upper(PreviewPage::shellUrl().toString() + QStringLiteral("#LATE"));
+    QVERIFY(!page->acceptNavigationRequest(upper, QWebEnginePage::NavigationTypeLinkClicked,
+                                           true));
+    QTRY_VERIFY_WITH_TIMEOUT(lateAtTop(), 10000);
+
+    const int before = evalJs(widget_->page(), scrollYScript()).toInt();
+    const QUrl missing(PreviewPage::shellUrl().toString() + QStringLiteral("#missing"));
+    QVERIFY(!page->acceptNavigationRequest(missing, QWebEnginePage::NavigationTypeLinkClicked,
+                                           true));
+    QCOMPARE(evalJs(widget_->page(), scrollYScript()).toInt(), before);
+}
+
+// document-outline AC-5: the scroll signal still reaches the page after the
+// bridge was destroyed and re-created by the widget.
+void TestPreviewWidget::scrollToAnchorSurvivesBridgeRecreation()
+{
+    widget_->setContent(renderResult(anchorHtml()));
+    widget_->show();
+    QTRY_VERIFY_WITH_TIMEOUT(
+        evalJs(widget_->page(),
+               QStringLiteral("!!document.getElementById('user-content-late')"))
+            .toBool(),
+        kShellTimeout);
+
+    QPointer<PreviewBridge> original = widget_->bridge();
+    QVERIFY(!original.isNull());
+    original->deleteLater();
+    QTRY_VERIFY(original.isNull() && widget_->bridge() != nullptr);
+
+    // Wait until the re-created bridge's state messages reach the page: a font
+    // size change travels the same channel, so the scroll request that follows
+    // is delivered in order and cannot be undone by the initial content update.
+    const QString fontSizeScript =
+        styleScript(QStringLiteral("#content"), QStringLiteral("font-size"));
+    widget_->setFontSize(20);
+    QTRY_COMPARE_WITH_TIMEOUT(evalJs(widget_->page(), fontSizeScript).toString(),
+                              QStringLiteral("20px"), 10000);
+
+    widget_->scrollToAnchor(QStringLiteral("user-content-late"));
+    const auto lateAtTop = [this] {
+        const double top =
+            evalJs(widget_->page(), headingTopScript(QStringLiteral("user-content-late")))
+                .toDouble();
+        return std::abs(top) <= 8.0;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(lateAtTop(), 10000);
 }
 
 // preview-polish AC-2: a destroyed bridge is re-created through the event loop
@@ -529,7 +683,8 @@ void TestPreviewWidget::rendersFrontmatterAsACollapsedBlock()
     QVERIFY(result.html.contains(QStringLiteral("</details>")));
     QVERIFY(!result.html.contains(QStringLiteral("<hr")));
     QVERIFY(!result.html.contains(QStringLiteral("<h2")));
-    QVERIFY(result.html.contains(QStringLiteral("<h1>Body</h1>")));
+    QVERIFY(result.html.contains(QStringLiteral("user-content-body")));
+    QVERIFY(result.html.contains(QStringLiteral(">Body</h1>")));
 
     QSignalSpy loadSpy(widget_->page(), &QWebEnginePage::loadFinished);
     widget_->setContent(result);
@@ -748,11 +903,28 @@ void TestPreviewWidget::cspStaysIdenticalAndTheNewBridgePropertiesAreReadOnly()
         QVERIFY(property.isReadable());
         QVERIFY2(!property.isWritable(), name);
     }
-    for (int index = meta->methodOffset(); index < meta->methodCount(); ++index) {
-        const QByteArray name = meta->method(index).name();
-        QVERIFY(!name.contains("setFontSize"));
-        QVERIFY(!name.contains("setShowFrontmatter"));
+    // No property declared by the bridge is writable; it only reads state from
+    // C++. (Inherited QObject properties such as objectName are not ours.)
+    for (int index = meta->propertyOffset(); index < meta->propertyCount(); ++index) {
+        QVERIFY2(!meta->property(index).isWritable(),
+                 meta->property(index).name());
     }
+
+    // The scroll request is a signal only: the bridge declares no slot and no
+    // invokable method, so the page can never call into C++.
+    bool scrollSignal = false;
+    for (int index = meta->methodOffset(); index < meta->methodCount(); ++index) {
+        const QMetaMethod method = meta->method(index);
+        QVERIFY2(method.methodType() == QMetaMethod::Signal, method.name().constData());
+        QVERIFY2(!method.name().contains("requestScrollToAnchor"),
+                 method.name().constData());
+        if (method.name() == QByteArrayLiteral("scrollToAnchorRequested")) {
+            scrollSignal = true;
+            QCOMPARE(method.parameterCount(), 1);
+            QCOMPARE(method.parameterMetaType(0), QMetaType::fromType<QString>());
+        }
+    }
+    QVERIFY(scrollSignal);
 }
 
 int main(int argc, char* argv[])

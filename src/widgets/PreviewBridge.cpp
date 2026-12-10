@@ -84,4 +84,12 @@ void PreviewBridge::setShowFrontmatter(bool show)
     Q_EMIT showFrontmatterChanged(showFrontmatter_);
 }
 
+void PreviewBridge::requestScrollToAnchor(const QString& anchorId)
+{
+    if (anchorId.isEmpty()) {
+        return;
+    }
+    Q_EMIT scrollToAnchorRequested(anchorId);
+}
+
 } // namespace trimark::widgets

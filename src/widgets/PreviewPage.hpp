@@ -45,6 +45,8 @@ public:
 Q_SIGNALS:
     void externalLinkRequested(const QUrl& url);
     void openFileRequested(const QString& path);
+    /** @brief A link to a fragment of this document was activated. */
+    void inPageLinkRequested(const QString& fragment);
 
 private:
     void routeLink(const QUrl& url);

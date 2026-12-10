@@ -50,12 +50,28 @@ public:
     /** @brief Sets the front matter visibility and emits showFrontmatterChanged if it changed. */
     void setShowFrontmatter(bool show);
 
+    /**
+     * @brief Emits scrollToAnchorRequested; C++ side only, never invokable.
+     *
+     * The page receives the notification through QWebChannel and scrolls to
+     * the element with that id. Used by PreviewWidget, which cannot emit a
+     * signal of another object.
+     */
+    void requestScrollToAnchor(const QString& anchorId);
+
 Q_SIGNALS:
     void contentChanged(const QString& html);
     void stylesChanged(const QStringList& cssUrls);
     void scriptsChanged(const QStringList& scriptUrls);
     void fontSizeChanged(int pixels);
     void showFrontmatterChanged(bool show);
+    /**
+     * @brief The preview should scroll to @p anchorId.
+     *
+     * A signal only: no property, no slot, no Q_INVOKABLE, so the page can
+     * read it but never call into C++.
+     */
+    void scrollToAnchorRequested(const QString& anchorId);
 
 private:
     QString html_;

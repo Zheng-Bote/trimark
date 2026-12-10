@@ -36,6 +36,7 @@ private Q_SLOTS:
     void refusesUnsafeLinksSilently();
     void reportsExternalLinks();
     void reportsLocalMarkdownLinks();
+    void reportsInPageLinksWithoutNavigating();
     void ignoresInPageAnchorsAndEmptyUrls();
     void handlesNewWindowsWithoutOpeningThem();
     void neverCreatesWindows();
@@ -159,6 +160,24 @@ void TestPreviewPage::reportsLocalMarkdownLinks()
     QCOMPARE(QFileInfo(local.at(0).at(0).toString()).canonicalFilePath(),
              QFileInfo(markdown_).canonicalFilePath());
     QCOMPARE(external.count(), 0);
+}
+
+// document-outline AC-5: an in-page link reports the percent-decoded fragment
+// and never navigates the page.
+void TestPreviewPage::reportsInPageLinksWithoutNavigating()
+{
+    QSignalSpy external(page_.get(), &PreviewPage::externalLinkRequested);
+    QSignalSpy local(page_.get(), &PreviewPage::openFileRequested);
+    QSignalSpy inPage(page_.get(), &PreviewPage::inPageLinkRequested);
+
+    QVERIFY(!page_->acceptNavigationRequest(QUrl(QStringLiteral("#Setup%20Here")),
+                                            QWebEnginePage::NavigationTypeLinkClicked, true));
+
+    QCOMPARE(inPage.count(), 1);
+    QCOMPARE(inPage.at(0).at(0).toString(), QStringLiteral("Setup Here"));
+    QCOMPARE(external.count(), 0);
+    QCOMPARE(local.count(), 0);
+    QVERIFY(page_->url().isEmpty());
 }
 
 // mvp-reader-2-preview AC-6: anchors and empty hrefs stay inside the page and are ignored.

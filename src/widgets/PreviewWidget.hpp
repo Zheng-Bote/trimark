@@ -68,6 +68,14 @@ public:
     /** @brief Shows @p result in the preview body. */
     void setContent(const core::RenderResult& result);
 
+    /**
+     * @brief Scrolls the page to the element with @p anchorId.
+     *
+     * Emits the bridge signal (after ensuring a bridge exists); the page does
+     * the lookup with getElementById and ignores an unknown id.
+     */
+    void scrollToAnchor(const QString& anchorId);
+
     /** @brief Forwards URLs dropped on the panel; emits urlsDropped. */
     void handleUrlDrop(const QList<QUrl>& urls);
 
@@ -114,6 +122,9 @@ private:
     // bridge hands the page the current values again (bridge invariant).
     int fontSize_;
     bool showFrontmatter_;
+    // True once a bridge existed; a later creation must tell the page to
+    // subscribe to the pure scroll signal again.
+    bool bridgeCreated_{false};
     // QPointer empties itself when a web-engine child is destroyed, without a
     // callback that would run after this object's members are gone.
     QList<QPointer<QWidget>> dropTargets_;

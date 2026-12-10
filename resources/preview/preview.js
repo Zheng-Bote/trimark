@@ -73,6 +73,22 @@
     element.classList.toggle(hideFrontmatterClass, show === false);
   }
 
+  // The id comes from C++ and is looked up with getElementById only, never as
+  // a selector. A link written for GitHub (`[x](#Setup)`) may differ in case,
+  // so the lower-cased id is the fallback. An unknown anchor does nothing.
+  function scrollToAnchor(id) {
+    if (typeof id !== "string" || id.length === 0) {
+      return;
+    }
+    var element = document.getElementById(id);
+    if (!element) {
+      element = document.getElementById(id.toLowerCase());
+    }
+    if (element) {
+      element.scrollIntoView({ block: "start" });
+    }
+  }
+
   function applyStyles(urls) {
     document.querySelectorAll("link[data-trimark-style]").forEach(function (node) {
       if (node.parentNode) {
@@ -146,8 +162,25 @@
       bridge.showFrontmatterChanged.connect(function (show) {
         applyFrontmatter(show);
       });
+      bridge.scrollToAnchorRequested.connect(onScrollToAnchor);
     });
   }
+
+  function onScrollToAnchor(anchorId) {
+    scrollToAnchor(anchorId);
+  }
+
+  // A pure bridge signal is only delivered to clients that subscribed, and a
+  // bridge re-created on the C++ side keeps its object id but loses the
+  // subscription. PreviewWidget calls this after such a re-creation so the page
+  // subscribes again; property notify signals need no subscription.
+  window.__trimarkResubscribe = function () {
+    if (!bridge || typeof bridge.scrollToAnchorRequested === "undefined") {
+      return;
+    }
+    bridge.scrollToAnchorRequested.disconnect(onScrollToAnchor);
+    bridge.scrollToAnchorRequested.connect(onScrollToAnchor);
+  };
 
   connectBridge();
 })();
