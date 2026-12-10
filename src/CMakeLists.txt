@@ -28,6 +28,7 @@ qt_add_library(
   core/RenderScheduler.cpp
   core/ThemeManager.cpp
   core/LayoutState.cpp
+  core/Outline.cpp
   core/SettingsManager.cpp
   core/BuildInfo.cpp
   core/extensions/ExtensionRegistry.cpp)
@@ -62,10 +63,12 @@ qt_add_library(
   trimark_widgets STATIC
   widgets/ExplorerWidget.cpp
   widgets/MarkdownFileFilterProxy.cpp
+  widgets/OutlineWidget.cpp
   widgets/PreviewBridge.cpp
   widgets/PreviewPage.cpp
   widgets/PreviewSchemeHandler.cpp
   widgets/PreviewWidget.cpp
+  widgets/SidePanelWidget.cpp
   widgets/SourceEditorWidget.cpp)
 target_include_directories(trimark_widgets PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # Public headers expose QWidget/QTreeView/QPlainTextEdit, so Widgets is PUBLIC.
