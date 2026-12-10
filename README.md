@@ -9,17 +9,27 @@ renders the selected file as GitHub-Flavored Markdown (GFM) and lets you edit
 the source with a live, debounced preview.
 
 The project is under active development. The current milestone is the MVP,
-delivered as four sdd features: `mvp-reader-1-core`,
-`mvp-reader-2-preview` (this feature), `mvp-reader-3-layout` and
-`mvp-reader-4-persistence`. The shared design lives in
+delivered as four sdd features: `mvp-reader-1-core`, `mvp-reader-2-preview`,
+`mvp-reader-3-layout` (this feature) and `mvp-reader-4-persistence`. The shared
+design lives in
 [`docs/notes/mvp-reader-architecture.md`](docs/notes/mvp-reader-architecture.md).
 
-This state provides the three panels and the live preview: open a folder,
-select a Markdown file, edit it in the source panel and see the GitHub-style
-preview update after a short pause while keeping its scroll position. The
-preview uses its own off-the-record Qt WebEngine profile, a Content Security
-Policy, a restricted `trimark:` URL scheme, permitted local images only, and
-safe link handling. The theme follows the system light/dark colour scheme.
+This state provides the three panels, the live preview, the layout and the
+settings: open a folder, select a Markdown file, edit it in the source panel and
+see the GitHub-style preview update after a short pause while keeping its scroll
+position. The preview uses its own off-the-record Qt WebEngine profile, a
+Content Security Policy, a restricted `trimark:` URL scheme, permitted local
+images only, and safe link handling.
+
+Panels switch between Explorer, Preview and Source only, Preview + Source and
+all three via the View menu, the toolbar and Ctrl+1 to Ctrl+5; Swap (Ctrl+6)
+exchanges Preview and Source, Reset Layout restores the default, and the
+Preferences dialog sets the panel order, the theme, the auto-save delay and the
+preview debounce. The window geometry, maximized state, layout, last folder and
+preferences persist through `QSettings`, and the normal light/dark theme is
+overridable. Reload, Exit and closing the window ask before unsaved changes are
+discarded. Toolbar and menu icons are TriMark's own SVGs under
+`resources/icons/`, rendered with the current palette by `IconProvider`.
 
 ## Requirements
 
@@ -76,12 +86,12 @@ cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=build/conan_toolchain.cmake \
 ## Project layout
 
 ```text
-src/core/        documents, rendering, theme, policies, extension interfaces
+src/core/        documents, rendering, layout, settings, theme, policies, extension interfaces
 src/extensions/  built-in extension: GitHub Markdown light/dark CSS assets
 src/widgets/     Explorer, Preview and Source panels
-src/ui/          main window and menus
+src/ui/          main window, layout, menus, dialogs and icon provider
 src/app/         composition root (Application)
-resources/       preview shell and script, vendored CSS, third-party notices
+resources/       preview shell and script, vendored CSS, own icons, third-party notices
 tests/           Qt Test suites, one executable per tst_*.cpp
 docs/            constitution, ADRs, PRD, Tech Spec, plan
 ```

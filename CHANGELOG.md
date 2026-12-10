@@ -9,6 +9,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Layout feature `mvp-reader-3-layout`: `LayoutState` with `PanelId`,
+  `LayoutMode`, per-panel sizes and pure `visiblePanels`, `swapPreviewSource`,
+  `withMode`, `defaultLayout` and order validation functions (`trimark_core`).
+- `LayoutManager` (`trimark_ui`) that arranges the existing panel widgets with
+  `QSplitter::insertWidget` without recreating them, hides panels per mode and
+  restores each panel's own size; layout actions form one exclusive
+  `QActionGroup`.
+- File (Open Folder, Reload, Exit), View (single, two and three panel, Swap,
+  Reset Layout), Settings (Preferences) and Help (About) menus plus a toolbar,
+  with the shortcuts of the shared architecture and platform fallbacks
+  (Refresh plus Ctrl+R, Ctrl+1 to Ctrl+6).
+- `SettingsManager` (`trimark_core`) as the only `QSettings` user: typed getters
+  and setters, validated reads, injected backend; window geometry, maximized
+  state, layout, last folder, theme, auto-save delay and preview debounce.
+- `PreferencesDialog` for panel order, theme, auto-save delay (500–60000 ms) and
+  preview debounce (300–500 ms) with immediate effect, and `AboutDialog` with
+  the TriMark, Qt and cmark-gfm versions and the third-party notices as a Qt
+  resource.
+- `IconProvider` backed by a `QIconEngine` that renders TriMark's own SVGs from
+  `resources/icons/` with `currentColor` substituted from the palette at paint
+  time and the requested device pixel ratio.
+- Extension commands registered in `ExtensionRegistry` appear as actions in an
+  "Extensions" menu.
+- Reload, Exit and closing the window ask "Discard unsaved changes…?" with
+  Cancel as the default; the confirmation is injectable, so tests never block.
+- Qt Test suites for layout state, layout manager, settings manager,
+  preferences dialog, icon provider and the extended main window (layout,
+  menus, shortcuts, About, extension menu, preferences, confirmation, session
+  restore).
+
 - Three-panel MVP main window (`Explorer | Preview | Source`) with an
   "Open Folder" action and the `Application` composition root.
 - `ExplorerWidget` and `MarkdownFileFilterProxy`: asynchronous folder opening,

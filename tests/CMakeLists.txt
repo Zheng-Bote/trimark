@@ -23,6 +23,15 @@ function(trimark_add_widget_test test_name)
   set_tests_properties(${test_name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endfunction()
 
+function(trimark_add_ui_test test_name)
+  qt_add_executable(${test_name} ${test_name}.cpp)
+  target_link_libraries(${test_name} PRIVATE trimark_ui Qt6::Test Qt6::Widgets)
+  trimark_set_warnings(${test_name})
+  set_target_properties(${test_name} PROPERTIES MACOSX_BUNDLE OFF)
+  add_test(NAME ${test_name} COMMAND ${test_name})
+  set_tests_properties(${test_name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endfunction()
+
 # WebEngine tests run headless: offscreen platform plus Chromium headless flags.
 function(trimark_add_webengine_test test_name)
   qt_add_executable(${test_name} ${test_name}.cpp)
@@ -46,10 +55,16 @@ trimark_add_test(tst_linkpolicy)
 trimark_add_test(tst_renderscheduler)
 trimark_add_test(tst_extensionregistry)
 trimark_add_test(tst_thememanager)
+trimark_add_test(tst_layoutstate)
+trimark_add_test(tst_settingsmanager)
 
 trimark_add_widget_test(tst_markdownfilefilterproxy)
 trimark_add_widget_test(tst_sourceeditorwidget)
 trimark_add_widget_test(tst_previewschemehandler)
+
+trimark_add_ui_test(tst_layoutmanager)
+trimark_add_ui_test(tst_preferencesdialog)
+trimark_add_ui_test(tst_iconprovider)
 
 trimark_add_webengine_test(tst_previewpage)
 trimark_add_webengine_test(tst_previewwidget)

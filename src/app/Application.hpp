@@ -6,6 +6,7 @@
 #pragma once
 
 #include "core/DocumentManager.hpp"
+#include "core/LayoutState.hpp"
 #include "core/RenderScheduler.hpp"
 #include "core/ThemeManager.hpp"
 #include "core/extensions/ExtensionRegistry.hpp"
@@ -13,6 +14,12 @@
 #include <QObject>
 
 #include <memory>
+
+class QSettings;
+
+namespace trimark::core {
+class SettingsManager;
+} // namespace trimark::core
 
 namespace trimark::ui {
 class MainWindow;
@@ -24,14 +31,20 @@ namespace trimark::app {
  * @brief Composition root of TriMark.
  *
  * Creates the core managers, registers the built-in extensions, builds the
- * render pipeline and owns the main window. The main window is declared last,
- * so it is destroyed first and never outlives the objects it references.
+ * render pipeline and owns the main window. It restores window geometry, the
+ * layout, the theme preference and the last folder from the settings and
+ * reopens that folder if it still exists. The main window is declared last, so
+ * it is destroyed first and never outlives the objects it references.
  */
 class Application final : public QObject {
     Q_OBJECT
 
 public:
-    explicit Application(QObject* parent = nullptr);
+    /**
+     * @param settings backend to use; nullptr creates the platform settings.
+     *        Tests pass their own QSettings on a temporary file.
+     */
+    explicit Application(QSettings* settings = nullptr, QObject* parent = nullptr);
     ~Application() override;
 
     Application(const Application&) = delete;
@@ -40,13 +53,23 @@ public:
     [[nodiscard]] ui::MainWindow* mainWindow() const noexcept;
     /** @brief Document manager that owns the current document. */
     [[nodiscard]] core::DocumentManager& documentManager() noexcept;
+    /** @brief Theme manager; the preference comes from the settings. */
+    [[nodiscard]] core::ThemeManager& themeManager() noexcept;
+    /** @brief Render scheduler; the debounce comes from the settings. */
+    [[nodiscard]] core::RenderScheduler& renderScheduler() noexcept;
+    [[nodiscard]] core::SettingsManager& settingsManager() noexcept;
+
+    /** @brief Shows the window, applying the restored layout to its real size. */
     void show();
 
 private:
+    std::unique_ptr<core::SettingsManager> settingsManager_;
     core::DocumentManager documentManager_;
     core::RenderScheduler renderScheduler_;
     core::ThemeManager themeManager_;
     core::ExtensionRegistry extensionRegistry_;
+    core::LayoutState startLayout_;
+    bool startMaximized_{false};
     std::unique_ptr<ui::MainWindow> mainWindow_;
 };
 

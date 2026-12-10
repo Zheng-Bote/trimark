@@ -1,0 +1,232 @@
+/**
+ * SPDX-License-Identifier: Apache-2.0
+ * @file SettingsManager.cpp
+ * @brief Implementation of the typed, validated settings access.
+ */
+#include "core/SettingsManager.hpp"
+
+#include <QMetaType>
+#include <QSettings>
+#include <QVariant>
+
+#include <algorithm>
+
+namespace trimark::core {
+
+namespace {
+
+constexpr auto kWindowGeometryKey = "window/geometry";
+constexpr auto kWindowMaximizedKey = "window/maximized";
+constexpr auto kLayoutModeKey = "layout/mode";
+constexpr auto kLayoutOrderKey = "layout/order";
+constexpr auto kLayoutSizesPrefix = "layout/sizes/";
+constexpr auto kLastFolderKey = "session/lastFolder";
+constexpr auto kThemeKey = "appearance/theme";
+constexpr auto kAutoSaveDelayKey = "editor/autosaveDelayMs";
+constexpr auto kPreviewDebounceKey = "preview/debounceMs";
+constexpr auto kSettingsVersionKey = "settings/version";
+
+constexpr int kSettingsVersion = 1;
+/** @brief Upper bound that rejects typos such as a wrong unit in a stored size. */
+constexpr int kMaxPanelSize = 100000;
+
+[[nodiscard]] QString themePreferenceToString(ThemePreference preference)
+{
+    switch (preference) {
+    case ThemePreference::System:
+        return QStringLiteral("system");
+    case ThemePreference::Light:
+        return QStringLiteral("light");
+    case ThemePreference::Dark:
+        return QStringLiteral("dark");
+    }
+    return QStringLiteral("system");
+}
+
+[[nodiscard]] ThemePreference themePreferenceFromString(const QString& name)
+{
+    if (name == QStringLiteral("light")) {
+        return ThemePreference::Light;
+    }
+    if (name == QStringLiteral("dark")) {
+        return ThemePreference::Dark;
+    }
+    return ThemePreference::System;
+}
+
+[[nodiscard]] bool readBool(const QSettings& settings, const char* key, bool fallback)
+{
+    const QVariant value = settings.value(QString::fromLatin1(key));
+    if (value.typeId() == QMetaType::Bool) {
+        return value.toBool();
+    }
+    const QString text = value.toString().trimmed();
+    if (text.compare(QStringLiteral("true"), Qt::CaseInsensitive) == 0
+        || text.compare(QStringLiteral("1"), Qt::CaseInsensitive) == 0) {
+        return true;
+    }
+    if (text.compare(QStringLiteral("false"), Qt::CaseInsensitive) == 0
+        || text.compare(QStringLiteral("0"), Qt::CaseInsensitive) == 0) {
+        return false;
+    }
+    return fallback;
+}
+
+[[nodiscard]] int readInRange(const QSettings& settings,
+                              const char* key,
+                              int minimum,
+                              int maximum,
+                              int fallback)
+{
+    bool ok = false;
+    const int value = settings.value(QString::fromLatin1(key)).toInt(&ok);
+    if (!ok || value < minimum || value > maximum) {
+        return fallback;
+    }
+    return value;
+}
+
+} // namespace
+
+SettingsManager::SettingsManager()
+    : owned_(std::make_unique<QSettings>())
+    , settings_(owned_.get())
+{
+    ensureSettingsVersion();
+}
+
+SettingsManager::SettingsManager(QSettings& settings)
+    : settings_(&settings)
+{
+    ensureSettingsVersion();
+}
+
+SettingsManager::~SettingsManager() = default;
+
+void SettingsManager::ensureSettingsVersion()
+{
+    if (!settings_->contains(QString::fromLatin1(kSettingsVersionKey))) {
+        settings_->setValue(QString::fromLatin1(kSettingsVersionKey), kSettingsVersion);
+    }
+}
+
+QSettings& SettingsManager::settings() const noexcept
+{
+    return *settings_;
+}
+
+QByteArray SettingsManager::windowGeometry() const
+{
+    return settings_->value(QString::fromLatin1(kWindowGeometryKey)).toByteArray();
+}
+
+void SettingsManager::setWindowGeometry(const QByteArray& geometry)
+{
+    settings_->setValue(QString::fromLatin1(kWindowGeometryKey), geometry);
+}
+
+bool SettingsManager::windowMaximized() const
+{
+    return readBool(*settings_, kWindowMaximizedKey, false);
+}
+
+void SettingsManager::setWindowMaximized(bool maximized)
+{
+    settings_->setValue(QString::fromLatin1(kWindowMaximizedKey), maximized);
+}
+
+LayoutState SettingsManager::layout() const
+{
+    LayoutState state = defaultLayout();
+
+    const std::optional<LayoutMode> mode =
+        layoutModeFromString(settings_->value(QString::fromLatin1(kLayoutModeKey)).toString());
+    if (mode.has_value()) {
+        state.mode = *mode;
+    }
+
+    const std::optional<std::array<PanelId, 3>> order =
+        orderFromStrings(settings_->value(QString::fromLatin1(kLayoutOrderKey)).toStringList());
+    if (order.has_value()) {
+        state.order = *order;
+    }
+
+    for (const PanelId panel : {PanelId::Explorer, PanelId::Preview, PanelId::Source}) {
+        const QString key =
+            QString::fromLatin1(kLayoutSizesPrefix) + panelIdToString(panel);
+        bool ok = false;
+        const int size = settings_->value(key).toInt(&ok);
+        if (!ok || size <= 0 || size > kMaxPanelSize) {
+            // The three sizes are one relative weighting; mixing a default
+            // weight with pixel widths would shrink or blow up a single panel.
+            state.sizes = defaultLayout().sizes;
+            break;
+        }
+        state.sizes[panel] = size;
+    }
+    return state;
+}
+
+void SettingsManager::setLayout(const LayoutState& state)
+{
+    settings_->setValue(QString::fromLatin1(kLayoutModeKey), layoutModeToString(state.mode));
+    settings_->setValue(QString::fromLatin1(kLayoutOrderKey), orderToStrings(state.order));
+    for (const PanelId panel : {PanelId::Explorer, PanelId::Preview, PanelId::Source}) {
+        const auto found = state.sizes.find(panel);
+        const int size = found == state.sizes.end() ? defaultPanelSize(panel) : found->second;
+        settings_->setValue(QString::fromLatin1(kLayoutSizesPrefix) + panelIdToString(panel),
+                            size);
+    }
+}
+
+QString SettingsManager::lastFolder() const
+{
+    return settings_->value(QString::fromLatin1(kLastFolderKey)).toString();
+}
+
+void SettingsManager::setLastFolder(const QString& path)
+{
+    settings_->setValue(QString::fromLatin1(kLastFolderKey), path);
+}
+
+ThemePreference SettingsManager::themePreference() const
+{
+    return themePreferenceFromString(
+        settings_->value(QString::fromLatin1(kThemeKey)).toString());
+}
+
+void SettingsManager::setThemePreference(ThemePreference preference)
+{
+    settings_->setValue(QString::fromLatin1(kThemeKey), themePreferenceToString(preference));
+}
+
+int SettingsManager::autoSaveDelayMs() const
+{
+    return readInRange(*settings_, kAutoSaveDelayKey, kAutoSaveDelayMin, kAutoSaveDelayMax,
+                       kAutoSaveDelayDefault);
+}
+
+void SettingsManager::setAutoSaveDelayMs(int milliseconds)
+{
+    settings_->setValue(QString::fromLatin1(kAutoSaveDelayKey),
+                        std::clamp(milliseconds, kAutoSaveDelayMin, kAutoSaveDelayMax));
+}
+
+int SettingsManager::previewDebounceMs() const
+{
+    return readInRange(*settings_, kPreviewDebounceKey, kPreviewDebounceMin,
+                       kPreviewDebounceMax, kPreviewDebounceDefault);
+}
+
+void SettingsManager::setPreviewDebounceMs(int milliseconds)
+{
+    settings_->setValue(QString::fromLatin1(kPreviewDebounceKey),
+                        std::clamp(milliseconds, kPreviewDebounceMin, kPreviewDebounceMax));
+}
+
+void SettingsManager::sync()
+{
+    settings_->sync();
+}
+
+} // namespace trimark::core
