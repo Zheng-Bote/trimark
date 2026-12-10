@@ -38,6 +38,8 @@ public:
     Application& operator=(const Application&) = delete;
 
     [[nodiscard]] ui::MainWindow* mainWindow() const noexcept;
+    /** @brief Document manager that owns the current document. */
+    [[nodiscard]] core::DocumentManager& documentManager() noexcept;
     void show();
 
 private:

@@ -63,7 +63,12 @@ MainWindow::MainWindow(core::DocumentManager& documentManager,
     connect(&documentManager_, &core::DocumentManager::documentLoaded, this,
             &MainWindow::handleDocumentLoaded);
     connect(&documentManager_, &core::DocumentManager::loadFailed, this,
-            [this](const QString& message) { statusBar()->showMessage(message, 5000); });
+            [this](const QString& message) {
+                // A failed load keeps the previous document (or none) current;
+                // the explorer mirrors that so clicking the file again retries.
+                explorer_->setActivePath(documentManager_.currentPath());
+                statusBar()->showMessage(message, 5000);
+            });
     connect(&renderScheduler_, &core::RenderScheduler::rendered, this,
             &MainWindow::handleRendered);
     connect(&themeManager_, &core::ThemeManager::themeChanged, this,
@@ -162,6 +167,7 @@ void MainWindow::handleDocumentLoaded(const core::Document& document)
 {
     sourceEditor_->setText(document.text);
     sourceEditor_->setReadOnly(document.readOnly);
+    explorer_->setActivePath(document.path);
 
     if (rootPath_.isEmpty()) {
         rootPath_ = QFileInfo(document.path).absolutePath();

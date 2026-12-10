@@ -62,6 +62,12 @@ void ExplorerWidget::openFolder(const QString& path)
     const QModelIndex sourceRoot = model_->setRootPath(absolute);
     proxy_->sort(0, Qt::AscendingOrder);
     view_->setRootIndex(proxy_->mapFromSource(sourceRoot));
+    activePath_.clear();
+}
+
+void ExplorerWidget::setActivePath(const QString& path)
+{
+    activePath_ = path.isEmpty() ? QString() : QFileInfo(path).absoluteFilePath();
 }
 
 QTreeView* ExplorerWidget::view() const noexcept
@@ -89,10 +95,10 @@ void ExplorerWidget::activateIndex(const QModelIndex& proxyIndex)
         return;
     }
     const QString path = model_->filePath(sourceIndex);
-    if (path.isEmpty() || path == lastActivatedPath_) {
+    if (path.isEmpty() || path == activePath_) {
         return;
     }
-    lastActivatedPath_ = path;
+    activePath_ = path;
     Q_EMIT fileActivated(path);
 }
 

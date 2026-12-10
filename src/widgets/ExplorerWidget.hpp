@@ -23,7 +23,8 @@ class MarkdownFileFilterProxy;
  * rows asynchronously, so a folder with thousands of files does not block the
  * GUI thread. A Markdown file opens on a single click and on activation; plain
  * arrow-key navigation never opens it. fileActivated is emitted at most once per
- * user action and not again for the path that was opened last.
+ * user action and not again for the document that is already open; the owner
+ * keeps that path in sync through setActivePath().
  */
 class ExplorerWidget final : public QWidget {
     Q_OBJECT
@@ -32,8 +33,17 @@ public:
     explicit ExplorerWidget(QWidget* parent = nullptr);
     ~ExplorerWidget() override;
 
-    /** @brief Shows @p path as the new root folder. */
+    /** @brief Shows @p path as the new root folder and forgets the active file. */
     void openFolder(const QString& path);
+
+    /**
+     * @brief Sets the document that is actually open in the window.
+     *
+     * A click on that path is not announced again. The window updates this on
+     * every successful load and after a failed load with the path that is still
+     * current, so returning from a preview link or retrying a failed load works.
+     */
+    void setActivePath(const QString& path);
 
     [[nodiscard]] QTreeView* view() const noexcept;
     [[nodiscard]] QFileSystemModel* fileSystemModel() const noexcept;
@@ -48,7 +58,7 @@ private:
     QFileSystemModel* model_;
     MarkdownFileFilterProxy* proxy_;
     QTreeView* view_;
-    QString lastActivatedPath_;
+    QString activePath_;
 };
 
 } // namespace trimark::widgets

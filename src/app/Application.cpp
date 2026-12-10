@@ -30,6 +30,11 @@ ui::MainWindow* Application::mainWindow() const noexcept
     return mainWindow_.get();
 }
 
+core::DocumentManager& Application::documentManager() noexcept
+{
+    return documentManager_;
+}
+
 void Application::show()
 {
     if (mainWindow_) {

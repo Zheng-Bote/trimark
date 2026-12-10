@@ -4,6 +4,7 @@
  * @brief Tests for the MVP wiring of explorer, source and preview.
  */
 #include "app/Application.hpp"
+#include "core/DocumentManager.hpp"
 #include "ui/MainWindow.hpp"
 #include "widgets/ExplorerWidget.hpp"
 #include "widgets/MarkdownFileFilterProxy.hpp"
@@ -15,10 +16,12 @@
 #include <QApplication>
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QModelIndex>
 #include <QPlainTextEdit>
 #include <QSignalSpy>
+#include <QStatusBar>
 #include <QString>
 #include <QTemporaryDir>
 #include <QTest>
@@ -38,9 +41,12 @@ private Q_SLOTS:
     void opensFolderAndFiltersMarkdown();
     void selectingFileLoadsSourceAndPreview();
     void reselectingOpenFileKeepsUnsavedEdits();
+    void reopeningFileAfterPreviewLinkLoadsItAgain();
+    void failedLoadRetriesOnSameFile();
 
 private:
     [[nodiscard]] QModelIndex indexOfFile(const QString& fileName) const;
+    void clickFile(const QString& fileName);
 
     std::unique_ptr<QTemporaryDir> dir_;
     std::unique_ptr<trimark::app::Application> application_;
@@ -57,6 +63,10 @@ void TestMainWindow::init()
     markdown_ = root + QStringLiteral("/note.md");
     QVERIFY(trimark::test::writeFile(markdown_,
                                      QByteArray("# Hello\n\nWorld\n")));
+    QVERIFY(trimark::test::writeFile(root + QStringLiteral("/a.md"),
+                                     QByteArray("# A\n")));
+    QVERIFY(trimark::test::writeFile(root + QStringLiteral("/b.md"),
+                                     QByteArray("# B\n")));
     QVERIFY(trimark::test::writeFile(root + QStringLiteral("/ignore.txt"),
                                      QByteArray("text\n")));
 
@@ -83,6 +93,17 @@ QModelIndex TestMainWindow::indexOfFile(const QString& fileName) const
         }
     }
     return {};
+}
+
+void TestMainWindow::clickFile(const QString& fileName)
+{
+    trimark::widgets::ExplorerWidget* explorer = application_->mainWindow()->explorer();
+    const QModelIndex index = indexOfFile(fileName);
+    QVERIFY(index.isValid());
+    const QRect rect = explorer->view()->visualRect(index);
+    QVERIFY(rect.isValid());
+    QTest::mouseClick(explorer->view()->viewport(), Qt::LeftButton, Qt::NoModifier,
+                      rect.center());
 }
 
 // mvp-reader-2-preview AC-1: Open Folder shows sub-directories and Markdown files only.
@@ -144,10 +165,66 @@ void TestMainWindow::reselectingOpenFileKeepsUnsavedEdits()
     QVERIFY(edited.endsWith(QStringLiteral("unsaved")));
 
     // Neither a direct open nor an explorer activation reloads the open file.
+    QSignalSpy loaded(&application_->documentManager(),
+                      &trimark::core::DocumentManager::documentLoaded);
     window->openFile(markdown_);
     Q_EMIT window->explorer()->view()->activated(index);
-    QTest::qWait(100);
+    QCoreApplication::processEvents();
+    QCOMPARE(loaded.count(), 0);
     QCOMPARE(window->sourceEditor()->text(), edited);
+}
+
+// mvp-reader-2-preview AC-2: after a preview link, the explorer still opens the previous file.
+void TestMainWindow::reopeningFileAfterPreviewLinkLoadsItAgain()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    QTRY_VERIFY_WITH_TIMEOUT(indexOfFile(QStringLiteral("a.md")).isValid(), 20000);
+
+    clickFile(QStringLiteral("a.md"));
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# A\n"));
+
+    // A preview link goes through MainWindow::openFile, not through the explorer.
+    window->openFile(dir_->path() + QStringLiteral("/b.md"));
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# B\n"));
+
+    // Clicking a.md again must announce it even though that path was opened before.
+    QSignalSpy activated(window->explorer(), &trimark::widgets::ExplorerWidget::fileActivated);
+    clickFile(QStringLiteral("a.md"));
+    QTRY_COMPARE(activated.count(), 1);
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# A\n"));
+}
+
+// mvp-reader-2-preview AC-2: a failed load does not block retrying the same file.
+void TestMainWindow::failedLoadRetriesOnSameFile()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    const QString locked = dir_->path() + QStringLiteral("/locked.md");
+    QVERIFY(trimark::test::writeFile(locked, QByteArray("# locked\n")));
+
+    window->openFolder(dir_->path());
+    QTRY_VERIFY_WITH_TIMEOUT(indexOfFile(QStringLiteral("locked.md")).isValid(), 20000);
+
+    QVERIFY(QFile::setPermissions(locked, QFileDevice::Permissions()));
+    QFile probe(locked);
+    if (probe.open(QIODevice::ReadOnly)) {
+        probe.close();
+        QFile::setPermissions(locked, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+        QSKIP("cannot make the fixture unreadable on this platform");
+    }
+
+    QSignalSpy activated(window->explorer(), &trimark::widgets::ExplorerWidget::fileActivated);
+    clickFile(QStringLiteral("locked.md"));
+    QTRY_COMPARE(activated.count(), 1);
+
+    // loadFailed resets the explorer's active path to the document that is
+    // still open (none here), so clicking the same file retries the load.
+    QTRY_VERIFY_WITH_TIMEOUT(
+        window->statusBar()->currentMessage().contains(QStringLiteral("locked.md")), 10000);
+    clickFile(QStringLiteral("locked.md"));
+    QTRY_COMPARE(activated.count(), 2);
+
+    QFile::setPermissions(locked, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
 }
 
 int main(int argc, char* argv[])
