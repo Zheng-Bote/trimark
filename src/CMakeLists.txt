@@ -26,8 +26,12 @@ qt_add_library(
   core/RenderPipeline.cpp
   core/RenderScheduler.cpp
   core/ThemeManager.cpp
+  core/LayoutState.cpp
+  core/SettingsManager.cpp
+  core/BuildInfo.cpp
   core/extensions/ExtensionRegistry.cpp)
-target_include_directories(trimark_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(trimark_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
+                           PRIVATE ${PROJECT_BINARY_DIR}/generated)
 target_link_libraries(
   trimark_core
   PUBLIC Qt6::Core Qt6::Gui Qt6::Concurrent
