@@ -41,7 +41,8 @@ trimark_set_warnings(trimark_core)
 set_target_properties(trimark_core PROPERTIES AUTOMOC ON)
 
 # --- trimark_extensions -----------------------------------------------------
-qt_add_library(trimark_extensions STATIC extensions/GithubThemeAssets.cpp)
+qt_add_library(trimark_extensions STATIC extensions/GithubThemeAssets.cpp
+                                          extensions/FrontmatterExtension.cpp)
 target_link_libraries(trimark_extensions PUBLIC trimark_core Qt6::Core Qt6::Gui)
 trimark_set_warnings(trimark_extensions)
 set_target_properties(trimark_extensions PROPERTIES AUTOMOC ON)
