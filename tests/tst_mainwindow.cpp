@@ -372,8 +372,14 @@ void TestMainWindow::menusAndShortcutsFollowTheSpecification()
 
     QVERIFY(action("actionOpenFolder") != nullptr);
     QVERIFY(!action("actionOpenFolder")->shortcut().isEmpty());
+    QVERIFY(action("actionExit") != nullptr);
     QVERIFY(!action("actionExit")->shortcut().isEmpty());
+    QCOMPARE(action("actionExit")->menuRole(), QAction::QuitRole);
+    QVERIFY(action("actionPreferences") != nullptr);
     QVERIFY(!action("actionPreferences")->shortcut().isEmpty());
+    QCOMPARE(action("actionPreferences")->menuRole(), QAction::PreferencesRole);
+    QVERIFY(action("actionAbout") != nullptr);
+    QCOMPARE(action("actionAbout")->menuRole(), QAction::AboutRole);
     QVERIFY(action("actionReload")->shortcuts().contains(QKeySequence(QStringLiteral("Ctrl+R"))));
 
     QCOMPARE(action("actionExplorerOnly")->shortcut(), QKeySequence(QStringLiteral("Ctrl+1")));

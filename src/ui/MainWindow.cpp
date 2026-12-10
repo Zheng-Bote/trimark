@@ -170,6 +170,7 @@ void MainWindow::createActions()
 
     exitAction_ = new QAction(tr("E&xit"), this);
     exitAction_->setObjectName(QStringLiteral("actionExit"));
+    exitAction_->setMenuRole(QAction::QuitRole);
     exitAction_->setShortcut(
         standardShortcut(QKeySequence::Quit, QKeySequence(QStringLiteral("Ctrl+Q"))));
     connect(exitAction_, &QAction::triggered, this, &QWidget::close);
@@ -215,12 +216,14 @@ void MainWindow::createActions()
     preferencesAction_ = new QAction(IconProvider::icon(IconId::Settings), tr("&Preferences…"),
                                      this);
     preferencesAction_->setObjectName(QStringLiteral("actionPreferences"));
+    preferencesAction_->setMenuRole(QAction::PreferencesRole);
     preferencesAction_->setShortcut(standardShortcut(QKeySequence::Preferences,
                                                      QKeySequence(QStringLiteral("Ctrl+,"))));
     connect(preferencesAction_, &QAction::triggered, this, &MainWindow::showPreferences);
 
     aboutAction_ = new QAction(tr("&About TriMark"), this);
     aboutAction_->setObjectName(QStringLiteral("actionAbout"));
+    aboutAction_->setMenuRole(QAction::AboutRole);
     connect(aboutAction_, &QAction::triggered, this, [this] {
         AboutDialog dialog(this);
         dialog.exec();
