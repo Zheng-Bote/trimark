@@ -230,10 +230,12 @@ bool PreviewWidget::watchesDropTarget(QWidget* widget) const
 
 bool PreviewWidget::eventFilter(QObject* watched, QEvent* event)
 {
-    if (event->type() == QEvent::ChildAdded || event->type() == QEvent::ChildPolished) {
-        auto* childEvent = static_cast<QChildEvent*>(event);
-        if (auto* child = qobject_cast<QWidget*>(childEvent->child())) {
-            watchDropTarget(child);
+    // ChildPolished is sent once the child is fully constructed, so the cast is
+    // safe (qobject_cast on ChildAdded would be a lie; clazy flags it).
+    if (event->type() == QEvent::ChildPolished) {
+        QObject* child = static_cast<QChildEvent*>(event)->child();
+        if (child->isWidgetType()) {
+            watchDropTarget(static_cast<QWidget*>(child));
         }
     }
 
