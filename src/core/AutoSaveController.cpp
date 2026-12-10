@@ -42,6 +42,11 @@ void AutoSaveController::resume()
     paused_ = false;
 }
 
+void AutoSaveController::cancelPending()
+{
+    timer_.stop();
+}
+
 bool AutoSaveController::isPaused() const noexcept
 {
     return paused_;
@@ -59,7 +64,14 @@ int AutoSaveController::interval() const noexcept
 
 void AutoSaveController::handleTimeout()
 {
-    if (paused_ || documentManager_.isSaveInFlight()) {
+    if (paused_) {
+        return;
+    }
+    if (documentManager_.isSaveInFlight()) {
+        // Rule 8: do not stall; retry once the running save has finished.
+        if (documentManager_.isDirty()) {
+            timer_.start();
+        }
         return;
     }
     if (documentManager_.currentPath().isEmpty() || documentManager_.current().readOnly) {

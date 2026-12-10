@@ -32,6 +32,8 @@ public:
     void schedule();
     void pause();
     void resume();
+    /** @brief Stops a pending save without changing the paused state. */
+    void cancelPending();
     [[nodiscard]] bool isPaused() const noexcept;
 
     /**
