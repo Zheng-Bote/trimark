@@ -19,7 +19,7 @@ Layers and targets (constitution, Architecture rules 1–3):
 | `trimark_app` (static lib) | `src/app/**` | + Widgets | composition root `Application`; links `trimark_ui`, `trimark_widgets`, `trimark_extensions`, `trimark_core` |
 | `TriMark` (executable) | `src/main.cpp` | + WebEngineCore (scheme registration) | links `trimark_app` only; everything else comes transitively through the `PUBLIC` links of the libraries |
 
-Each target links the Qt modules its **public headers** use as `PUBLIC`, and nothing it does not use (no WebEngine in `trimark_ui`/`trimark_app`). Qt resources belong to the target that owns them: the GitHub CSS to `trimark_extensions`, `shell.html`/`preview.js` to `trimark_widgets`. The split into static libraries lets the linker enforce the one-way layering and lets each GUI layer be tested on its own.
+Each target links the Qt modules its **public headers** use as `PUBLIC`, and nothing it does not use (no WebEngine in `trimark_ui`/`trimark_app`). Qt resources belong to the target that owns them: the GitHub CSS to `trimark_extensions`, `shell.html`/`preview.js` to `trimark_widgets`, icons and `THIRD_PARTY_NOTICES.md` to `trimark_ui` (`UiResources`: registers the static library's resources exactly once, `std::call_once`). The split into static libraries lets the linker enforce the one-way layering and lets each GUI layer be tested on its own.
 
 ```mermaid
 flowchart LR
@@ -80,6 +80,7 @@ src/
 │   ├── RenderScheduler.{hpp,cpp}  debounce + own QThreadPool + generation counter
 │   ├── LayoutState.{hpp,cpp}      PanelId, LayoutMode, order, per-panel sizes; pure functions + (de)serialisation
 │   ├── SettingsManager.{hpp,cpp}  typed, validated access to QSettings
+│   ├── BuildInfo.{hpp,cpp}        TriMark, Qt and cmark-gfm versions (keeps rz_config/cmark out of the UI layer)
 │   ├── ThemeManager.{hpp,cpp}     ThemePreference + QStyleHints::colorScheme -> effective Theme
 │   ├── ResourcePolicy.{hpp,cpp}   which local images the preview may load: document dir + sub-dirs (ADR 0003)
 │   ├── LinkPolicy.{hpp,cpp}       classify URLs: external / local Markdown / in-page / blocked
@@ -104,7 +105,8 @@ src/
     ├── LayoutManager.{hpp,cpp}    applies LayoutState to one QSplitter
     ├── PreferencesDialog.{hpp,cpp}
     ├── AboutDialog.{hpp,cpp}      versions + third-party notices
-    └── IconProvider.{hpp,cpp}     QIconEngine rendering bundled SVGs with the current palette
+    ├── IconProvider.{hpp,cpp}     QIconEngine rendering bundled SVGs with the current palette
+    └── UiResources.{hpp,cpp}      registers the icons and notices of trimark_ui once
 resources/                         added with qt_add_resources (or a .qrc with AUTORCC)
 ├── preview/shell.html, preview/preview.js
 ├── css/github-markdown-light.css, css/github-markdown-dark.css   (github-markdown-css, MIT)
@@ -163,8 +165,8 @@ cmark-gfm's safe mode empties `javascript:`, `vbscript:`, `file:` and `data:` UR
 
 - `LayoutState { LayoutMode mode; std::array<PanelId,3> order; std::map<PanelId,int> sizes; }`. Visible panels for a mode: ExplorerOnly / PreviewOnly / SourceOnly → one; `PreviewSource` → Preview + Source; `All` → three. They are laid out in `order`.
 - Sizes are stored **per panel** (not per splitter index), so reordering keeps each panel's width; hidden panels keep their last size.
-- Pure functions: `visiblePanels(state)`, `swapPreviewSource(state)` (exchanges the positions of Preview and Source in `order`; in PreviewOnly ↔ SourceOnly it switches the mode; in ExplorerOnly no change), `withMode(state, mode)`, `defaultLayout()` (mode `All`, order Explorer, Preview, Source, sizes 20 % / 40 % / 40 %), `isValidOrder(order)`.
-- `LayoutManager::apply(state)`: for each `PanelId` in `order`, `splitter->insertWidget(i, panel)` (moves existing widgets, never recreates), `setVisible` per mode, then sizes of the visible panels. Before a change it reads `splitter->sizes()` back into `sizes` for the visible panels. "Reset Layout" applies `defaultLayout()`.
+- Pure functions: `visiblePanels(state)`, `swapPreviewSource(state)` (in `PreviewSource` and `All` it exchanges the positions of Preview and Source in `order`; in PreviewOnly ↔ SourceOnly it switches **only** the mode and leaves `order` unchanged; in ExplorerOnly nothing changes), `withMode(state, mode)`, `defaultLayout()` (mode `All`, order Explorer, Preview, Source, sizes 20 % / 40 % / 40 %), `isValidOrder(order)`.
+- `LayoutManager::apply(state)`: for each `PanelId` in `order`, `splitter->insertWidget(i, panel)` (moves existing widgets, never recreates), `setVisible` per mode, then sizes of the visible panels. Before a change it reads `splitter->sizes()` back into `sizes` for the visible panels — but only when at least two panels are visible (a single panel has no split), and scaled so that the visible panels keep their previous sum (`size * oldVisibleSum / capturedSum`). This keeps a manual split between the visible panels while hidden panels keep their stored width exactly; switching 3 → 2 → 3 or 3 → 1 → 3 any number of times restores the original widths (± rounding). Stored sizes are relative weights; `apply` scales them to the splitter width. If any stored `layout/sizes/<panel>` value is invalid, all three fall back to `defaultLayout()` sizes. "Reset Layout" applies `defaultLayout()`.
 - `LayoutState` and its pure functions live in `src/core` (no widgets); `LayoutManager` lives in `src/ui` and owns no panels — it only arranges the panel widgets that `MainWindow` owns. The layout actions (Explorer/Preview/Source only, Two Panel, Three Panel) are one exclusive `QActionGroup`, checked according to the current mode.
 
 ### Menus, settings and dialogs
@@ -174,7 +176,7 @@ cmark-gfm's safe mode empties `javascript:`, `vbscript:`, `file:` and `data:` UR
 - **Start-up:** `Application` restores window geometry and maximized state, the layout and the theme preference; it reopens `session/lastFolder` if that directory still exists (no file is reopened). On close, `MainWindow` writes geometry, maximized state, layout (mode, order, per-panel sizes) and the last folder.
 - `SettingsManager` (`src/core`) is the only class that touches `QSettings`; it offers typed getters and setters, validates every read (out of range, unknown enum string, an order that is not a permutation → default) and is injected, never global. Its constructor takes the `QSettings` to use, so tests pass their own instance.
 - **PreferencesDialog** edits panel order (three combo boxes or a reorderable list that only allows permutations), theme, auto-save delay and preview debounce with range-limited inputs. Changes apply immediately: order → `LayoutManager`, theme → `ThemeManager::setPreference`, debounce → `RenderScheduler::setDebounceInterval`; the auto-save delay is stored now and used by `AutoSaveController` from `mvp-reader-4-persistence`.
-- **AboutDialog** shows TriMark version (`rz_config.hpp`), Qt version (`qVersion()`), cmark-gfm version (`cmark_version_string()`) and the content of `resources/licenses/THIRD_PARTY_NOTICES.md` (embedded as a Qt resource, shown read-only).
+- **AboutDialog** shows the versions from `core::BuildInfo` (TriMark from `rz_config.hpp`, Qt from `qVersion()`, cmark-gfm from `cmark_version_string()`) and the content of `resources/licenses/THIRD_PARTY_NOTICES.md` (embedded as a Qt resource, shown read-only).
 - **Platform menu roles:** Exit, Preferences and About carry `QAction::QuitRole`, `PreferencesRole` and `AboutRole`. On macOS Qt moves them into the application menu (platform convention, Cmd+Q, Cmd+,); on Linux and Windows they stay in File, Settings and Help as the PRD names them. Tests check the actions (text, shortcut, role, trigger), not their menu on macOS.
 - **Extensions menu:** created only if at least one `Command` is registered; one `QAction` per command (text, icon via `IconProvider` if the name is known, shortcut), triggering `Command::trigger`.
 - **Icons:** own SVG files under `resources/icons/` (drawn for TriMark, Apache-2.0 like the project, `fill`/`stroke` = `currentColor`); no third-party icon sets.
@@ -238,7 +240,7 @@ struct Command { QString id; QString text; QString iconName; QKeySequence shortc
 | Two Panel / Three Panel | Ctrl+4 / Ctrl+5 |
 | Swap | Ctrl+6 |
 
-- Icons: `IconProvider::icon(IconId)` returns a `QIcon` backed by a custom `QIconEngine` that renders `:/icons/<name>.svg` with `QSvgRenderer` at paint time, using the current palette (`currentColor` → `windowText`, disabled mode → `PlaceholderText`/disabled colour) and the device pixel ratio; theme changes therefore need no icon re-assignment.
+- Icons: `IconProvider::icon(IconId)` returns a `QIcon` backed by a custom `QIconEngine` that renders `:/icons/<name>.svg` with `QSvgRenderer` at paint time, using the current palette (`currentColor` → `QPalette::WindowText` of the icon mode's colour group, i.e. `Disabled`/`WindowText` for the disabled mode; the colour's alpha is kept, e.g. as `fill-opacity`/painter opacity) and the device pixel ratio; theme changes therefore need no icon re-assignment.
 - `QApplication`: application name `TriMark`, organisation name and domain from `rz_config.hpp`.
 
 ## Datenmodell
