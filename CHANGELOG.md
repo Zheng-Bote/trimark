@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-10
+
 ### Added
 
 - arc42 architecture documentation (`docs/arc42.md`) with diagrams generated
@@ -123,3 +125,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rewriter, resource policy, link policy, render scheduler and extension
   registry; CTest integration with `QT_QPA_PLATFORM=offscreen`.
 - Project README with build, test and optional Conan instructions.
+
+### Known limitations
+
+- Only macOS (Apple Clang, Qt 6.12.1) has been built and tested. Linux and
+  Windows builds follow in PR #16, which found that two tests use a Qt 6.12-only
+  `QDragEnterEvent` constructor although Qt 6.10 is the minimum.
+- No installers yet.
