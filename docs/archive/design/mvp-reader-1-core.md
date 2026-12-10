@@ -1,8 +1,9 @@
 ---
 feature: mvp-reader-1-core
-status: active
+status: archived
 archive-after:
 touches: ["CMakeLists.txt", "src/CMakeLists.txt", "src/core/**", "src/extensions/**", "tests/**", "README.md", "CHANGELOG.md"]
+release: 0.1.0
 ---
 
 # Tech Spec — MVP 1 — core rendering and extension interfaces (`mvp-reader-1-core`)

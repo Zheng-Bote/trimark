@@ -1,7 +1,8 @@
 ---
 feature: mvp-reader-1-core
-status: active
+status: archived
 archive-after:
+release: 0.1.0
 ---
 
 # Plan — MVP 1 — core rendering and extension interfaces (`mvp-reader-1-core`)

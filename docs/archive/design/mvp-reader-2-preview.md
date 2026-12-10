@@ -1,8 +1,9 @@
 ---
 feature: mvp-reader-2-preview
-status: active
+status: archived
 archive-after:
 touches: ["CMakeLists.txt", "src/CMakeLists.txt", "src/main.cpp", "src/app/**", "src/widgets/**", "src/ui/**", "src/core/**", "src/extensions/**", "resources/**", "tests/**", "i18n/**", "cmake/**", "README.md", "CHANGELOG.md"]
+release: 0.1.0
 ---
 
 # Tech Spec — MVP 2 — panels and live preview (`mvp-reader-2-preview`)

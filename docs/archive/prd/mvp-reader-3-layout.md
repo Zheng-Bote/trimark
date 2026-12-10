@@ -1,8 +1,9 @@
 ---
 feature: mvp-reader-3-layout
-status: active
+status: archived
 archive-after:
 touches: ["src/ui/**", "src/app/**", "src/core/**", "src/widgets/**", "resources/**", "tests/**", "i18n/**", "cmake/**", "CMakeLists.txt", "src/CMakeLists.txt", "README.md", "CHANGELOG.md"]
+release: 0.1.0
 ---
 
 # PRD — MVP 3 — layout, menus, toolbar and settings (`mvp-reader-3-layout`)

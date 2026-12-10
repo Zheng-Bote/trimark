@@ -20,10 +20,10 @@ TriMark is a cross-platform desktop Markdown reader and editor for documentation
 
 | Feature | Scope | PRD |
 |---|---|---|
-| `mvp-reader-1-core` | open folder and file, decode UTF-8, render GFM, explorer, source editor | [PRD](prd/mvp-reader-1-core.md) |
-| `mvp-reader-2-preview` | secure web preview, local images, links, light/dark GitHub theme | [PRD](prd/mvp-reader-2-preview.md) |
-| `mvp-reader-3-layout` | panel layouts, menus, toolbar, preferences, session restore | [PRD](prd/mvp-reader-3-layout.md) |
-| `mvp-reader-4-persistence` | auto save, Save/Save As, file watching and conflicts, drag & drop, German UI | [PRD](prd/mvp-reader-4-persistence.md) |
+| `mvp-reader-1-core` | open folder and file, decode UTF-8, render GFM, explorer, source editor | [PRD](archive/prd/mvp-reader-1-core.md) |
+| `mvp-reader-2-preview` | secure web preview, local images, links, light/dark GitHub theme | [PRD](archive/prd/mvp-reader-2-preview.md) |
+| `mvp-reader-3-layout` | panel layouts, menus, toolbar, preferences, session restore | [PRD](archive/prd/mvp-reader-3-layout.md) |
+| `mvp-reader-4-persistence` | auto save, Save/Save As, file watching and conflicts, drag & drop, German UI | [PRD](archive/prd/mvp-reader-4-persistence.md) |
 
 The durable rules are in the [constitution](../constitution.md); the shared design of the four features is [`notes/mvp-reader-architecture.md`](notes/mvp-reader-architecture.md).
 

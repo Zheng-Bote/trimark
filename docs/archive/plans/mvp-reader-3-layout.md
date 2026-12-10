@@ -1,7 +1,8 @@
 ---
 feature: mvp-reader-3-layout
-status: active
+status: archived
 archive-after:
+release: 0.1.0
 ---
 
 # Plan — MVP 3 — layout, menus, toolbar and settings (`mvp-reader-3-layout`)

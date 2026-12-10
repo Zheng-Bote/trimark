@@ -1,7 +1,8 @@
 ---
 feature: mvp-reader-4-persistence
-status: active
+status: archived
 archive-after:
+release: 0.1.0
 ---
 
 # Plan — MVP 4 — saving, file watching, drag & drop and translations (`mvp-reader-4-persistence`)
