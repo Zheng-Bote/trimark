@@ -5,10 +5,12 @@
  */
 #include "app/Application.hpp"
 
+#include "core/PathGuard.hpp"
 #include "core/SettingsManager.hpp"
 #include "extensions/GithubThemeAssets.hpp"
 #include "ui/MainWindow.hpp"
 
+#include <QDir>
 #include <QFileInfo>
 #include <QSettings>
 
@@ -40,8 +42,12 @@ Application::Application(QSettings* settings, QObject* parent)
         mainWindow_->restoreGeometry(geometry);
     }
 
+    // Only reopen a folder that is safe to touch: rejected lexically (UNC,
+    // device or drive-relative paths) means no file-system access at all, and
+    // a folder that vanished since the last run is silently skipped.
     const QString lastFolder = settingsManager_->lastFolder();
-    if (!lastFolder.isEmpty() && QFileInfo(lastFolder).isDir()) {
+    if (!lastFolder.isEmpty() && QDir::isAbsolutePath(lastFolder)
+        && !core::PathGuard::isLexicallyRejected(lastFolder) && QFileInfo(lastFolder).isDir()) {
         mainWindow_->openFolder(lastFolder);
     }
 }

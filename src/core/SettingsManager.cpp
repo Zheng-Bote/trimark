@@ -92,17 +92,23 @@ SettingsManager::SettingsManager()
     : owned_(std::make_unique<QSettings>())
     , settings_(owned_.get())
 {
-    if (!settings_->contains(QString::fromLatin1(kSettingsVersionKey))) {
-        settings_->setValue(QString::fromLatin1(kSettingsVersionKey), kSettingsVersion);
-    }
+    ensureSettingsVersion();
 }
 
 SettingsManager::SettingsManager(QSettings& settings)
     : settings_(&settings)
 {
+    ensureSettingsVersion();
 }
 
 SettingsManager::~SettingsManager() = default;
+
+void SettingsManager::ensureSettingsVersion()
+{
+    if (!settings_->contains(QString::fromLatin1(kSettingsVersionKey))) {
+        settings_->setValue(QString::fromLatin1(kSettingsVersionKey), kSettingsVersion);
+    }
+}
 
 QSettings& SettingsManager::settings() const noexcept
 {
@@ -150,8 +156,13 @@ LayoutState SettingsManager::layout() const
             QString::fromLatin1(kLayoutSizesPrefix) + panelIdToString(panel);
         bool ok = false;
         const int size = settings_->value(key).toInt(&ok);
-        state.sizes[panel] =
-            (!ok || size <= 0 || size > kMaxPanelSize) ? defaultPanelSize(panel) : size;
+        if (!ok || size <= 0 || size > kMaxPanelSize) {
+            // The three sizes are one relative weighting; mixing a default
+            // weight with pixel widths would shrink or blow up a single panel.
+            state.sizes = defaultLayout().sizes;
+            break;
+        }
+        state.sizes[panel] = size;
     }
     return state;
 }

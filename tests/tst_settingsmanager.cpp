@@ -29,7 +29,8 @@ private Q_SLOTS:
     void roundTripsWindowAndSessionValues();
     void roundTripsLayoutAndTheme();
     void invalidValuesFallBackToDefaults();
-    void invalidLayoutSizesFallBackPerPanel();
+    void invalidLayoutSizesFallBackToTheWholeDefaultLayout();
+    void settingsVersionIsWrittenForInjectedSettings();
     void settersClampToRanges();
 
 private:
@@ -151,19 +152,49 @@ void TestSettingsManager::invalidValuesFallBackToDefaults()
     QCOMPARE(manager_->windowMaximized(), false);
 }
 
-// mvp-reader-3-layout AC-3: a single invalid size only resets that panel.
-void TestSettingsManager::invalidLayoutSizesFallBackPerPanel()
+// mvp-reader-3-layout AC-3: any invalid per-panel size resets all three sizes to
+// the default layout; a mixed weight/pixel fallback would shrink one panel.
+void TestSettingsManager::invalidLayoutSizesFallBackToTheWholeDefaultLayout()
 {
+    const LayoutState fallback = trimark::core::defaultLayout();
+    const auto expectDefaultSizes = [this, &fallback]() {
+        const LayoutState layout = manager_->layout();
+        for (const PanelId panel : {PanelId::Explorer, PanelId::Preview, PanelId::Source}) {
+            QCOMPARE(layout.sizes.at(panel), fallback.sizes.at(panel));
+        }
+    };
+
     manager_->setLayout(trimark::core::defaultLayout());
     settings_->setValue(QStringLiteral("layout/sizes/explorer"), 0);
-    settings_->setValue(QStringLiteral("layout/sizes/preview"), 1234);
-    settings_->setValue(QStringLiteral("layout/sizes/source"), -9);
+    settings_->setValue(QStringLiteral("layout/sizes/preview"), 500);
+    settings_->setValue(QStringLiteral("layout/sizes/source"), 400);
     settings_->sync();
+    expectDefaultSizes();
 
-    const LayoutState layout = manager_->layout();
-    QCOMPARE(layout.sizes.at(PanelId::Explorer), 20);
-    QCOMPARE(layout.sizes.at(PanelId::Preview), 1234);
-    QCOMPARE(layout.sizes.at(PanelId::Source), 40);
+    manager_->setLayout(trimark::core::defaultLayout());
+    settings_->setValue(QStringLiteral("layout/sizes/explorer"), 300);
+    settings_->setValue(QStringLiteral("layout/sizes/preview"), -9);
+    settings_->setValue(QStringLiteral("layout/sizes/source"), 400);
+    settings_->sync();
+    expectDefaultSizes();
+
+    manager_->setLayout(trimark::core::defaultLayout());
+    settings_->setValue(QStringLiteral("layout/sizes/explorer"), 300);
+    settings_->setValue(QStringLiteral("layout/sizes/preview"), 500);
+    settings_->setValue(QStringLiteral("layout/sizes/source"), 999999999);
+    settings_->sync();
+    expectDefaultSizes();
+}
+
+// mvp-reader-3-layout AC-3: the injected constructor also records the settings
+// version and never overwrites an existing one.
+void TestSettingsManager::settingsVersionIsWrittenForInjectedSettings()
+{
+    QCOMPARE(settings_->value(QStringLiteral("settings/version")).toInt(), 1);
+
+    settings_->setValue(QStringLiteral("settings/version"), 7);
+    SettingsManager other(*settings_);
+    QCOMPARE(settings_->value(QStringLiteral("settings/version")).toInt(), 7);
 }
 
 // mvp-reader-3-layout AC-7: setters keep the delay and debounce in their ranges.

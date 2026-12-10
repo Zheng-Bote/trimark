@@ -71,6 +71,8 @@ public:
 
 private:
     [[nodiscard]] QSettings& settings() const noexcept;
+    /** @brief Writes `settings/version` when the file does not carry one yet. */
+    void ensureSettingsVersion();
 
     std::unique_ptr<QSettings> owned_;
     QSettings* settings_;
