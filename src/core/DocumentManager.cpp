@@ -12,6 +12,7 @@
 #include <QFileInfo>
 #include <QMetaType>
 #include <QSaveFile>
+#include <QTimer>
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <utility>
@@ -74,21 +75,26 @@ DocumentManager::~DocumentManager()
 
 void DocumentManager::open(const QString& path)
 {
-    requestedPath_ = path;
+    // Rule 9: store the absolute, cleaned path; compare canonically elsewhere.
+    const QString normalized = path.isEmpty() ? QString() : QFileInfo(path).absoluteFilePath();
+    requestedPath_ = normalized;
     const quint64 generation = ++generation_;
 
-    // A load replaces the document; a save still queued or running for the
-    // previous state must not touch the new diskHash when it finishes.
+    // A load replaces the document: every save still queued or running for the
+    // previous state becomes stale, and queued saves are dropped. saveInFlight_
+    // is deliberately not cleared here, it mirrors the real pool state.
     ++saveGeneration_;
+    ++documentGeneration_;
+    loadInFlight_ = true;
     deferredSave_.reset();
-    saveInFlight_ = false;
+    readRetryPath_.clear();
 
-    watcher_.setFuture(QtConcurrent::run(&pool_, [path, generation]() -> LoadOutcome {
+    watcher_.setFuture(QtConcurrent::run(&pool_, [normalized, generation]() -> LoadOutcome {
         LoadOutcome outcome;
         outcome.generation = generation;
-        outcome.path = path;
+        outcome.path = normalized;
 
-        const QFileInfo info(path);
+        const QFileInfo info(normalized);
         if (!info.exists() || !info.isFile()) {
             outcome.failure = LoadOutcome::Failure::NotRegularFile;
             return outcome;
@@ -96,7 +102,7 @@ void DocumentManager::open(const QString& path)
 
         QByteArray bytes;
         QString detail;
-        if (!readAllBytes(path, bytes, detail)) {
+        if (!readAllBytes(normalized, bytes, detail)) {
             outcome.failure = LoadOutcome::Failure::OpenFailed;
             outcome.detail = detail;
             return outcome;
@@ -109,7 +115,7 @@ void DocumentManager::open(const QString& path)
         }
 
         Document document;
-        document.path = path;
+        document.path = normalized;
         document.text = decoded->text;
         document.format = decoded->format;
         document.readOnly = decoded->readOnly;
@@ -142,6 +148,11 @@ bool DocumentManager::isFileRemoved() const noexcept
 bool DocumentManager::isSaveInFlight() const noexcept
 {
     return saveInFlight_ || deferredSave_.has_value();
+}
+
+bool DocumentManager::isLoadInFlight() const noexcept
+{
+    return loadInFlight_;
 }
 
 void DocumentManager::setText(const QString& text)
@@ -181,15 +192,22 @@ void DocumentManager::saveAs(const QString& path)
         return;
     }
     const QString target = QFileInfo(path).absoluteFilePath();
+    const QString targetCanonical = QFileInfo(target).canonicalFilePath();
+    const QString currentCanonical = QFileInfo(current_.path).canonicalFilePath();
+    // Rule 9: an empty canonical path never names the same file.
     const bool sameFile =
-        (target == current_.path
-         || (!current_.path.isEmpty()
-             && QFileInfo(target).canonicalFilePath() == QFileInfo(current_.path).canonicalFilePath()));
+        target == current_.path
+        || (!targetCanonical.isEmpty() && targetCanonical == currentCanonical);
     enqueueSave(SaveRequest{SaveMode::Explicit, target, !sameFile});
 }
 
 void DocumentManager::enqueueSave(const SaveRequest& request)
 {
+    if (loadInFlight_) {
+        // Rule 3: while a load is pending no save starts; it would belong to
+        // the document that is being replaced.
+        return;
+    }
     if (saveInFlight_) {
         deferredSave_ = request; // newest request wins after the running save
         return;
@@ -201,6 +219,7 @@ void DocumentManager::startSave(const SaveRequest& request)
 {
     saveInFlight_ = true;
     const quint64 generation = ++saveGeneration_;
+    const quint64 documentGeneration = documentGeneration_;
     const SaveSnapshot snapshot{current_.path,
                                 current_.text,
                                 current_.format,
@@ -213,28 +232,34 @@ void DocumentManager::startSave(const SaveRequest& request)
     const bool checkDiskHash = !request.isSaveAs;
 
     saveWatcher_.setFuture(QtConcurrent::run(
-        &pool_, [snapshot, mode, target, checkDiskHash, generation]() -> SaveOutcome {
+        &pool_,
+        [snapshot, mode, target, checkDiskHash, isSaveAs = request.isSaveAs, generation,
+         documentGeneration]() -> SaveOutcome {
             SaveOutcome outcome;
             outcome.generation = generation;
+            outcome.documentGeneration = documentGeneration;
             outcome.path = target;
             outcome.revision = snapshot.revision;
+            outcome.isSaveAs = isSaveAs;
 
             if (snapshot.readOnly) {
                 outcome.failure = SaveOutcome::Failure::ReadOnly;
                 return outcome;
             }
 
-            const QFileInfo info(target);
-            if (info.exists()) {
-                QByteArray onDisk;
-                QString detail;
-                if (!readAllBytes(target, onDisk, detail)) {
-                    outcome.failure = SaveOutcome::Failure::ReadFailed;
-                    outcome.detail = detail;
-                    return outcome;
-                }
-                const QByteArray onDiskHash = sha256(onDisk);
-                if (checkDiskHash) {
+            // Rule 6: Save As to a different file neither reads nor hashes the
+            // target; only a save of the current document checks the disk hash.
+            if (checkDiskHash) {
+                const QFileInfo info(target);
+                if (info.exists()) {
+                    QByteArray onDisk;
+                    QString detail;
+                    if (!readAllBytes(target, onDisk, detail)) {
+                        outcome.failure = SaveOutcome::Failure::ReadFailed;
+                        outcome.detail = detail;
+                        return outcome;
+                    }
+                    const QByteArray onDiskHash = sha256(onDisk);
                     const bool keepMineAuthorised =
                         mode == SaveMode::KeepMine && !snapshot.observedExternalHash.isEmpty()
                         && onDiskHash == snapshot.observedExternalHash;
@@ -243,10 +268,10 @@ void DocumentManager::startSave(const SaveRequest& request)
                         outcome.observedHash = onDiskHash;
                         return outcome;
                     }
+                } else if (mode == SaveMode::Auto) {
+                    outcome.removed = true;
+                    return outcome;
                 }
-            } else if (checkDiskHash && mode == SaveMode::Auto) {
-                outcome.removed = true;
-                return outcome;
             }
 
             const QByteArray encoded = TextCodec::encode(snapshot.text, snapshot.format);
@@ -277,13 +302,20 @@ void DocumentManager::handleSaveFinished()
 {
     saveInFlight_ = false;
     const SaveOutcome outcome = saveWatcher_.result();
-    const bool current = outcome.generation == saveGeneration_;
+    // Rule 3: an outcome changes state only while it still belongs to the
+    // loaded document. A save that was running when the user switched still
+    // wrote its own file, but it changes nothing about the new document.
+    const bool belongsToCurrentDocument =
+        outcome.generation == saveGeneration_ && outcome.documentGeneration == documentGeneration_;
 
-    if (current) {
+    if (belongsToCurrentDocument) {
         if (outcome.conflict) {
             // Remember the hash the user is now looking at, so "Keep my
-            // version" is authorised for exactly this content.
+            // version" is authorised for exactly this content and a later
+            // watcher event for it is not reported twice.
             observedExternalHash_ = outcome.observedHash;
+            lastReportedExternalHash_ = outcome.observedHash;
+            Q_EMIT saveConflict();
             Q_EMIT saveFailed(saveFailureMessage(outcome));
         } else if (outcome.removed) {
             fileRemoved_ = true;
@@ -296,7 +328,10 @@ void DocumentManager::handleSaveFinished()
         }
     }
 
-    if (deferredSave_.has_value()) {
+    // A handler of saved()/saveConflict() may already have started the next
+    // save (for example "Keep my version" or another save before a switch);
+    // the deferred request then waits for that save instead of racing it.
+    if (!saveInFlight_ && deferredSave_.has_value()) {
         const SaveRequest request = *deferredSave_;
         deferredSave_.reset();
         startSave(request);
@@ -312,7 +347,15 @@ void DocumentManager::applySaveSuccess(const SaveOutcome& outcome)
     fileRemoved_ = false;
     observedExternalHash_.clear();
     lastReportedExternalHash_.clear();
+    readRetryPath_.clear();
     rewatch(previousPath, outcome.path);
+
+    if (outcome.isSaveAs) {
+        // Rule 3: Save As gives the document a new identity; queued saves of
+        // the old document must not run against the new one.
+        ++documentGeneration_;
+        deferredSave_.reset();
+    }
 
     if (revision_ == outcome.revision && dirty_) {
         dirty_ = false;
@@ -382,14 +425,17 @@ void DocumentManager::startNextWatch()
         outcome.path = path;
         const QFileInfo info(path);
         if (!info.exists() || !info.isFile()) {
+            outcome.status = WatchOutcome::Status::Missing;
             return outcome;
         }
         QByteArray bytes;
         QString detail;
         if (!readAllBytes(path, bytes, detail)) {
+            // Rule 7: an existing but unreadable file is not a deletion.
+            outcome.status = WatchOutcome::Status::ReadFailed;
             return outcome;
         }
-        outcome.exists = true;
+        outcome.status = WatchOutcome::Status::Ok;
         outcome.hash = sha256(bytes);
         return outcome;
     }));
@@ -409,7 +455,9 @@ void DocumentManager::processWatchOutcome(const WatchOutcome& outcome)
         return; // the document changed while the hash task was queued
     }
 
-    if (!outcome.exists) {
+    switch (outcome.status) {
+    case WatchOutcome::Status::Missing:
+        readRetryPath_.clear();
         if (!fileRemoved_) {
             fileRemoved_ = true;
             observedExternalHash_.clear();
@@ -417,6 +465,14 @@ void DocumentManager::processWatchOutcome(const WatchOutcome& outcome)
             Q_EMIT fileRemoved();
         }
         return;
+    case WatchOutcome::Status::ReadFailed:
+        // Rule 7: re-check once after 250 ms, otherwise ignore. The pre-save
+        // hash check still protects the file.
+        scheduleReadRetry(outcome.path);
+        return;
+    case WatchOutcome::Status::Ok:
+        readRetryPath_.clear();
+        break;
     }
 
     // Compared on the GUI thread against the current diskHash: a save that was
@@ -432,22 +488,40 @@ void DocumentManager::processWatchOutcome(const WatchOutcome& outcome)
     Q_EMIT externalChange(dirty_);
 }
 
+void DocumentManager::scheduleReadRetry(const QString& path)
+{
+    if (readRetryPath_ == path) {
+        return; // one re-check per unreadable streak
+    }
+    readRetryPath_ = path;
+    QTimer::singleShot(250, this, [this, path] {
+        if (path == current_.path) {
+            enqueueWatch(path);
+        }
+    });
+}
+
 void DocumentManager::handleLoadFinished()
 {
     const LoadOutcome outcome = watcher_.result();
     if (outcome.generation != generation_ || outcome.path != requestedPath_) {
-        return; // stale result for a path that is no longer current
+        return; // stale result; a newer load is still pending
     }
+    loadInFlight_ = false;
     if (!outcome.document.has_value()) {
         Q_EMIT loadFailed(failureMessage(outcome));
         return;
     }
 
+    // Rule 3: every successful load creates a new document identity; save
+    // outcomes of the previous document are stale from here on.
+    ++documentGeneration_;
     current_ = *outcome.document;
     ++revision_;
     fileRemoved_ = false;
     observedExternalHash_.clear();
     lastReportedExternalHash_.clear();
+    readRetryPath_.clear();
     rememberWatchPath();
 
     if (dirty_) {

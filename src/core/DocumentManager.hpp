@@ -60,6 +60,8 @@ public:
     [[nodiscard]] bool isFileRemoved() const noexcept;
     /** @brief True while a save runs or a deferred save waits for it. */
     [[nodiscard]] bool isSaveInFlight() const noexcept;
+    /** @brief True while a load runs and no document may be saved. */
+    [[nodiscard]] bool isLoadInFlight() const noexcept;
 
     /** @brief Replaces the in-memory text and marks the document dirty. */
     void setText(const QString& text);
@@ -69,6 +71,8 @@ Q_SIGNALS:
     void loadFailed(const QString& message);
     void dirtyChanged(bool dirty);
     void saved();
+    /** @brief A pre-save hash check found a changed file; the dialog decides. */
+    void saveConflict();
     void saveFailed(const QString& message);
     void externalChange(bool hasLocalChanges);
     void fileRemoved();
@@ -119,8 +123,10 @@ private:
         };
 
         quint64 generation{0};
+        quint64 documentGeneration{0};
         QString path;
         quint64 revision{0};
+        bool isSaveAs{false};
         bool success{false};
         bool conflict{false};
         bool removed{false};
@@ -131,8 +137,15 @@ private:
     };
 
     struct WatchOutcome {
+        /** @brief Why a watch task produced no hash. */
+        enum class Status {
+            Ok,
+            Missing,
+            ReadFailed,
+        };
+
         QString path;
-        bool exists{false};
+        Status status{Status::Missing};
         QByteArray hash;
     };
 
@@ -151,6 +164,7 @@ private:
     void enqueueWatch(const QString& path);
     void startNextWatch();
     void processWatchOutcome(const WatchOutcome& outcome);
+    void scheduleReadRetry(const QString& path);
 
     QThreadPool pool_;
     QFutureWatcher<LoadOutcome> watcher_;
@@ -161,16 +175,20 @@ private:
     QString requestedPath_;
     quint64 generation_{0};
     quint64 saveGeneration_{0};
+    /** @brief Identity of the loaded document; saves of older ones are stale. */
+    quint64 documentGeneration_{0};
     quint64 revision_{0};
     Document current_;
     bool dirty_{false};
     bool fileRemoved_{false};
     bool saveInFlight_{false};
+    bool loadInFlight_{false};
     std::optional<SaveRequest> deferredSave_;
     QByteArray observedExternalHash_;
     QByteArray lastReportedExternalHash_;
     std::deque<QString> watchQueue_;
     bool watchInFlight_{false};
+    QString readRetryPath_;
 };
 
 } // namespace trimark::core
