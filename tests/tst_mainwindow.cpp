@@ -31,6 +31,7 @@
 #include <QMenu>
 #include <QModelIndex>
 #include <QPlainTextEdit>
+#include <QPointer>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QSpinBox>
@@ -68,6 +69,7 @@ private Q_SLOTS:
     void aboutDialogShowsVersionsAndNotices();
     void extensionCommandsAppearInMenu();
     void preferencesApplyImmediately();
+    void preferencesDialogIsDeletedOnEscape();
     void reloadAndCloseConfirmBeforeDiscarding();
     void restoresPersistedSessionOnNextStart();
 
@@ -480,12 +482,18 @@ void TestMainWindow::preferencesApplyImmediately()
     dialog->close();
 }
 
-// mvp-reader-3-layout AC-8: Reload and closing the window ask before unsaved
-// changes are discarded; Cancel keeps everything.
+// mvp-reader-3-layout AC-8: Reload is disabled without a document, asks nothing
+// without unsaved changes, and Reload, Exit and closing ask before discarding.
 void TestMainWindow::reloadAndCloseConfirmBeforeDiscarding()
 {
     trimark::ui::MainWindow* window = application_->mainWindow();
     window->openFolder(dir_->path());
+
+    auto* reload = window->findChild<QAction*>(QStringLiteral("actionReload"));
+    auto* exit = window->findChild<QAction*>(QStringLiteral("actionExit"));
+    QVERIFY(reload != nullptr);
+    QVERIFY(exit != nullptr);
+    QVERIFY(!reload->isEnabled());
 
     QStringList questions;
     bool allow = false;
@@ -497,11 +505,14 @@ void TestMainWindow::reloadAndCloseConfirmBeforeDiscarding()
 
     window->openFile(markdown_);
     QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
-    makeDirty(QStringLiteral("unsaved"));
-
-    auto* reload = window->findChild<QAction*>(QStringLiteral("actionReload"));
-    QVERIFY(reload != nullptr);
     QVERIFY(reload->isEnabled());
+
+    // A reload without unsaved changes asks nothing.
+    reload->trigger();
+    QVERIFY(questions.isEmpty());
+    QCOMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+
+    makeDirty(QStringLiteral("unsaved"));
 
     reload->trigger();
     QCOMPARE(questions.size(), 1);
@@ -515,6 +526,7 @@ void TestMainWindow::reloadAndCloseConfirmBeforeDiscarding()
     QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
     QTRY_VERIFY(!application_->documentManager().isDirty());
 
+    // Closing with unsaved changes: Cancel keeps the window open.
     makeDirty(QStringLiteral("again"));
     allow = false;
     window->close();
@@ -522,27 +534,71 @@ void TestMainWindow::reloadAndCloseConfirmBeforeDiscarding()
     QVERIFY(questions.last().contains(QStringLiteral("quit")));
     QVERIFY(window->isVisible());
 
-    allow = true;
-    window->close();
+    // Exit goes through the same close event; Cancel keeps the window open.
+    exit->trigger();
     QCOMPARE(questions.size(), 4);
+    QVERIFY(window->isVisible());
+    QVERIFY(application_->documentManager().isDirty());
+
+    // ... and confirming closes the window and persists the session.
+    allow = true;
+    exit->trigger();
+    QCOMPARE(questions.size(), 5);
     QVERIFY(!window->isVisible());
     QVERIFY(!settings_->value(QStringLiteral("window/geometry")).toByteArray().isEmpty());
     QCOMPARE(settings_->value(QStringLiteral("session/lastFolder")).toString(),
              QFileInfo(dir_->path()).absoluteFilePath());
+
+    // Closing with unsaved changes and confirming also closes the window.
+    application_.reset();
+    application_ = std::make_unique<trimark::app::Application>(settings_.get());
+    application_->show();
+    window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    window->openFile(markdown_);
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+    makeDirty(QStringLiteral("final"));
+    window->setConfirmationHandler([](const QString&, const QString&) { return true; });
+    window->close();
+    QVERIFY(!window->isVisible());
 }
 
-// mvp-reader-3-layout AC-3: geometry, layout, theme and the last folder are
-// restored on the next start; an invalid stored value falls back to the default.
+// mvp-reader-3-layout AC-7: a dialog closed with Escape is deleted, not leaked.
+void TestMainWindow::preferencesDialogIsDeletedOnEscape()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    QPointer<trimark::ui::PreferencesDialog> dialog = window->createPreferencesDialog();
+    QVERIFY(dialog != nullptr);
+    dialog->show();
+    QVERIFY(dialog->isVisible());
+
+    QTest::keyClick(dialog, Qt::Key_Escape);
+    QTRY_VERIFY(dialog.isNull());
+}
+
+// mvp-reader-3-layout AC-3: geometry, layout (mode, order, sizes), theme, preview
+// debounce and the last folder are restored on the next start; an invalid stored
+// value falls back to the default; a stale or unsafe folder is ignored.
 void TestMainWindow::restoresPersistedSessionOnNextStart()
 {
     trimark::ui::MainWindow* window = application_->mainWindow();
     window->openFolder(dir_->path());
-    window->setLayoutMode(LayoutMode::PreviewSource);
+
+    trimark::core::LayoutState custom = window->layoutState();
+    custom.mode = LayoutMode::PreviewSource;
+    custom.order = {PanelId::Source, PanelId::Explorer, PanelId::Preview};
+    custom.sizes[PanelId::Explorer] = 300;
+    custom.sizes[PanelId::Preview] = 500;
+    custom.sizes[PanelId::Source] = 400;
+    window->applyLayout(custom);
 
     trimark::ui::PreferencesDialog* dialog = window->createPreferencesDialog();
     auto* theme = dialog->findChild<QComboBox*>(QStringLiteral("themeCombo"));
     QVERIFY(theme != nullptr);
     theme->setCurrentIndex(theme->findData(static_cast<int>(ThemePreference::Dark)));
+    auto* debounce = dialog->findChild<QSpinBox*>(QStringLiteral("previewDebounceSpin"));
+    QVERIFY(debounce != nullptr);
+    debounce->setValue(450);
     dialog->close();
 
     window->resize(640, 480);
@@ -560,11 +616,52 @@ void TestMainWindow::restoresPersistedSessionOnNextStart()
     QVERIFY(!restored->explorer()->isVisible());
     QVERIFY(restored->previewWidget()->isVisible());
     QVERIFY(restored->sourceEditor()->isVisible());
+    QCOMPARE(restored->splitter()->widget(0), restored->sourceEditor());
+    QCOMPARE(restored->splitter()->widget(1), restored->explorer());
+    QCOMPARE(restored->splitter()->widget(2), restored->previewWidget());
     QCOMPARE(application_->themeManager().preference(), ThemePreference::Dark);
+    QCOMPARE(application_->renderScheduler().debounceInterval(), 450);
     QCOMPARE(QFileInfo(restored->rootPath()).absoluteFilePath(),
              QFileInfo(dir_->path()).absoluteFilePath());
     QVERIFY(qAbs(restored->width() - 640) <= 20);
     QVERIFY(qAbs(restored->height() - 480) <= 20);
+    QVERIFY(!restored->isMaximized());
+
+    // The per-panel sizes survive: the hidden Explorer keeps its stored weight,
+    // Preview and Source keep their ratio.
+    const int explorer = settings_->value(QStringLiteral("layout/sizes/explorer")).toInt();
+    const int preview = settings_->value(QStringLiteral("layout/sizes/preview")).toInt();
+    const int source = settings_->value(QStringLiteral("layout/sizes/source")).toInt();
+    QCOMPARE(explorer, 300);
+    QVERIFY(preview != source);
+    const trimark::core::LayoutState restoredLayout = restored->layoutState();
+    QVERIFY(qAbs(restoredLayout.sizes.at(PanelId::Explorer) - explorer) <= 2);
+    QVERIFY(qAbs(restoredLayout.sizes.at(PanelId::Preview) - preview) <= 2);
+    QVERIFY(qAbs(restoredLayout.sizes.at(PanelId::Source) - source) <= 2);
+
+    // The maximized state is restored too.
+    restored->showMaximized();
+    QVERIFY(restored->isMaximized());
+    restored->close();
+    settings_->sync();
+
+    application_.reset();
+    application_ = std::make_unique<trimark::app::Application>(settings_.get());
+    application_->show();
+    QVERIFY(application_->mainWindow()->isMaximized());
+
+    // A stale, relative or UNC last folder is ignored, the latter two without
+    // touching the file system.
+    for (const QString& lastFolder :
+         {dir_->path() + QStringLiteral("/gone"), QStringLiteral("../elsewhere"),
+          QStringLiteral("\\\\offline-host\\share")}) {
+        application_.reset();
+        settings_->setValue(QStringLiteral("session/lastFolder"), lastFolder);
+        settings_->sync();
+        application_ = std::make_unique<trimark::app::Application>(settings_.get());
+        application_->show();
+        QVERIFY2(application_->mainWindow()->rootPath().isEmpty(), qPrintable(lastFolder));
+    }
 
     // An unknown stored mode is replaced by the default.
     application_.reset();
