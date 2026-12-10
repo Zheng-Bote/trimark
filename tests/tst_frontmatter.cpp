@@ -58,6 +58,7 @@ private Q_SLOTS:
     void preprocessorRemovesOnlyTheBlock();
     void postprocessorPrependsTheBlockToTheBody();
     void detectsTheBlockAfterTextCodecNormalisation();
+    void ignoresDelimitersInsideALaterFence();
     void rejectsAHugeUnterminatedBlock();
     void leavesPlainDocumentsUntouched();
 };
@@ -115,6 +116,11 @@ void TestFrontmatter::acceptsEmptyFrontmatter()
     QVERIFY(block.has_value());
     QVERIFY(block->lines.isEmpty());
     QCOMPARE(document.sliced(block->bodyStart), QStringLiteral("# Body\n"));
+
+    const QString html = frontmatterHtml(*block);
+    QVERIFY(html.contains(QStringLiteral("<summary>Front matter</summary>")));
+    QVERIFY(!html.contains(QStringLiteral("<table")));
+    QVERIFY(!html.contains(QStringLiteral("<pre")));
 }
 
 // preview-polish AC-1: top-level key/value lines become table rows; nested
@@ -204,8 +210,8 @@ void TestFrontmatter::postprocessorPrependsTheBlockToTheBody()
     QVERIFY(result.contains(QStringLiteral("<summary>Front matter</summary>")));
 }
 
-// preview-polish AC-1: a CRLF document is detected after TextCodec normalised
-// the line endings to LF, as DocumentManager delivers it.
+// preview-polish AC-1: a CRLF document is detected after TextCodec removed the
+// line endings, and a UTF-8 BOM is gone too, so the first line is exactly `---`.
 void TestFrontmatter::detectsTheBlockAfterTextCodecNormalisation()
 {
     const QByteArray bytes("---\r\ntitle: Hello\r\n---\r\n# Body\r\n");
@@ -216,6 +222,36 @@ void TestFrontmatter::detectsTheBlockAfterTextCodecNormalisation()
     QVERIFY(block.has_value());
     QCOMPARE(block->lines, QStringList({QStringLiteral("title: Hello")}));
     QCOMPARE(preprocessed(decoded->text), QStringLiteral("# Body\n"));
+
+    const QByteArray withBom = QByteArray::fromHex("efbbbf") + bytes;
+    const auto bomDecoded = TextCodec::decode(withBom);
+    QVERIFY(bomDecoded.has_value());
+    QVERIFY(bomDecoded->format.hasBom);
+    QVERIFY(bomDecoded->text.startsWith(QStringLiteral("---")));
+
+    const std::optional<FrontmatterBlock> bomBlock = splitFrontmatter(bomDecoded->text);
+    QVERIFY(bomBlock.has_value());
+    QCOMPARE(bomBlock->lines, QStringList({QStringLiteral("title: Hello")}));
+    QCOMPARE(preprocessed(bomDecoded->text), QStringLiteral("# Body\n"));
+}
+
+// preview-polish AC-1: the first closing delimiter ends the block; a `---` that
+// only appears inside a fenced code block later in the body stays untouched.
+void TestFrontmatter::ignoresDelimitersInsideALaterFence()
+{
+    const QString markdown = QStringLiteral("---\n"
+                                            "title: Hello\n"
+                                            "---\n"
+                                            "\n"
+                                            "```\n"
+                                            "---\n"
+                                            "```\n");
+
+    const std::optional<FrontmatterBlock> block = splitFrontmatter(markdown);
+    QVERIFY(block.has_value());
+    QCOMPARE(block->lines, QStringList({QStringLiteral("title: Hello")}));
+    QCOMPARE(markdown.sliced(block->bodyStart), QStringLiteral("\n```\n---\n```\n"));
+    QCOMPARE(preprocessed(markdown), QStringLiteral("\n```\n---\n```\n"));
 }
 
 // preview-polish AC-1: a huge document that opens with `---` and never closes
