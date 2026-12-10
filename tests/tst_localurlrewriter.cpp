@@ -13,6 +13,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QString>
+#include <QStringList>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QUrl>
@@ -159,6 +160,19 @@ void TestLocalUrlRewriter::removesFileUrlWithHostImage()
 // mvp-reader-1-core AC-5: a file: URL that decodes to a double-slash path is refused before cleaning.
 void TestLocalUrlRewriter::removesDoubleSlashFileUrlImage()
 {
+    // Platform-independent double-slash and mixed-slash inputs.
+    const QStringList rejected{
+        QStringLiteral("file:////host/share/x.png"),
+        QStringLiteral("%2F%2Fhost/share/x.png"),
+        QStringLiteral("/\\host/share/x.png"),
+        QStringLiteral("\\/host/share/x.png"),
+    };
+    for (const QString& url : rejected) {
+        QVERIFY2(LocalUrlRewriter::rewriteImageUrl(url, context_).isEmpty(), qPrintable(url));
+    }
+
+#ifndef Q_OS_WIN
+    // On POSIX docs_ starts with '/', so these decode to a double-slash path.
     const QString doubleSlashUrl =
         QStringLiteral("file:///") + docs_ + QStringLiteral("/images/logo.png");
     QVERIFY(LocalUrlRewriter::rewriteImageUrl(doubleSlashUrl, context_).isEmpty());
@@ -166,6 +180,7 @@ void TestLocalUrlRewriter::removesDoubleSlashFileUrlImage()
     const QString encodedDoubleSlash =
         QStringLiteral("%2F") + docs_ + QStringLiteral("/images/logo.png");
     QVERIFY(LocalUrlRewriter::rewriteImageUrl(encodedDoubleSlash, context_).isEmpty());
+#endif
 }
 
 // mvp-reader-1-core AC-5: without a document directory no relative URL resolves against the CWD.
