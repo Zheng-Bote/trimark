@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `trimark_core` static library with the GUI-free core of the
   `mvp-reader-1-core` feature: `Document`, `TextCodec`, `DocumentManager` (load only),
-  `MarkdownRenderer`, `LocalUrlRewriter`, `PreviewUrl`, `ResourcePolicy`,
+  `MarkdownRenderer`, `LocalUrlRewriter`, `PreviewUrl`, `PathGuard`, `ResourcePolicy`,
   `LinkPolicy`, `RenderPipeline` and `RenderScheduler`.
 - `trimark_extensions` static library target for built-in extensions.
 - Extension interfaces (`IMarkdownPreprocessor`, `IHtmlPostprocessor`,

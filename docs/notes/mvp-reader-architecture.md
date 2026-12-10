@@ -67,15 +67,17 @@ src/
 │   ├── DocumentManager.{hpp,cpp}  async load/save (QSaveFile), current document, dirty state, QFileSystemWatcher
 │   ├── AutoSaveController.{hpp,cpp}
 │   ├── MarkdownRenderer.{hpp,cpp} cmark-gfm wrapper (reentrant): parse -> LocalUrlRewriter (AST) -> HTML
-│   ├── LocalUrlRewriter.{hpp,cpp} mandatory AST pass for image and link URLs (AC-7, AC-15)
+│   ├── LocalUrlRewriter.{hpp,cpp} mandatory AST pass for image and link URLs
+│   ├── PathGuard.{hpp,cpp}        lexical rejection of unsafe path strings before any file-system access
+│   ├── Theme.hpp                  Theme / ThemePreference enums (GUI-free)
 │   ├── PreviewUrl.{hpp,cpp}       encode/decode trimark://doc/img|link?path=... (single place for the format)
 │   ├── RenderPipeline.{hpp,cpp}   preprocessors -> MarkdownRenderer -> postprocessors (immutable, thread-safe)
 │   ├── RenderScheduler.{hpp,cpp}  debounce + own QThreadPool + generation counter
 │   ├── LayoutState.{hpp,cpp}      PanelId, LayoutMode, order, per-panel sizes; pure functions + (de)serialisation
 │   ├── SettingsManager.{hpp,cpp}  typed, validated access to QSettings
 │   ├── ThemeManager.{hpp,cpp}     ThemePreference + QStyleHints::colorScheme -> effective Theme
-│   ├── ResourcePolicy.{hpp,cpp}   which local images the preview may load: document dir + sub-dirs (AC-7, ADR 0003)
-│   ├── LinkPolicy.{hpp,cpp}       classify URLs: external / local Markdown / in-page / blocked (AC-15)
+│   ├── ResourcePolicy.{hpp,cpp}   which local images the preview may load: document dir + sub-dirs (ADR 0003)
+│   ├── LinkPolicy.{hpp,cpp}       classify URLs: external / local Markdown / in-page / blocked
 │   └── extensions/
 │       ├── IMarkdownPreprocessor.hpp
 │       ├── IHtmlPostprocessor.hpp
@@ -111,10 +113,10 @@ tests/tst_*.cpp
 ### Rendering flow
 
 1. `SourceEditorWidget::textEdited` (user edits only; programmatic `setDocument` does not emit) → `DocumentManager::setText` (marks dirty) and `RenderScheduler::requestRender(text, documentPath, rootPath)`.
-2. `RenderScheduler` restarts a single-shot `QTimer` (debounce from settings, 300–500 ms, default 300). On timeout it increments `generation_`, captures `std::shared_ptr<const RenderPipeline>` and runs `pipeline->render(input)` on its **own** `QThreadPool` member (max 1 thread). A `QFutureWatcher` delivers the result; results with `generation != generation_` are dropped (AC-6). Opening a file renders immediately (no debounce). The destructor disconnects the watcher and calls `pool_.waitForDone()`; the task only touches its captured snapshot and input copy.
+2. `RenderScheduler` restarts a single-shot `QTimer` (debounce from settings, 300–500 ms, default 300). On timeout it increments `generation_`, captures `std::shared_ptr<const RenderPipeline>` and runs `pipeline->render(input)` on its **own** `QThreadPool` member (max 1 thread). A `QFutureWatcher` delivers the result; results with `generation != generation_` are dropped. Opening a file renders immediately (no debounce). The destructor disconnects the watcher and calls `pool_.waitForDone()`; the task only touches its captured snapshot, its input copy and a shared atomic "latest generation" (captured by value as `std::shared_ptr`, never `this`), so a queued render that is already superseded returns before rendering.
 3. `MarkdownRenderer::render` (all in one call, on the worker thread): `std::call_once` → `cmark_gfm_core_extensions_ensure_registered()` (so direct use in tests works too); parse with the GFM extensions; run `LocalUrlRewriter` over the AST (`cmark_iter`, `CMARK_NODE_IMAGE` and `CMARK_NODE_LINK`, `cmark_node_set_url`); render HTML. Parser, document and iterator are held in `std::unique_ptr` with custom deleters.
 4. `PreviewWidget::setContent(RenderResult)` stores the current document directory for the scheme handler, then emits `PreviewBridge::contentChanged(html)`. `preview.js` replaces the innerHTML of `<article class="markdown-body">` and restores `scrollTop` (relative scroll ratio when the height changes). The page shell is loaded once (`trimark://app/preview/shell.html`); there is **no** `<base>` element, so `#fragment` links scroll inside the page.
-5. Theme and assets: `ThemeManager::themeChanged` or a registry change → `PreviewBridge::stylesChanged(QStringList cssUrls)` with all CSS assets for the effective theme in registration order, `PreviewBridge::scriptsChanged(QStringList scriptUrls)` for script assets; `preview.js` replaces the `<link>`/`<script>` sets (AC-11, AC-21). Widgets follow the Qt palette automatically. `Qt::ColorScheme::Unknown` counts as light.
+5. Theme and assets: `ThemeManager::themeChanged` or a registry change → `PreviewBridge::stylesChanged(QStringList cssUrls)` with all CSS assets for the effective theme in registration order, `PreviewBridge::scriptsChanged(QStringList scriptUrls)` for script assets; `preview.js` replaces the `<link>`/`<script>` sets. Widgets follow the Qt palette automatically. `Qt::ColorScheme::Unknown` counts as light.
 
 ### URL rewriting (core, mandatory, before HTML rendering)
 
@@ -131,23 +133,23 @@ cmark-gfm's safe mode empties `javascript:`, `vbscript:`, `file:` and `data:` UR
 
 `ResourcePolicy::isAllowed(documentDir, requestedPath)` (pure, unit-tested, ADR 0003):
 
-1. Lexical rejection **before any file-system call**: paths starting with `//` or `\\` (UNC), `\\?\`, `\\.\`, drive-relative `C:foo`, `file:` URLs with a non-empty host, empty paths.
+1. Lexical rejection **before any file-system call** by `PathGuard::isLexicallyRejected`, applied to the document directory, the requested path and every path obtained by `toLocalFile()` or percent-decoding: empty paths; any path starting with two slashes of either kind (`//`, `\\`, `/\`, `\/` — covers UNC, `\\?\`, `\\.\`); drive-relative `C:foo`; on Windows also a single leading `/` or `\` (current-drive root). `file:` URLs with a non-empty host are refused as well. A relative path is resolved against the canonical document directory, never against the working directory; without a document directory every local image is refused.
 2. Canonicalise **both** `documentDir` (must exist, be a directory) and the target (must exist, be a regular file — no directories, FIFOs, sockets, devices) via `QFileInfo::canonicalFilePath()` (resolves `..` and symlinks; `/var` → `/private/var` on macOS).
 3. Containment component-wise: `QDir(canonDocDir).relativeFilePath(canonTarget)` is not empty, not absolute, is not `..` and does not start with `../`; comparison case-insensitive on Windows. No `startsWith` prefix check (`/docs` vs `/docs-secret`).
 4. MIME type by content (`QMimeDatabase::mimeTypeForFile(MatchContent)`) in the allowlist `image/png`, `image/jpeg`, `image/gif`, `image/webp`, `image/avif`, `image/bmp`, `image/svg+xml`.
 
-`LinkPolicy::classify(url, rootPath)` returns `External` (`http`, `https`, `mailto`), `LocalMarkdown(path)` (`trimark://doc/link`, canonical path inside the canonical root, extension `.md`/`.markdown`/`.mdown`, same lexical rejections as above), `InPage` or `Blocked`.
+`LinkPolicy::classify(url, rootPath)` returns `External` (`http`, `https`, `mailto`), `LocalMarkdown(path)` (`trimark://doc/link`, canonical path inside the canonical root, extension `.md`/`.markdown`/`.mdown`, same lexical rejections as above, also applied to the root), `InPage` or `Blocked`. `LinkPolicy::classifyLocalPath(localPath, rootPath)` classifies an already decoded local path without splitting at `#` or decoding again; `LocalUrlRewriter` uses it, so file names containing `#` or `%` work. Fragments are kept percent-encoded in `trimark://doc/link` URLs; `PreviewUrl::parse` treats a missing or empty `path`, user info or a port as invalid.
 
 ### Preview security
 
-- `MarkdownRenderer` options: `CMARK_OPT_DEFAULT | CMARK_OPT_VALIDATE_UTF8`, never `CMARK_OPT_UNSAFE` → raw HTML is replaced by `<!-- raw HTML omitted -->`, dangerous URLs are emptied; extension `tagfilter` on as a second layer (AC-4).
+- `MarkdownRenderer` options: `CMARK_OPT_DEFAULT | CMARK_OPT_VALIDATE_UTF8`, never `CMARK_OPT_UNSAFE` → raw HTML is replaced by `<!-- raw HTML omitted -->`, dangerous URLs are emptied; extension `tagfilter` on as a second layer.
 - URL scheme `trimark` registered in `main.cpp` before `QApplication`: `QWebEngineUrlScheme` with `setSyntax(Syntax::Host)` and flags `SecureScheme` only (no `LocalScheme`, no `ContentSecurityPolicyIgnored`). Hosts:
   - `app`: exact allowlist of paths (`/preview/shell.html`, `/preview/preview.js`, `/qtwebchannel/qwebchannel.js`, the CSS/JS URLs of registered preview assets); paths containing `..` or `\` are refused; served from Qt resources.
   - `doc`: only `/img?path=…`; `ResourcePolicy::isAllowed(currentDocumentDir, path)` is checked **again**; denied requests fail with `QWebEngineUrlRequestJob::RequestDenied`. `/link` requests never load (handled as navigation).
 - `shell.html` sets `Content-Security-Policy: default-src 'none'; script-src trimark://app; style-src trimark://app; img-src trimark://doc trimark://app; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`. `trimark://doc` never appears in `script-src`, `frame-src` or `object-src`, so SVG images load only as passive `<img>`.
 - Each `PreviewWidget` creates its own off-the-record `QWebEngineProfile` (`new QWebEngineProfile(this)`, no storage name), installs the scheme handler on it and never uses `QWebEngineProfile::defaultProfile()`.
 - `QWebEngineSettings` on that profile: `LocalContentCanAccessRemoteUrls=false`, `LocalContentCanAccessFileUrls=false`, `JavascriptCanOpenWindows=false`, `JavascriptCanAccessClipboard=false`, `PluginsEnabled=false`, `DnsPrefetchEnabled=false`, `HyperlinkAuditingEnabled=false`, `NavigateOnDropEnabled=false`. JavaScript stays on for `preview.js` only (CSP).
-- `PreviewPage::acceptNavigationRequest` allows the shell URL exactly once (`!shellLoaded_` and type ≠ `NavigationTypeLinkClicked`) and in-page fragment navigation (same document, only the fragment differs); every other request — including a later request for `shell.html` or an empty `href` — is refused and passed to `LinkPolicy`: `External` → `QDesktopServices::openUrl`; `LocalMarkdown` → `openFileRequested(path)` (fragment ignored in the MVP); `InPage`/`Blocked` → ignored. New-window requests (middle-click, `target="_blank"`) arrive via the Qt 6 signal `QWebEnginePage::newWindowRequested(QWebEngineNewWindowRequest&)`: `request.requestedUrl()` goes through the same `LinkPolicy` path and `openIn()` is never called; `createWindow()` additionally returns `nullptr` (AC-15).
+- `PreviewPage::acceptNavigationRequest` allows the shell URL exactly once (`!shellLoaded_` and type ≠ `NavigationTypeLinkClicked`) and in-page fragment navigation (same document, only the fragment differs); every other request — including a later request for `shell.html` or an empty `href` — is refused and passed to `LinkPolicy`: `External` → `QDesktopServices::openUrl`; `LocalMarkdown` → `openFileRequested(path)` (fragment ignored in the MVP); `InPage`/`Blocked` → ignored. New-window requests (middle-click, `target="_blank"`) arrive via the Qt 6 signal `QWebEnginePage::newWindowRequested(QWebEngineNewWindowRequest&)`: `request.requestedUrl()` goes through the same `LinkPolicy` path and `openIn()` is never called; `createWindow()` additionally returns `nullptr`.
 - `PreviewBridge` exposes signals only. QWebChannel also exposes inherited `QObject` slots such as `deleteLater()`; this is acceptable because only `preview.js` can run (CSP), and `PreviewWidget` re-creates the bridge if it is destroyed.
 
 ### Layout management
@@ -155,28 +157,28 @@ cmark-gfm's safe mode empties `javascript:`, `vbscript:`, `file:` and `data:` UR
 - `LayoutState { LayoutMode mode; std::array<PanelId,3> order; std::map<PanelId,int> sizes; }`. Visible panels for a mode: ExplorerOnly / PreviewOnly / SourceOnly → one; `PreviewSource` → Preview + Source; `All` → three. They are laid out in `order`.
 - Sizes are stored **per panel** (not per splitter index), so reordering keeps each panel's width; hidden panels keep their last size.
 - Pure functions: `visiblePanels(state)`, `swapPreviewSource(state)` (exchanges the positions of Preview and Source in `order`; in PreviewOnly ↔ SourceOnly it switches the mode; in ExplorerOnly no change), `withMode(state, mode)`, `defaultLayout()` (mode `All`, order Explorer, Preview, Source, sizes 20 % / 40 % / 40 %), `isValidOrder(order)`.
-- `LayoutManager::apply(state)`: for each `PanelId` in `order`, `splitter->insertWidget(i, panel)` (moves existing widgets, never recreates), `setVisible` per mode, then sizes of the visible panels. Before a change it reads `splitter->sizes()` back into `sizes` for the visible panels. "Reset Layout" applies `defaultLayout()` (AC-8, AC-9).
+- `LayoutManager::apply(state)`: for each `PanelId` in `order`, `splitter->insertWidget(i, panel)` (moves existing widgets, never recreates), `setVisible` per mode, then sizes of the visible panels. Before a change it reads `splitter->sizes()` back into `sizes` for the visible panels. "Reset Layout" applies `defaultLayout()`.
 
 ### Document handling
 
-- `TextCodec::decode(QByteArray) -> std::expected<DecodedText, DecodeError>`: strip a UTF-8 BOM (remember it), decode with `QStringDecoder(Utf8, Flag::Stateless)` and check `hasError()` (an incomplete trailing sequence counts as an error), detect the dominant line ending (default `Lf` for files without line breaks); text is normalised to `\n` in memory. `encode(text, TextFormat)` restores BOM and line endings (AC-16). Invalid UTF-8 → decoded with replacement characters, `readOnly = true`, warning; the editor is set read-only too.
-- `DocumentManager` does all file I/O, encoding and hashing **off the GUI thread** (`QtConcurrent::run` on its own `QThreadPool`, max 1 thread, so saves are serialised), working on immutable snapshots (`path`, `text`, `TextFormat`, `revision`). Results come back via `QFutureWatcher`; a load result for a path that is no longer current is dropped (constitution Architecture rule 4, AC-19).
+- `TextCodec::decode(QByteArray) -> std::expected<DecodedText, DecodeError>`: strip a UTF-8 BOM (remember it), decode with `QStringDecoder(Utf8, Flag::Stateless)` and check `hasError()` (an incomplete trailing sequence counts as an error), detect the dominant line ending (default `Lf` for files without line breaks); text is normalised to `\n` in memory. `encode(text, TextFormat)` restores BOM and line endings. Invalid UTF-8 → decoded with replacement characters, `readOnly = true`, warning; the editor is set read-only too.
+- `DocumentManager` does all file I/O, encoding and hashing **off the GUI thread** (`QtConcurrent::run` on its own `QThreadPool`, max 1 thread, so saves are serialised), working on immutable snapshots (`path`, `text`, `TextFormat`, `revision`). Results come back via `QFutureWatcher`; a load result for a path that is no longer current is dropped (constitution Architecture rule 4).
 - `Document::diskHash` = SHA-256 of the bytes last read from or written to disk.
 - `save(SaveMode)` / `saveAs(path)` with `enum class SaveMode { Auto, Explicit, KeepMine }`:
   1. Refused if `readOnly` (returns error, never writes).
   2. Worker: if the file exists, hash it; if the hash differs from `diskHash` and the save is not `KeepMine` authorised for exactly that observed hash, abort with `Conflict` (all modes). If the file no longer exists: `Auto` aborts with `Removed`; `Explicit` (File → Save) and Save As write it (recreating the file).
   3. Write via `QSaveFile`, check `commit()`; on success return the new hash.
-  4. GUI thread: update `diskHash`, clear dirty only if `revision` is still the saved one, **re-add the path to `QFileSystemWatcher`** (the rename replaces the inode). On failure emit `saveFailed(QString)` and keep dirty (AC-12).
+  4. GUI thread: update `diskHash`, clear dirty only if `revision` is still the saved one, **re-add the path to `QFileSystemWatcher`** (the rename replaces the inode). On failure emit `saveFailed(QString)` and keep dirty.
 - `QFileSystemWatcher::fileChanged`: re-add the path if it exists again; queue a task on the same 1-thread pool that only returns `{exists, hash}`. The comparison happens in the GUI-thread completion handler against the **current** `diskHash` (a save queued earlier has already completed and updated it, because the pool is serial): equal → own change, ignore; different → `externalChange(hasLocalChanges)`; missing → `fileRemoved()`.
-- `MainWindow` resolves an external change: no local changes → reload; local changes → `AutoSaveController::pause()` and **one** conflict dialog at a time (guard flag; further notifications while it is open only update the observed hash) with "Reload from disk" / "Keep my version". "Keep my version" saves **immediately**, authorised for the observed disk hash. File removed → status-bar warning, auto save paused, content kept; the user can use Save (recreates the file) or Save As (AC-13).
+- `MainWindow` resolves an external change: no local changes → reload; local changes → `AutoSaveController::pause()` and **one** conflict dialog at a time (guard flag; further notifications while it is open only update the observed hash) with "Reload from disk" / "Keep my version". "Keep my version" saves **immediately**, authorised for the observed disk hash. File removed → status-bar warning, auto save paused, content kept; the user can use Save (recreates the file) or Save As.
 - `AutoSaveController`: single-shot `QTimer` restarted on each edit (default 2000 ms, setting `editor/autosaveDelayMs`, 500–60000). It does nothing while paused or read-only.
 - **File switch:** if dirty, save first; switch only after a successful save. On failure (error, conflict, removed) ask: "Save As…" / "Discard changes" / "Cancel" (Cancel stays on the current file).
 - **Quit:** `MainWindow::closeEvent` — if dirty or a save is in flight: `event->ignore()`, save, and close when the save succeeded; on failure the same three-way dialog. No saving in `aboutToQuit`.
 
 ### Explorer and drag & drop
 
-- `MarkdownFileFilterProxy`: directories always accepted, files accepted if the suffix is `md`/`markdown`/`mdown` compared case-insensitively on every platform; `setRecursiveFilteringEnabled(false)` (no deep traversal, empty folders stay visible); `QFileSystemModel` sorts directories first (AC-1).
-- Drops are handled by `MainWindow` only: `SourceEditorWidget` refuses URL drops (`canInsertFromMimeData` returns false for URLs) and `PreviewWidget` disables drops on the web view (`setAcceptDrops(false)`, `NavigateOnDropEnabled=false`); both forward to `MainWindow`. Exactly one local Markdown file is accepted; directories, several files and other files are refused. If the file is outside the opened root, its directory becomes the new root (AC-14).
+- `MarkdownFileFilterProxy`: directories always accepted, files accepted if the suffix is `md`/`markdown`/`mdown` compared case-insensitively on every platform; `setRecursiveFilteringEnabled(false)` (no deep traversal, empty folders stay visible); `QFileSystemModel` sorts directories first.
+- Drops are handled by `MainWindow` only: `SourceEditorWidget` refuses URL drops (`canInsertFromMimeData` returns false for URLs) and `PreviewWidget` disables drops on the web view (`setAcceptDrops(false)`, `NavigateOnDropEnabled=false`); both forward to `MainWindow`. Exactly one local Markdown file is accepted; directories, several files and other files are refused. If the file is outside the opened root, its directory becomes the new root.
 
 ### Extension interfaces
 
@@ -196,13 +198,13 @@ struct Command { QString id; QString text; QString iconName; QKeySequence shortc
 
 - Processors must be stateless and thread-safe (`const`), because the pipeline runs on worker threads. Order: registration order. HTML postprocessors run after `MarkdownRenderer`; whatever they emit is still constrained by the CSP and the scheme handler checks.
 - `ExtensionRegistry` stores processors and providers as `std::shared_ptr<const …>` and copies those pointers into each immutable `RenderPipeline` snapshot (`std::shared_ptr<const RenderPipeline>`), so a snapshot stays valid on a worker thread even after the registry is destroyed. Registration happens in `Application` at start-up; no dynamic plugin loading in the MVP.
-- `MainWindow` turns `Command`s into `QAction`s in an "Extensions" menu (AC-21). The built-in toolbar/menu actions stay in `MainWindow`.
+- `MainWindow` turns `Command`s into `QAction`s in an "Extensions" menu. The built-in toolbar/menu actions stay in `MainWindow`.
 
 ## Schnittstellen
 
 - Signals (selection): `ExplorerWidget::fileActivated(QString)`, `SourceEditorWidget::textEdited(QString)`, `DocumentManager::{documentLoaded, loadFailed(QString), dirtyChanged(bool), saved, saveFailed(QString), externalChange(bool hasLocalChanges), fileRemoved}`, `RenderScheduler::rendered(RenderResult)`, `ThemeManager::themeChanged(Theme)`, `PreviewPage::{externalLinkRequested(QUrl), openFileRequested(QString)}`.
 - JS bridge (`PreviewBridge`, object name `trimark`): signals `contentChanged(QString html)`, `stylesChanged(QStringList cssUrls)`, `scriptsChanged(QStringList scriptUrls)`; no invokable slots (no data flows from page to C++ except navigation requests).
-- Shortcuts (AC-17); where a standard key is empty on a platform, the fallback applies:
+- Shortcuts; where a standard key is empty on a platform, the fallback applies:
 
 | Action | Shortcut |
 |---|---|
@@ -215,14 +217,14 @@ struct Command { QString id; QString text; QString iconName; QKeySequence shortc
 | Two Panel / Three Panel | Ctrl+4 / Ctrl+5 |
 | Swap | Ctrl+6 |
 
-- Icons: `IconProvider::icon(IconId)` returns a `QIcon` backed by a custom `QIconEngine` that renders `:/icons/<name>.svg` with `QSvgRenderer` at paint time, using the current palette (`currentColor` → `windowText`, disabled mode → `PlaceholderText`/disabled colour) and the device pixel ratio; theme changes therefore need no icon re-assignment (AC-18).
+- Icons: `IconProvider::icon(IconId)` returns a `QIcon` backed by a custom `QIconEngine` that renders `:/icons/<name>.svg` with `QSvgRenderer` at paint time, using the current palette (`currentColor` → `windowText`, disabled mode → `PlaceholderText`/disabled colour) and the device pixel ratio; theme changes therefore need no icon re-assignment.
 - `QApplication`: application name `TriMark`, organisation name and domain from `rz_config.hpp`.
 
 ## Datenmodell
 
 Enums (`enum class`): `PanelId {Explorer, Preview, Source}`, `LayoutMode {ExplorerOnly, PreviewOnly, SourceOnly, PreviewSource, All}`, `ThemePreference {System, Light, Dark}`, `Theme {Light, Dark}`, `LineEnding {Lf, CrLf}`.
 
-`QSettings` keys (organisation name and domain set, application `TriMark`); every read is validated, invalid → default (AC-10):
+`QSettings` keys (organisation name and domain set, application `TriMark`); every read is validated, invalid → default:
 
 | Key | Type | Default |
 |---|---|---|
