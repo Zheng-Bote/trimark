@@ -29,6 +29,13 @@ public:
     [[nodiscard]] ThemePreference preference() const noexcept;
     [[nodiscard]] Theme theme() const noexcept;
 
+    /**
+     * @brief Resolves the effective theme for @p preference and @p scheme.
+     *
+     * Unknown counts as light; a forced preference ignores the system scheme.
+     */
+    [[nodiscard]] static Theme resolve(ThemePreference preference, Qt::ColorScheme scheme);
+
 public Q_SLOTS:
     void setPreference(trimark::core::ThemePreference preference);
 

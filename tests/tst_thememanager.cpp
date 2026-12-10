@@ -5,23 +5,55 @@
  */
 #include "core/ThemeManager.hpp"
 
+#include <QGuiApplication>
 #include <QSignalSpy>
+#include <QStyleHints>
 #include <QTest>
 
 using trimark::core::Theme;
 using trimark::core::ThemeManager;
 using trimark::core::ThemePreference;
 
+namespace {
+
+[[nodiscard]] QStyleHints* hints()
+{
+    return QGuiApplication::styleHints();
+}
+
+void resetColorScheme()
+{
+    hints()->setColorScheme(Qt::ColorScheme::Unknown);
+}
+
+} // namespace
+
 class TestThemeManager : public QObject {
     Q_OBJECT
 
 private Q_SLOTS:
+    void init();
+    void cleanup();
+
     void defaultsToSystemPreference();
     void forcedLightAndDark();
     void changeEmitsOnce();
     void samePreferenceDoesNotEmit();
     void systemPreferenceResolvesToKnownTheme();
+    void unknownColorSchemeResolvesToLight();
+    void systemFollowsColorSchemeChanges();
+    void forcedPreferenceIgnoresColorSchemeChanges();
 };
+
+void TestThemeManager::init()
+{
+    resetColorScheme();
+}
+
+void TestThemeManager::cleanup()
+{
+    resetColorScheme();
+}
 
 // mvp-reader-2-preview AC-7: the default preference follows the system scheme.
 void TestThemeManager::defaultsToSystemPreference()
@@ -76,6 +108,65 @@ void TestThemeManager::systemPreferenceResolvesToKnownTheme()
 
     QVERIFY(manager.preference() == ThemePreference::System);
     QVERIFY(manager.theme() == Theme::Light || manager.theme() == Theme::Dark);
+}
+
+// mvp-reader-2-preview AC-7: Qt::ColorScheme::Unknown counts as light.
+void TestThemeManager::unknownColorSchemeResolvesToLight()
+{
+    QCOMPARE(ThemeManager::resolve(ThemePreference::System, Qt::ColorScheme::Unknown),
+             Theme::Light);
+    QCOMPARE(ThemeManager::resolve(ThemePreference::System, Qt::ColorScheme::Light),
+             Theme::Light);
+    QCOMPARE(ThemeManager::resolve(ThemePreference::System, Qt::ColorScheme::Dark),
+             Theme::Dark);
+
+    // The live manager uses the same mapping when the platform reports Unknown.
+    if (hints()->colorScheme() == Qt::ColorScheme::Unknown) {
+        const ThemeManager manager;
+        QCOMPARE(manager.theme(), Theme::Light);
+    }
+}
+
+// mvp-reader-2-preview AC-7: System follows QStyleHints colour-scheme changes.
+void TestThemeManager::systemFollowsColorSchemeChanges()
+{
+    hints()->setColorScheme(Qt::ColorScheme::Light);
+    if (hints()->colorScheme() != Qt::ColorScheme::Light) {
+        QSKIP("QStyleHints::setColorScheme has no effect on this platform");
+    }
+
+    ThemeManager manager;
+    QCOMPARE(manager.preference(), ThemePreference::System);
+    QCOMPARE(manager.theme(), Theme::Light);
+
+    QSignalSpy spy(&manager, &ThemeManager::themeChanged);
+    hints()->setColorScheme(Qt::ColorScheme::Dark);
+    QTRY_COMPARE(manager.theme(), Theme::Dark);
+    QCOMPARE(spy.count(), 1);
+
+    hints()->setColorScheme(Qt::ColorScheme::Unknown);
+    QTRY_COMPARE(manager.theme(), Theme::Light);
+}
+
+// mvp-reader-2-preview AC-7: forced Light/Dark ignore system colour-scheme changes.
+void TestThemeManager::forcedPreferenceIgnoresColorSchemeChanges()
+{
+    QCOMPARE(ThemeManager::resolve(ThemePreference::Light, Qt::ColorScheme::Dark), Theme::Light);
+    QCOMPARE(ThemeManager::resolve(ThemePreference::Dark, Qt::ColorScheme::Light), Theme::Dark);
+
+    ThemeManager manager;
+    manager.setPreference(ThemePreference::Light);
+
+    hints()->setColorScheme(Qt::ColorScheme::Light);
+    if (hints()->colorScheme() != Qt::ColorScheme::Light) {
+        QSKIP("QStyleHints::setColorScheme has no effect on this platform");
+    }
+
+    QSignalSpy spy(&manager, &ThemeManager::themeChanged);
+    hints()->setColorScheme(Qt::ColorScheme::Dark);
+    QCoreApplication::processEvents();
+    QCOMPARE(manager.theme(), Theme::Light);
+    QCOMPARE(spy.count(), 0);
 }
 
 QTEST_MAIN(TestThemeManager)

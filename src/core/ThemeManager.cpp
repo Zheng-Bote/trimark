@@ -12,9 +12,18 @@ namespace {
 
 [[nodiscard]] trimark::core::Theme effectiveTheme(trimark::core::ThemePreference preference)
 {
-    using trimark::core::Theme;
-    using trimark::core::ThemePreference;
+    const QStyleHints* hints = QGuiApplication::styleHints();
+    const Qt::ColorScheme scheme =
+        hints != nullptr ? hints->colorScheme() : Qt::ColorScheme::Unknown;
+    return trimark::core::ThemeManager::resolve(preference, scheme);
+}
 
+} // namespace
+
+namespace trimark::core {
+
+Theme ThemeManager::resolve(ThemePreference preference, Qt::ColorScheme scheme)
+{
     switch (preference) {
     case ThemePreference::Light:
         return Theme::Light;
@@ -23,17 +32,8 @@ namespace {
     case ThemePreference::System:
         break;
     }
-
-    const QStyleHints* hints = QGuiApplication::styleHints();
-    if (hints != nullptr && hints->colorScheme() == Qt::ColorScheme::Dark) {
-        return Theme::Dark;
-    }
-    return Theme::Light;
+    return scheme == Qt::ColorScheme::Dark ? Theme::Dark : Theme::Light;
 }
-
-} // namespace
-
-namespace trimark::core {
 
 ThemeManager::ThemeManager(QObject* parent)
     : QObject(parent)
