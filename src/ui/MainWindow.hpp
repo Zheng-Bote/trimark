@@ -230,6 +230,8 @@ private:
     bool pendingOpenSwitchRoot_{false};
     bool modalDialogActive_{false};
     bool deferredSaveFailure_{false};
+    bool deferredExternalChange_{false};
+    QString deferredExternalChangePath_;
     bool saveConflictNotified_{false};
     bool discardOnClose_{false};
 };
