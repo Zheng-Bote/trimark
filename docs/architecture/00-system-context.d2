@@ -1,0 +1,36 @@
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    pad: 28
+  }
+}
+
+classes: {
+  internal: {style: {fill: "#E8F1FB"; stroke: "#2B6CB0"; font-color: "#1A202C"; border-radius: 6}}
+  external: {style: {fill: "#F2F2F2"; stroke: "#6B7280"; font-color: "#1A202C"; stroke-dash: 3; border-radius: 6}}
+  data: {shape: cylinder; style: {fill: "#FFF7E6"; stroke: "#B7791F"; font-color: "#1A202C"}}
+  boundary: {style: {fill: "#FDF2F2"; stroke: "#C53030"; stroke-dash: 4; font-color: "#742A2A"}}
+  optional: {style: {fill: "#F0FFF4"; stroke: "#2F855A"; stroke-dash: 3; font-color: "#1A202C"}}
+  person: {shape: person; style: {fill: "#E8F1FB"; stroke: "#2B6CB0"; font-color: "#1A202C"}}
+  layer: {style: {fill: "#FFFFFF"; stroke: "#A0AEC0"; font-color: "#2D3748"; border-radius: 8}}
+}
+
+direction: right
+
+user: "Writer / reader\n(desktop user)" {class: person}
+
+trimark: "TriMark\nC++23 / Qt 6 desktop app\nExplorer | Preview | Source" {class: internal}
+
+files: "Local file system\nMarkdown folder, .md files,\nimages next to the document" {class: data}
+settings: "Platform settings store\n(QSettings: plist / registry / INI)" {class: data}
+browser: "System web browser" {class: external}
+os: "Operating system\ncolour scheme, locale,\nfile-change notifications" {class: external}
+web: "Remote web resources" {class: boundary}
+
+user -> trimark: "opens folders, reads, edits,\ndrops files"
+trimark -> files: "reads, saves atomically,\nwatches for changes"
+trimark -> settings: "stores layout, theme,\nsession, preferences"
+trimark -> browser: "hands over external links\n(QDesktopServices)"
+os -> trimark: "notifies theme, locale\nand file changes"
+trimark -> web: "never loads\n(blocked by CSP and policy)" {style: {stroke: "#C53030"; stroke-dash: 4}}

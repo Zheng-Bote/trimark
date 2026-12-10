@@ -1,0 +1,56 @@
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    pad: 28
+  }
+}
+
+classes: {
+  internal: {style: {fill: "#E8F1FB"; stroke: "#2B6CB0"; font-color: "#1A202C"; border-radius: 6}}
+  external: {style: {fill: "#F2F2F2"; stroke: "#6B7280"; font-color: "#1A202C"; stroke-dash: 3; border-radius: 6}}
+  data: {shape: cylinder; style: {fill: "#FFF7E6"; stroke: "#B7791F"; font-color: "#1A202C"}}
+  boundary: {style: {fill: "#FDF2F2"; stroke: "#C53030"; stroke-dash: 4; font-color: "#742A2A"}}
+  optional: {style: {fill: "#F0FFF4"; stroke: "#2F855A"; stroke-dash: 3; font-color: "#1A202C"}}
+  person: {shape: person; style: {fill: "#E8F1FB"; stroke: "#2B6CB0"; font-color: "#1A202C"}}
+  layer: {style: {fill: "#FFFFFF"; stroke: "#A0AEC0"; font-color: "#2D3748"; border-radius: 8}}
+}
+
+direction: right
+
+gui: "GUI thread" {
+  class: layer
+  direction: down
+  edit: "SourceEditorWidget\ntext changed" {class: internal}
+  sched: "RenderScheduler\ndebounce (default 300 ms),\ndrops outdated results" {class: internal}
+  preview: "PreviewWidget\nupdates PreviewBridge.html" {class: internal}
+}
+
+pool: "Render thread pool (QtConcurrent)" {
+  class: layer
+  direction: down
+  pre: "IMarkdownPreprocessor\nstages" {class: optional}
+  md: "MarkdownRenderer\ncmark-gfm + extensions,\nraw HTML omitted (no UNSAFE)" {class: internal}
+  rw: "LocalUrlRewriter\nimg / link -> trimark://doc" {class: internal}
+  post: "IHtmlPostprocessor\nstages" {class: optional}
+  pre -> md: "passes Markdown"
+  md -> rw: "rewrites URLs"
+  rw -> post: "passes HTML"
+}
+
+page: "Preview web page (QWebEngine)" {
+  class: boundary
+  direction: down
+  js: "preview.js\nreplaces body via QWebChannel" {class: internal}
+  img: "img requests\ntrimark://doc/img/..." {class: internal}
+}
+
+handler: "PreviewSchemeHandler\n+ ResourcePolicy" {class: internal}
+
+gui.edit -> gui.sched: "requests render"
+gui.sched -> pool.pre: "runs snapshot\n(document, root)"
+pool.post -> gui.sched: "returns RenderResult"
+gui.sched -> gui.preview: "emits rendered\n(latest only)"
+gui.preview -> page.js: "notifies contentChanged"
+page.img -> handler: "requests image"
+handler -> page.img: "serves image or denies request"

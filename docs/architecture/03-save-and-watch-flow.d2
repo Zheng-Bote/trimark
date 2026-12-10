@@ -1,0 +1,53 @@
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    pad: 28
+  }
+}
+
+classes: {
+  internal: {style: {fill: "#E8F1FB"; stroke: "#2B6CB0"; font-color: "#1A202C"; border-radius: 6}}
+  external: {style: {fill: "#F2F2F2"; stroke: "#6B7280"; font-color: "#1A202C"; stroke-dash: 3; border-radius: 6}}
+  data: {shape: cylinder; style: {fill: "#FFF7E6"; stroke: "#B7791F"; font-color: "#1A202C"}}
+  boundary: {style: {fill: "#FDF2F2"; stroke: "#C53030"; stroke-dash: 4; font-color: "#742A2A"}}
+  optional: {style: {fill: "#F0FFF4"; stroke: "#2F855A"; stroke-dash: 3; font-color: "#1A202C"}}
+  person: {shape: person; style: {fill: "#E8F1FB"; stroke: "#2B6CB0"; font-color: "#1A202C"}}
+  layer: {style: {fill: "#FFFFFF"; stroke: "#A0AEC0"; font-color: "#2D3748"; border-radius: 8}}
+}
+
+direction: right
+
+gui: "GUI thread" {
+  class: layer
+  direction: down
+  editor: "SourceEditorWidget\nedits mark document dirty" {class: internal}
+  auto: "AutoSaveController\n2 s inactivity, pausable" {class: internal}
+  mw: "MainWindow\nSave, Save As, switch, quit,\none modal dialog at a time" {class: internal}
+  dm: "DocumentManager\ndiskHash, revision,\ndocument generation" {class: internal}
+  dialog: "Conflict dialog\nReload / Keep mine / Cancel" {class: boundary}
+}
+
+pool: "Document pool (1 thread, serial)" {
+  class: layer
+  direction: down
+  check: "hash file on disk,\ncompare with diskHash" {class: internal}
+  write: "QSaveFile write\n+ commit()" {class: internal}
+  watchhash: "hash after\nfileChanged" {class: internal}
+  check -> write: "unchanged: writes"
+}
+
+disk: "Markdown file" {class: data}
+watcher: "QFileSystemWatcher" {class: external}
+
+gui.editor -> gui.auto: "restarts timer"
+gui.auto -> gui.dm: "save(Auto)"
+gui.mw <-> gui.dm: "calls / reports"
+gui.dm -> pool.check: "queues snapshot"
+pool.write -> disk: "replaces atomically"
+pool.write -> gui.dm: "returns new hash"
+pool.check -> gui.dm: "conflict / removed" {style: {stroke: "#C53030"; stroke-dash: 4}}
+disk -> watcher: "changes"
+watcher -> pool.watchhash: "queues hash task"
+pool.watchhash -> gui.dm: "returns exists, hash"
+gui.mw -> gui.dialog: "asks when dirty"

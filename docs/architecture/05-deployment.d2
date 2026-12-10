@@ -1,0 +1,46 @@
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    pad: 28
+  }
+}
+
+classes: {
+  internal: {style: {fill: "#E8F1FB"; stroke: "#2B6CB0"; font-color: "#1A202C"; border-radius: 6}}
+  external: {style: {fill: "#F2F2F2"; stroke: "#6B7280"; font-color: "#1A202C"; stroke-dash: 3; border-radius: 6}}
+  data: {shape: cylinder; style: {fill: "#FFF7E6"; stroke: "#B7791F"; font-color: "#1A202C"}}
+  boundary: {style: {fill: "#FDF2F2"; stroke: "#C53030"; stroke-dash: 4; font-color: "#742A2A"}}
+  optional: {style: {fill: "#F0FFF4"; stroke: "#2F855A"; stroke-dash: 3; font-color: "#1A202C"}}
+  person: {shape: person; style: {fill: "#E8F1FB"; stroke: "#2B6CB0"; font-color: "#1A202C"}}
+  layer: {style: {fill: "#FFFFFF"; stroke: "#A0AEC0"; font-color: "#2D3748"; border-radius: 8}}
+}
+
+direction: right
+
+dev: "Build (CMake ≥ 3.28, C++23)" {
+  class: layer
+  direction: down
+  src: "Sources + resources\n(icons, CSS, preview shell,\ntranslations .qm)" {class: internal}
+  fetch: "cmark-gfm 0.29.0.gfm.13\nvia FetchContent" {class: external}
+  qtsdk: "Qt 6.12 SDK\n(installer / system)" {class: external}
+}
+
+machine: "User machine: Linux, macOS or Windows (MSVC)" {
+  class: layer
+  direction: down
+  exe: "TriMark executable\nstatic libs: core, extensions,\nwidgets, ui, app + cmark-gfm" {class: internal}
+  qtlibs: "Qt shared libraries\n(LGPLv3, dynamic)" {class: external}
+  wep: "QtWebEngineProcess\n(Chromium renderer)" {class: external}
+  cfg: "Platform settings store" {class: data}
+  exe -> qtlibs: "links dynamically"
+  exe -> wep: "renders preview in"
+  exe -> cfg: "persists settings"
+}
+
+ci: "GitHub Actions\nsdd gate (pre-merge)" {class: optional}
+
+dev.src -> machine.exe: "compiled and linked into"
+dev.fetch -> machine.exe: "linked statically"
+dev.qtsdk -> machine.qtlibs: "provides"
+ci -> dev.src: "checks every pull request"
