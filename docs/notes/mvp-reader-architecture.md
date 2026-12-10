@@ -14,7 +14,12 @@ Layers and targets (constitution, Architecture rules 1–3):
 |---|---|---|---|
 | `trimark_core` (static lib) | `src/core/**` | Core, Gui, Concurrent | documents, rendering incl. mandatory URL rewriting, settings, layout state, theme, policies, extension interfaces |
 | `trimark_extensions` (static lib) | `src/extensions/**` | Core, Gui | built-in extensions; uses only the headers in `src/core/extensions/` (convention, checked in review) |
-| `TriMark` (executable) | `src/widgets/**`, `src/ui/**`, `src/app/**`, `src/main.cpp` | + Widgets, WebEngineWidgets, WebChannel, Svg | panels, main window, dialogs, composition root |
+| `trimark_widgets` (static lib) | `src/widgets/**` | + Widgets, WebEngineWidgets, WebChannel | the three panels, preview page, scheme handler, bridge; links `trimark_core` |
+| `trimark_ui` (static lib) | `src/ui/**` | + Widgets, Svg | main window, dialogs; links `trimark_widgets`, `trimark_core` |
+| `trimark_app` (static lib) | `src/app/**` | + Widgets | composition root `Application`; links `trimark_ui`, `trimark_widgets`, `trimark_extensions`, `trimark_core` |
+| `TriMark` (executable) | `src/main.cpp` | + WebEngineCore (scheme registration) | links `trimark_app` |
+
+Each target links the Qt modules its **public headers** use as `PUBLIC`, and nothing it does not use (no WebEngine in `trimark_ui`/`trimark_app`). Qt resources belong to the target that owns them: the GitHub CSS to `trimark_extensions`, `shell.html`/`preview.js` to `trimark_widgets`. The split into static libraries lets the linker enforce the one-way layering and lets each GUI layer be tested on its own.
 
 ```mermaid
 flowchart LR
@@ -84,7 +89,7 @@ src/
 │       ├── IPreviewAssetProvider.hpp
 │       ├── Command.hpp
 │       └── ExtensionRegistry.{hpp,cpp}
-├── extensions/builtin/
+├── extensions/
 │   └── GithubThemeAssets.{hpp,cpp}      IPreviewAssetProvider: github-markdown light/dark CSS
 ├── widgets/
 │   ├── ExplorerWidget.{hpp,cpp}
@@ -108,15 +113,15 @@ resources/                         added with qt_add_resources (or a .qrc with A
 tests/tst_*.cpp
 ```
 
-`qt_add_translations` lists `SOURCE_TARGETS TriMark trimark_core trimark_extensions`, so `lupdate` sees every `tr()`.
+`qt_add_translations` lists `SOURCE_TARGETS` with all six targets, so `lupdate` sees every `tr()`.
 
 ### Rendering flow
 
 1. `SourceEditorWidget::textEdited` (user edits only; programmatic `setDocument` does not emit) → `DocumentManager::setText` (marks dirty) and `RenderScheduler::requestRender(text, documentPath, rootPath)`.
 2. `RenderScheduler` restarts a single-shot `QTimer` (debounce from settings, 300–500 ms, default 300). On timeout it increments `generation_`, captures `std::shared_ptr<const RenderPipeline>` and runs `pipeline->render(input)` on its **own** `QThreadPool` member (max 1 thread). A `QFutureWatcher` delivers the result; results with `generation != generation_` are dropped. Opening a file renders immediately (no debounce). The destructor disconnects the watcher and calls `pool_.waitForDone()`; the task only touches its captured snapshot, its input copy and a shared atomic "latest generation" (captured by value as `std::shared_ptr`, never `this`), so a queued render that is already superseded returns before rendering.
 3. `MarkdownRenderer::render` (all in one call, on the worker thread): `std::call_once` → `cmark_gfm_core_extensions_ensure_registered()` (so direct use in tests works too); parse with the GFM extensions; run `LocalUrlRewriter` over the AST (`cmark_iter`, `CMARK_NODE_IMAGE` and `CMARK_NODE_LINK`, `cmark_node_set_url`); render HTML. Parser, document and iterator are held in `std::unique_ptr` with custom deleters.
-4. `PreviewWidget::setContent(RenderResult)` stores the current document directory for the scheme handler, then emits `PreviewBridge::contentChanged(html)`. `preview.js` replaces the innerHTML of `<article class="markdown-body">` and restores `scrollTop` (relative scroll ratio when the height changes). The page shell is loaded once (`trimark://app/preview/shell.html`); there is **no** `<base>` element, so `#fragment` links scroll inside the page.
-5. Theme and assets: `ThemeManager::themeChanged` or a registry change → `PreviewBridge::stylesChanged(QStringList cssUrls)` with all CSS assets for the effective theme in registration order, `PreviewBridge::scriptsChanged(QStringList scriptUrls)` for script assets; `preview.js` replaces the `<link>`/`<script>` sets. Widgets follow the Qt palette automatically. `Qt::ColorScheme::Unknown` counts as light.
+4. `PreviewWidget::setContent(RenderResult)` stores the current document directory for the scheme handler, then updates the bridge's `html` property, which emits `PreviewBridge::contentChanged(html)`. Initial state: `preview.js` reads the read-only properties `html`, `styles` and `scripts` once in the `QWebChannel` callback and then connects to their notify signals, so nothing is lost if the channel connects after `loadFinished`. No content is sent with `runJavaScript`. `preview.js` replaces the innerHTML of `<article class="markdown-body">` and restores `scrollTop` (relative scroll ratio when the height changes). The page shell is loaded once (`trimark://app/preview/shell.html`); there is **no** `<base>` element, so `#fragment` links scroll inside the page.
+5. Theme and assets: `ThemeManager::themeChanged` or a registry change → `PreviewBridge::stylesChanged(QStringList cssUrls)` with all CSS assets for the effective theme in registration order, `PreviewBridge::scriptsChanged(QStringList scriptUrls)` for script assets; `preview.js` replaces the `<link>` set; `scriptsChanged` is emitted only when the script list actually changes, and a script URL that is already present is never inserted again (scripts initialise once, ADR 0002). Widgets follow the Qt palette automatically. `Qt::ColorScheme::Unknown` counts as light.
 
 ### URL rewriting (core, mandatory, before HTML rendering)
 
@@ -149,8 +154,10 @@ cmark-gfm's safe mode empties `javascript:`, `vbscript:`, `file:` and `data:` UR
 - `shell.html` sets `Content-Security-Policy: default-src 'none'; script-src trimark://app; style-src trimark://app; img-src trimark://doc trimark://app; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`. `trimark://doc` never appears in `script-src`, `frame-src` or `object-src`, so SVG images load only as passive `<img>`.
 - Each `PreviewWidget` creates its own off-the-record `QWebEngineProfile` (`new QWebEngineProfile(this)`, no storage name), installs the scheme handler on it and never uses `QWebEngineProfile::defaultProfile()`.
 - `QWebEngineSettings` on that profile: `LocalContentCanAccessRemoteUrls=false`, `LocalContentCanAccessFileUrls=false`, `JavascriptCanOpenWindows=false`, `JavascriptCanAccessClipboard=false`, `PluginsEnabled=false`, `DnsPrefetchEnabled=false`, `HyperlinkAuditingEnabled=false`, `NavigateOnDropEnabled=false`. JavaScript stays on for `preview.js` only (CSP).
-- `PreviewPage::acceptNavigationRequest` allows the shell URL exactly once (`!shellLoaded_` and type ≠ `NavigationTypeLinkClicked`) and in-page fragment navigation (same document, only the fragment differs); every other request — including a later request for `shell.html` or an empty `href` — is refused and passed to `LinkPolicy`: `External` → `QDesktopServices::openUrl`; `LocalMarkdown` → `openFileRequested(path)` (fragment ignored in the MVP); `InPage`/`Blocked` → ignored. New-window requests (middle-click, `target="_blank"`) arrive via the Qt 6 signal `QWebEnginePage::newWindowRequested(QWebEngineNewWindowRequest&)`: `request.requestedUrl()` goes through the same `LinkPolicy` path and `openIn()` is never called; `createWindow()` additionally returns `nullptr`.
-- `PreviewBridge` exposes signals only. QWebChannel also exposes inherited `QObject` slots such as `deleteLater()`; this is acceptable because only `preview.js` can run (CSP), and `PreviewWidget` re-creates the bridge if it is destroyed.
+- `PreviewPage::acceptNavigationRequest` allows the shell URL exactly once (`isMainFrame`, `url == shellUrl()` exactly, `!shellLoaded_` and type ≠ `NavigationTypeLinkClicked`) and in-page fragment navigation (same document, only the fragment differs); every other request — including a later request for `shell.html` or an empty `href` — is refused; only requests of type `NavigationTypeLinkClicked` (and new-window requests, below) are passed to `LinkPolicy` — typed, redirected, form, reload and sub-frame navigations are refused silently: `External` → `QDesktopServices::openUrl`; `LocalMarkdown` → `openFileRequested(path)` (fragment ignored in the MVP); `InPage`/`Blocked` → ignored. New-window requests (middle-click, `target="_blank"`) arrive via the Qt 6 signal `QWebEnginePage::newWindowRequested(QWebEngineNewWindowRequest&)`: `request.requestedUrl()` goes through the same `LinkPolicy` path and `openIn()` is never called; `createWindow()` additionally returns `nullptr`.
+- `PreviewBridge` exposes signals only. QWebChannel also exposes inherited `QObject` slots such as `deleteLater()`; this is acceptable because only `preview.js` can run (CSP), and `PreviewWidget` re-creates the bridge if it is destroyed (`QPointer`, `destroyed` handler, re-registration as `trimark`, current state restored; not while `PreviewWidget` itself is being destroyed).
+- Object lifetime: Qt WebEngine requires the profile to outlive its pages. `~PreviewWidget()` detaches the page from the view and deletes the page before the profile (and its scheme handler) is destroyed.
+- `PreviewSchemeHandler` serves `trimark://doc/img` only for an **absolute** local path (no `file:` URL, no relative path), checks `ResourcePolicy::isAllowed(currentDocumentDir, path)` and then opens and MIME-checks the **canonical** path (`QFileInfo::canonicalFilePath()`, empty → deny), never the raw query value. URLs are passed on as `QUrl::FullyEncoded`; `trimark://app` requests with a port or user info are refused.
 
 ### Layout management
 
@@ -178,6 +185,7 @@ cmark-gfm's safe mode empties `javascript:`, `vbscript:`, `file:` and `data:` UR
 ### Explorer and drag & drop
 
 - `MarkdownFileFilterProxy`: directories always accepted, files accepted if the suffix is `md`/`markdown`/`mdown` compared case-insensitively on every platform; `setRecursiveFilteringEnabled(false)` (no deep traversal, empty folders stay visible); `QFileSystemModel` sorts directories first.
+- `ExplorerWidget` opens a file on a single click and on `activated` (Enter, or double-click where the platform activates on double-click); arrow-key navigation alone does not open. `fileActivated` is emitted at most once per user action and not again for the path that is already open; `MainWindow::openFile` ignores a request for the current document (reloading is an explicit action). Model, proxy and view are heap objects owned by the widget (no `QObject` parent on value members).
 - Drops are handled by `MainWindow` only: `SourceEditorWidget` refuses URL drops (`canInsertFromMimeData` returns false for URLs) and `PreviewWidget` disables drops on the web view (`setAcceptDrops(false)`, `NavigateOnDropEnabled=false`); both forward to `MainWindow`. Exactly one local Markdown file is accepted; directories, several files and other files are refused. If the file is outside the opened root, its directory becomes the new root.
 
 ### Extension interfaces
@@ -203,7 +211,7 @@ struct Command { QString id; QString text; QString iconName; QKeySequence shortc
 ## Schnittstellen
 
 - Signals (selection): `ExplorerWidget::fileActivated(QString)`, `SourceEditorWidget::textEdited(QString)`, `DocumentManager::{documentLoaded, loadFailed(QString), dirtyChanged(bool), saved, saveFailed(QString), externalChange(bool hasLocalChanges), fileRemoved}`, `RenderScheduler::rendered(RenderResult)`, `ThemeManager::themeChanged(Theme)`, `PreviewPage::{externalLinkRequested(QUrl), openFileRequested(QString)}`.
-- JS bridge (`PreviewBridge`, object name `trimark`): signals `contentChanged(QString html)`, `stylesChanged(QStringList cssUrls)`, `scriptsChanged(QStringList scriptUrls)`; no invokable slots (no data flows from page to C++ except navigation requests).
+- JS bridge (`PreviewBridge`, object name `trimark`): read-only properties `html` (`QString`), `styles` and `scripts` (`QStringList`) with the notify signals `contentChanged(QString html)`, `stylesChanged(QStringList cssUrls)`, `scriptsChanged(QStringList scriptUrls)`; no `WRITE` accessors, no invokable slots (no data flows from page to C++ except navigation requests).
 - Shortcuts; where a standard key is empty on a platform, the fallback applies:
 
 | Action | Shortcut |
@@ -243,7 +251,7 @@ No other persistence; no migrations needed.
 
 ## Testing conventions
 
-Qt Test, one executable per `tests/tst_<name>.cpp`, registered with CTest. Tests run with `QT_QPA_PLATFORM=offscreen`; tests that create a `QWebEngineView` set `QTWEBENGINE_CHROMIUM_FLAGS=--headless` (Linux CI: under `xvfb-run` if needed) and use their own `PreviewWidget` (own profile), never the default profile. Every test target calls `trimark_set_warnings()`; Qt Test slots are declared with `Q_SLOTS` (because of `QT_NO_KEYWORDS`). Each test function carries `// <feature> AC-<n>: …` in the line directly above it, where `<feature>` is the sdd feature slug (e.g. `mvp-reader-1-core`). Timing-dependent behaviour is tested with gates (semaphores) and `QTRY_*`, not with sleeps.
+Qt Test, one executable per `tests/tst_<name>.cpp`, registered with CTest. Tests run with `QT_QPA_PLATFORM=offscreen`; tests that create a `QWebEngineView` set `QTWEBENGINE_CHROMIUM_FLAGS=--headless --disable-gpu --no-sandbox` through the CTest `ENVIRONMENT` property only — never in the application (Linux CI: under `xvfb-run` if needed) and use their own `PreviewWidget` (own profile), never the default profile. Every test target calls `trimark_set_warnings()`; Qt Test slots are declared with `Q_SLOTS` (because of `QT_NO_KEYWORDS`). Each test function carries `// <feature> AC-<n>: …` in the line directly above it, where `<feature>` is the sdd feature slug (e.g. `mvp-reader-1-core`). Timing-dependent behaviour is tested with gates (semaphores) and `QTRY_*`, not with sleeps. Page state is queried with a helper that runs `runJavaScript` synchronously (local `QEventLoop` with timeout) and is called **inside** the `QTRY_*` condition, so the query is repeated until it holds.
 
 ## Security
 

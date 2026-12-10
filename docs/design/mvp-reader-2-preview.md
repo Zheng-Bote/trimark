@@ -11,7 +11,7 @@ Setzt das PRD `docs/prd/mvp-reader-2-preview.md` um. Die Verfassung hat Vorrang;
 
 ## Architektur
 
-This feature implements the following sections of the shared architecture `docs/notes/mvp-reader-architecture.md`; they are binding for this feature as part of this Tech Spec: "Architektur" (target `TriMark`), "Source tree" (`src/widgets/**`, `src/app/**`, `resources/**`), "Rendering flow" steps 4–5, "Preview security" (scheme, CSP, profile, settings, navigation, bridge), "Explorer and drag & drop" (filter proxy only), "Schnittstellen" (signals, JS bridge), "Testing conventions".
+This feature implements the following sections of the shared architecture `docs/notes/mvp-reader-architecture.md`; they are binding for this feature as part of this Tech Spec: "Architektur" (targets `trimark_widgets`, `trimark_ui`, `trimark_app`, `TriMark`), "Source tree" (`src/widgets/**`, `src/ui/**`, `src/app/**`, `src/extensions/**`, `resources/**`), "Rendering flow" steps 4–5, "Preview security" (scheme, CSP, profile, settings, navigation, bridge), "Explorer and drag & drop" (filter proxy and explorer activation; drops belong to `mvp-reader-4-persistence`), "Schnittstellen" (signals, JS bridge), "Testing conventions".
 
 ## Schnittstellen
 
