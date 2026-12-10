@@ -36,6 +36,7 @@ The preview reads like a well-set document: a centred, readable column with comf
 - Front matter at the very start of a document is recognised and shown in the preview as a collapsed "Front matter" block with a key/value table; a preference hides it.
 - Preview typography: centred content column, page margins, a smaller default base size and a preference for the preview font size.
 - Both preferences in the Preferences dialog, applied immediately and persisted.
+- Dark theme without a white frame (bug found by the owner in 0.1.0, added on 2026-12-10).
 
 ## Nicht-Ziele
 
@@ -53,3 +54,4 @@ The preview reads like a well-set document: a centred, readable column with comf
 - **AC-5** A preference "Preview font size" (12–24 px, default 15) applies immediately to the open preview without re-rendering, keeps the scroll position, and is persisted; an invalid stored value falls back to 15.
 - **AC-6** The preview gains no new capability: the Content-Security-Policy is unchanged, the new bridge properties are read-only, and the front matter block is built only from escaped text (front matter containing `<script>` or `<img onerror=…>` is shown as plain text).
 - **AC-7** All new user-visible strings are translatable and translated into German.
+- **AC-8** In the dark theme the whole preview is dark: page background, the area around the content column and the scrollbars use the theme's colours, and no white frame or white flash appears while the page loads or the theme switches; the same holds for the light theme with light colours.

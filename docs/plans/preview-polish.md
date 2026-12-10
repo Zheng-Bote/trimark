@@ -16,4 +16,5 @@ One issue, one branch `feat/preview-polish`, one pull request. The PR builds wit
 - [x] AC-4 `preview.css`, linked in `shell.html`.
 - [x] AC-2 AC-5 Bridge properties `fontSize` and `showFrontmatter`, `preview.js`, `PreviewWidget` setters.
 - [x] AC-2 AC-5 Settings keys, Preferences "Preview" group, wiring in `MainWindow`/`Application`.
+- [ ] AC-8 Page stylesheets per theme in `GithubThemeAssets`, page background colour in `PreviewWidget`.
 - [x] AC-7 German translations; README and CHANGELOG.
