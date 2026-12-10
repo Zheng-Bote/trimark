@@ -18,7 +18,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  QT_VERSION: 6.12.1
+  # Qt WebEngine binaries are part of the online repositories up to 6.10.3;
+  # 6.11 and 6.12 no longer ship the qtwebengine module there.
+  QT_VERSION: 6.10.3
   BUILD_DIR: build
 
 jobs:
@@ -54,8 +56,9 @@ jobs:
         with:
           version: ${{ env.QT_VERSION }}
           arch: ${{ matrix.qt_arch }}
-          # Qt WebEngine pulls in WebChannel and Positioning; Svg backs the icons.
-          modules: qtwebengine qtwebchannel qtpositioning qtsvg
+          # Qt WebEngine pulls in WebChannel and Positioning. Svg and the
+          # Linguist tools (lrelease/lupdate) ship with the base Qt package.
+          modules: qtwebengine qtwebchannel qtpositioning
           cache: true
 
       # Qt WebEngine (Chromium) and the xcb platform plugin need these at run
