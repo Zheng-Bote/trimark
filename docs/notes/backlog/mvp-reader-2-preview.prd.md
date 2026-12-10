@@ -15,7 +15,7 @@ The core can render Markdown, but the user cannot see or edit anything yet. TriM
 
 The user opens a folder, picks a Markdown file in the explorer, edits it in the source panel and sees a GitHub-style preview that updates after a short pause, keeps its scroll position, follows the light/dark theme, shows only permitted local images and handles links safely.
 
-Part of the TriMark MVP (split of the former feature `mvp-reader` on 2026-12-10). Shared design: `docs/notes/mvp-reader-architecture.md`. Source requirements: `data/prompt.md` as amended by ADR 0002, ADR 0003 and the owner's decisions of 2026-12-10.
+Part of the TriMark MVP (split of the former feature `mvp-reader` on 2026-12-10). Shared design: `docs/notes/mvp-reader-architecture.md`. Source requirements: the owner's original brief (formerly `data/prompt.md`, removed on 2026-12-10, see git history; its content is fully covered by the PRDs, the shared architecture and the ADRs), as amended by ADR 0002, ADR 0003 and the owner's decisions of 2026-12-10.
 
 ## Nutzer
 

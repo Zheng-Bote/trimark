@@ -15,7 +15,7 @@ With three fixed panels TriMark is cramped on small screens and forgets everythi
 
 Layout modes, configurable panel order and Swap work from toolbar, menus and shortcuts without recreating panels; window state, layout and preferences persist; extension commands appear in the UI.
 
-Part of the TriMark MVP (split of the former feature `mvp-reader` on 2026-12-10). Shared design: `docs/notes/mvp-reader-architecture.md`. Source requirements: `data/prompt.md` as amended by ADR 0002, ADR 0003 and the owner's decisions of 2026-12-10.
+Part of the TriMark MVP (split of the former feature `mvp-reader` on 2026-12-10). Shared design: `docs/notes/mvp-reader-architecture.md`. Source requirements: the owner's original brief (formerly `data/prompt.md`, removed on 2026-12-10, see git history; its content is fully covered by the PRDs, the shared architecture and the ADRs), as amended by ADR 0002, ADR 0003 and the owner's decisions of 2026-12-10.
 
 ## Nutzer
 
