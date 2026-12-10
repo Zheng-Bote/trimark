@@ -58,6 +58,7 @@ private Q_SLOTS:
     void preprocessorRemovesOnlyTheBlock();
     void postprocessorPrependsTheBlockToTheBody();
     void detectsTheBlockAfterTextCodecNormalisation();
+    void rejectsAHugeUnterminatedBlock();
     void leavesPlainDocumentsUntouched();
 };
 
@@ -215,6 +216,25 @@ void TestFrontmatter::detectsTheBlockAfterTextCodecNormalisation()
     QVERIFY(block.has_value());
     QCOMPARE(block->lines, QStringList({QStringLiteral("title: Hello")}));
     QCOMPARE(preprocessed(decoded->text), QStringLiteral("# Body\n"));
+}
+
+// preview-polish AC-1: a huge document that opens with `---` and never closes
+// the block has no front matter, so both stages leave it untouched. (The scan
+// is allocation-free by construction; Qt's own string storage bypasses
+// operator new, so the absence of copies is not measurable from a test.)
+void TestFrontmatter::rejectsAHugeUnterminatedBlock()
+{
+    QString document = QStringLiteral("---\n");
+    document.reserve(200000 * 32);
+    for (int index = 0; index < 200000; ++index) {
+        document += QStringLiteral("line %1: value\n").arg(index);
+    }
+    QVERIFY(!document.endsWith(QStringLiteral("---\n")));
+
+    QVERIFY(!splitFrontmatter(document).has_value());
+    QCOMPARE(preprocessed(document), document);
+    QCOMPARE(postprocessed(document, QStringLiteral("<p>body</p>")),
+             QStringLiteral("<p>body</p>"));
 }
 
 // preview-polish AC-1: documents without front matter pass through both stages

@@ -118,6 +118,27 @@ struct SimplePair {
     return SimplePair{key, unquoted(value)};
 }
 
+/**
+ * @brief Start of the closing delimiter line, or -1 when the block never ends.
+ *
+ * A single allocation-free pass over @p markdown: no line is copied while the
+ * block is still unconfirmed, so a huge document that starts with `---` but
+ * has no closing line costs no string allocations per render.
+ */
+[[nodiscard]] qsizetype closingDelimiterStart(QStringView markdown)
+{
+    qsizetype lineStart = nextLineStart(markdown, 0);
+    while (lineStart < markdown.size()) {
+        const qsizetype newline = markdown.indexOf(QLatin1Char('\n'), lineStart);
+        const qsizetype lineEnd = newline < 0 ? markdown.size() : newline;
+        if (isClosingDelimiter(markdown.sliced(lineStart, lineEnd - lineStart))) {
+            return lineStart;
+        }
+        lineStart = newline < 0 ? markdown.size() : newline + 1;
+    }
+    return -1;
+}
+
 } // namespace
 
 std::optional<FrontmatterBlock> splitFrontmatter(QStringView markdown)
@@ -126,18 +147,21 @@ std::optional<FrontmatterBlock> splitFrontmatter(QStringView markdown)
         return std::nullopt;
     }
 
-    FrontmatterBlock block;
-    qsizetype lineStart = nextLineStart(markdown, 0);
-    while (lineStart < markdown.size()) {
-        const QStringView line = lineAt(markdown, lineStart);
-        if (isClosingDelimiter(line)) {
-            block.bodyStart = nextLineStart(markdown, lineStart);
-            return block;
-        }
-        block.lines.append(line.toString());
-        lineStart = nextLineStart(markdown, lineStart);
+    const qsizetype closingStart = closingDelimiterStart(markdown);
+    if (closingStart < 0) {
+        return std::nullopt;
     }
-    return std::nullopt;
+
+    FrontmatterBlock block;
+    block.bodyStart = nextLineStart(markdown, closingStart);
+    qsizetype lineStart = nextLineStart(markdown, 0);
+    while (lineStart < closingStart) {
+        const qsizetype newline = markdown.indexOf(QLatin1Char('\n'), lineStart);
+        const qsizetype lineEnd = newline < 0 ? markdown.size() : newline;
+        block.lines.append(markdown.sliced(lineStart, lineEnd - lineStart).toString());
+        lineStart = newline < 0 ? markdown.size() : newline + 1;
+    }
+    return block;
 }
 
 QString frontmatterHtml(const FrontmatterBlock& block)
