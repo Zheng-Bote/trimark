@@ -84,15 +84,23 @@ LayoutState swapPreviewSource(LayoutState state)
         state.order = kDefaultOrder;
     }
 
+    // Only the modes that show both panels exchange their positions; a single
+    // panel and Explorer-only switch nothing but the mode.
+    if (state.mode == LayoutMode::ExplorerOnly) {
+        return state;
+    }
+    if (state.mode == LayoutMode::PreviewOnly) {
+        state.mode = LayoutMode::SourceOnly;
+        return state;
+    }
+    if (state.mode == LayoutMode::SourceOnly) {
+        state.mode = LayoutMode::PreviewOnly;
+        return state;
+    }
+
     const std::size_t preview = indexOf(state.order, PanelId::Preview);
     const std::size_t source = indexOf(state.order, PanelId::Source);
     std::swap(state.order[preview], state.order[source]);
-
-    if (state.mode == LayoutMode::PreviewOnly) {
-        state.mode = LayoutMode::SourceOnly;
-    } else if (state.mode == LayoutMode::SourceOnly) {
-        state.mode = LayoutMode::PreviewOnly;
-    }
     return state;
 }
 

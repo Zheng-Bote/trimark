@@ -49,10 +49,12 @@ struct LayoutState {
 [[nodiscard]] std::vector<PanelId> visiblePanels(const LayoutState& state);
 
 /**
- * @brief Swaps the positions of Preview and Source.
+ * @brief Swaps the positions of Preview and Source in the split modes.
  *
- * In @ref LayoutMode::PreviewOnly the result is @ref LayoutMode::SourceOnly and
- * the other way round; @ref LayoutMode::ExplorerOnly does not change.
+ * In @ref LayoutMode::PreviewSource and @ref LayoutMode::All the positions of
+ * Preview and Source in @ref order are exchanged. In @ref LayoutMode::PreviewOnly
+ * the result is @ref LayoutMode::SourceOnly and the other way round, without
+ * changing @ref order. @ref LayoutMode::ExplorerOnly does not change.
  */
 [[nodiscard]] LayoutState swapPreviewSource(LayoutState state);
 

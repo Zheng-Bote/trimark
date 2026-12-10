@@ -45,7 +45,7 @@ private Q_SLOTS:
     void defaultLayoutIsThreePanels();
     void visiblePanelsFollowMode();
     void visiblePanelsFollowOrder();
-    void swapExchangesPreviewAndSourceEverywhere();
+    void swapExchangesPreviewAndSourceInSplitModes();
     void swapInSinglePanelModeSwitchesMode();
     void withModeKeepsOrderAndSizes();
     void isValidOrderRequiresAPermutation();
@@ -96,8 +96,9 @@ void TestLayoutState::visiblePanelsFollowOrder()
              QStringLiteral("source,preview"));
 }
 
-// mvp-reader-3-layout AC-2: Swap exchanges the Preview and Source positions.
-void TestLayoutState::swapExchangesPreviewAndSourceEverywhere()
+// mvp-reader-3-layout AC-2: Swap exchanges the Preview and Source positions in
+// the split modes only; a single panel and Explorer-only keep the order.
+void TestLayoutState::swapExchangesPreviewAndSourceInSplitModes()
 {
     LayoutState state =
         stateWith(LayoutMode::All, {PanelId::Source, PanelId::Preview, PanelId::Explorer});
@@ -108,23 +109,36 @@ void TestLayoutState::swapExchangesPreviewAndSourceEverywhere()
     swapped = trimark::core::swapPreviewSource(swapped);
     QCOMPARE(names(swapped.order), QStringLiteral("source,preview,explorer"));
 
-    // ExplorerOnly keeps its mode; only the stored order changes.
-    state = stateWith(LayoutMode::ExplorerOnly, {PanelId::Explorer, PanelId::Preview, PanelId::Source});
+    state = stateWith(LayoutMode::PreviewSource,
+                      {PanelId::Explorer, PanelId::Preview, PanelId::Source});
+    swapped = trimark::core::swapPreviewSource(state);
+    QCOMPARE(swapped.mode, LayoutMode::PreviewSource);
+    QCOMPARE(names(swapped.order), QStringLiteral("explorer,source,preview"));
+
+    // ExplorerOnly changes nothing, not even the stored order.
+    state = stateWith(LayoutMode::ExplorerOnly,
+                      {PanelId::Explorer, PanelId::Preview, PanelId::Source});
     swapped = trimark::core::swapPreviewSource(state);
     QCOMPARE(swapped.mode, LayoutMode::ExplorerOnly);
-    QCOMPARE(names(swapped.order), QStringLiteral("explorer,source,preview"));
+    QCOMPARE(names(swapped.order), QStringLiteral("explorer,preview,source"));
 }
 
-// mvp-reader-3-layout AC-2: in single-panel mode Swap toggles Preview-only and
-// Source-only.
+// mvp-reader-3-layout AC-2: in single-panel mode Swap only switches Preview-only
+// and Source-only and leaves the stored order untouched.
 void TestLayoutState::swapInSinglePanelModeSwitchesMode()
 {
+    const auto order = [](const LayoutState& state) { return names(state.order); };
+    const QString expected = QStringLiteral("explorer,preview,source");
     LayoutState state =
         stateWith(LayoutMode::PreviewOnly, {PanelId::Explorer, PanelId::Preview, PanelId::Source});
-    QCOMPARE(trimark::core::swapPreviewSource(state).mode, LayoutMode::SourceOnly);
+    LayoutState swapped = trimark::core::swapPreviewSource(state);
+    QCOMPARE(swapped.mode, LayoutMode::SourceOnly);
+    QCOMPARE(order(swapped), expected);
 
     state.mode = LayoutMode::SourceOnly;
-    QCOMPARE(trimark::core::swapPreviewSource(state).mode, LayoutMode::PreviewOnly);
+    swapped = trimark::core::swapPreviewSource(state);
+    QCOMPARE(swapped.mode, LayoutMode::PreviewOnly);
+    QCOMPARE(order(swapped), expected);
 
     state.mode = LayoutMode::PreviewSource;
     QCOMPARE(trimark::core::swapPreviewSource(state).mode, LayoutMode::PreviewSource);
