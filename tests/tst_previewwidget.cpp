@@ -36,6 +36,7 @@
 #include <QTimer>
 #include <QUrl>
 #include <QVariant>
+#include <QVariantMap>
 #include <QWebEnginePage>
 #include <QWebEngineProfile>
 #include <QWebEngineSettings>
@@ -243,7 +244,9 @@ private Q_SLOTS:
     void inPageAnchorNavigationNeverNavigates();
     void scrollsToTheHeadingAnchor();
     void followsInPageLinksToTheAnchor();
-    void scrollToAnchorSurvivesBridgeRecreation();
+    void scrollsImmediatelyAfterBridgeRecreation();
+    void bridgeRecreationDoesNotScroll();
+    void repeatedScrollToTheSameAnchorScrollsAgain();
     void recreatesBridgeAfterDeletion();
     void destroysPageBeforeProfileWithoutWarning();
     void dropsOnTheFocusProxyAreForwarded();
@@ -543,9 +546,44 @@ void TestPreviewWidget::followsInPageLinksToTheAnchor()
     QCOMPARE(evalJs(widget_->page(), scrollYScript()).toInt(), before);
 }
 
-// document-outline AC-5: the scroll signal still reaches the page after the
-// bridge was destroyed and re-created by the widget.
-void TestPreviewWidget::scrollToAnchorSurvivesBridgeRecreation()
+// document-outline AC-6: the scroll target is a property notification, so it
+// reaches the page right after the bridge was destroyed and re-created, without
+// waiting for a re-subscription or for another state change.
+void TestPreviewWidget::scrollsImmediatelyAfterBridgeRecreation()
+{
+    widget_->setContent(renderResult(anchorHtml()));
+    widget_->show();
+    QTRY_VERIFY_WITH_TIMEOUT(
+        evalJs(widget_->page(),
+               QStringLiteral("!!document.getElementById('user-content-late')"))
+            .toBool(),
+        kShellTimeout);
+    QTRY_COMPARE(evalJs(widget_->page(), QStringLiteral("window.scrollTo(0, 0); "
+                                                       "String(window.scrollY)"))
+                     .toInt(),
+                 0);
+
+    QPointer<PreviewBridge> original = widget_->bridge();
+    QVERIFY(!original.isNull());
+    // No event loop in between: the widget builds the bridge itself and the
+    // page must scroll anyway.
+    delete original.data();
+    QVERIFY(widget_->bridge() == nullptr);
+    widget_->scrollToAnchor(QStringLiteral("user-content-late"));
+    QVERIFY(widget_->bridge() != nullptr);
+
+    const auto lateAtTop = [this] {
+        const double top =
+            evalJs(widget_->page(), headingTopScript(QStringLiteral("user-content-late")))
+                .toDouble();
+        return std::abs(top) <= 8.0;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(lateAtTop(), 10000);
+}
+
+// document-outline AC-6: a re-created bridge publishes the scroll target it had
+// before, and the page records that sequence without scrolling again.
+void TestPreviewWidget::bridgeRecreationDoesNotScroll()
 {
     widget_->setContent(renderResult(anchorHtml()));
     widget_->show();
@@ -555,27 +593,75 @@ void TestPreviewWidget::scrollToAnchorSurvivesBridgeRecreation()
             .toBool(),
         kShellTimeout);
 
-    QPointer<PreviewBridge> original = widget_->bridge();
-    QVERIFY(!original.isNull());
-    original->deleteLater();
-    QTRY_VERIFY(original.isNull() && widget_->bridge() != nullptr);
-
-    // Wait until the re-created bridge's state messages reach the page: a font
-    // size change travels the same channel, so the scroll request that follows
-    // is delivered in order and cannot be undone by the initial content update.
-    const QString fontSizeScript =
-        styleScript(QStringLiteral("#content"), QStringLiteral("font-size"));
-    widget_->setFontSize(20);
-    QTRY_COMPARE_WITH_TIMEOUT(evalJs(widget_->page(), fontSizeScript).toString(),
-                              QStringLiteral("20px"), 10000);
-
-    widget_->scrollToAnchor(QStringLiteral("user-content-late"));
     const auto lateAtTop = [this] {
         const double top =
             evalJs(widget_->page(), headingTopScript(QStringLiteral("user-content-late")))
                 .toDouble();
         return std::abs(top) <= 8.0;
     };
+    widget_->scrollToAnchor(QStringLiteral("user-content-late"));
+    QTRY_VERIFY_WITH_TIMEOUT(lateAtTop(), 10000);
+
+    // Scroll away by hand: the bridge still holds the "late" target when the
+    // bridge is re-created, and the page must not jump back to it.
+    QTRY_COMPARE(evalJs(widget_->page(), QStringLiteral("window.scrollTo(0, 0); "
+                                                       "String(window.scrollY)"))
+                     .toInt(),
+                 0);
+
+    QPointer<PreviewBridge> original = widget_->bridge();
+    QVERIFY(!original.isNull());
+    delete original.data();
+    QVERIFY(widget_->bridge() == nullptr);
+    widget_->setShowFrontmatter(false);
+    QVERIFY(widget_->bridge() != nullptr);
+    // The re-created bridge publishes the target the page already scrolled to.
+    const QVariantMap target = widget_->bridge()->scrollTarget();
+    QVERIFY(target.value(QStringLiteral("seq")).toInt() > 0);
+    QCOMPARE(target.value(QStringLiteral("anchor")).toString(),
+             QStringLiteral("user-content-late"));
+
+    // A front matter toggle travels the same channel without changing the
+    // layout; once it arrives, the page has consumed the whole re-created
+    // bridge, and the scroll position must still be where the user left it.
+    QTRY_VERIFY_WITH_TIMEOUT(
+        evalJs(widget_->page(),
+               QStringLiteral("document.getElementById('content')"
+                              ".classList.contains('trimark-hide-frontmatter')"))
+            .toBool(),
+        10000);
+    QCOMPARE(evalJs(widget_->page(), scrollYScript()).toInt(), 0);
+    QVERIFY(evalJs(widget_->page(), headingTopScript(QStringLiteral("user-content-late")))
+                .toDouble()
+            > 100.0);
+}
+
+// document-outline AC-6: scrolling away and activating the same heading again
+// scrolls again, because every request gets a new sequence.
+void TestPreviewWidget::repeatedScrollToTheSameAnchorScrollsAgain()
+{
+    widget_->setContent(renderResult(anchorHtml()));
+    widget_->show();
+    QTRY_VERIFY_WITH_TIMEOUT(
+        evalJs(widget_->page(),
+               QStringLiteral("!!document.getElementById('user-content-late')"))
+            .toBool(),
+        kShellTimeout);
+
+    const auto lateAtTop = [this] {
+        const double top =
+            evalJs(widget_->page(), headingTopScript(QStringLiteral("user-content-late")))
+                .toDouble();
+        return std::abs(top) <= 8.0;
+    };
+    widget_->scrollToAnchor(QStringLiteral("user-content-late"));
+    QTRY_VERIFY_WITH_TIMEOUT(lateAtTop(), 10000);
+
+    QTRY_COMPARE(evalJs(widget_->page(), QStringLiteral("window.scrollTo(0, 0); "
+                                                       "String(window.scrollY)"))
+                     .toInt(),
+                 0);
+    widget_->scrollToAnchor(QStringLiteral("user-content-late"));
     QTRY_VERIFY_WITH_TIMEOUT(lateAtTop(), 10000);
 }
 
@@ -898,7 +984,8 @@ void TestPreviewWidget::cspStaysIdenticalAndTheNewBridgePropertiesAreReadOnly()
                        "base-uri 'none'; form-action 'none'\"")));
 
     const QMetaObject* meta = widget_->bridge()->metaObject();
-    for (const char* name : {"html", "styles", "scripts", "fontSize", "showFrontmatter"}) {
+    for (const char* name :
+         {"html", "styles", "scripts", "fontSize", "showFrontmatter", "scrollTarget"}) {
         const int index = meta->indexOfProperty(name);
         QVERIFY2(index >= 0, name);
         const QMetaProperty property = meta->property(index);
@@ -912,21 +999,44 @@ void TestPreviewWidget::cspStaysIdenticalAndTheNewBridgePropertiesAreReadOnly()
                  meta->property(index).name());
     }
 
-    // The scroll request is a signal only: the bridge declares no slot and no
-    // invokable method, so the page can never call into C++.
-    bool scrollSignal = false;
+    // The scroll target is a read-only property with a notify signal and
+    // nothing else: the bridge declares no slot, no invokable method and no
+    // plain signal, so the page can never call into C++.
+    QVERIFY(meta->indexOfProperty("scrollTarget") >= 0);
+    const QMetaProperty scrollTarget = meta->property(meta->indexOfProperty("scrollTarget"));
+    QCOMPARE(scrollTarget.typeName(), QByteArrayLiteral("QVariantMap"));
+    QCOMPARE(scrollTarget.notifySignal().name(), QByteArrayLiteral("scrollTargetChanged"));
+
+    QStringList signals;
     for (int index = meta->methodOffset(); index < meta->methodCount(); ++index) {
         const QMetaMethod method = meta->method(index);
         QVERIFY2(method.methodType() == QMetaMethod::Signal, method.name().constData());
-        QVERIFY2(!method.name().contains("requestScrollToAnchor"),
-                 method.name().constData());
-        if (method.name() == QByteArrayLiteral("scrollToAnchorRequested")) {
-            scrollSignal = true;
+        signals.append(QString::fromLatin1(method.name()));
+        if (method.name() == QByteArrayLiteral("scrollTargetChanged")) {
             QCOMPARE(method.parameterCount(), 1);
-            QCOMPARE(method.parameterMetaType(0), QMetaType::fromType<QString>());
+            QCOMPARE(method.parameterMetaType(0), QMetaType::fromType<QVariantMap>());
         }
     }
-    QVERIFY(scrollSignal);
+    signals.sort();
+    QStringList expected{QStringLiteral("contentChanged"), QStringLiteral("fontSizeChanged"),
+                         QStringLiteral("scrollTargetChanged"), QStringLiteral("scriptsChanged"),
+                         QStringLiteral("showFrontmatterChanged"), QStringLiteral("stylesChanged")};
+    expected.sort();
+    QCOMPARE(signals, expected);
+
+    // A written target is a sequence plus the anchor id, and only a new
+    // sequence changes the property.
+    QSignalSpy targetSpy(widget_->bridge(), &PreviewBridge::scrollTargetChanged);
+    widget_->scrollToAnchor(QStringLiteral("user-content-late"));
+    QCOMPARE(targetSpy.count(), 1);
+    const QVariantMap first = targetSpy.at(0).at(0).toMap();
+    QVERIFY(first.value(QStringLiteral("seq")).toInt() > 0);
+    QCOMPARE(first.value(QStringLiteral("anchor")).toString(),
+             QStringLiteral("user-content-late"));
+    widget_->scrollToAnchor(QStringLiteral("user-content-late"));
+    QCOMPARE(targetSpy.count(), 2);
+    QVERIFY(targetSpy.at(1).at(0).toMap().value(QStringLiteral("seq")).toInt()
+            > first.value(QStringLiteral("seq")).toInt());
 }
 
 int main(int argc, char* argv[])

@@ -2,9 +2,9 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * TriMark preview page script. It reads the document body, styles, scripts,
- * font size and front matter visibility once from the read-only QWebChannel
- * bridge ("trimark"), then follows their notify signals and keeps the scroll
- * position when the body is replaced or the font size changes.
+ * font size, front matter visibility and scroll target once from the read-only
+ * QWebChannel bridge ("trimark"), then follows their notify signals and keeps
+ * the scroll position when the body is replaced or the font size changes.
  */
 (function () {
   "use strict";
@@ -12,6 +12,15 @@
   var bridge = null;
 
   var defaultFontSize = 15;
+  // Sequence of the scroll target this page has already handled. The target is
+  // read on connect and only its sequence is recorded, so loading the page or
+  // re-creating the bridge never scrolls on its own.
+  var lastScrollSeq = 0;
+  // State the page already shows. Re-publishing the same state (a re-created
+  // bridge sends it again) must not touch the DOM: replacing the body or the
+  // stylesheets would drop the scroll position.
+  var lastHtml = null;
+  var lastFontSize = null;
   var fontSizeProperty = "--trimark-font-size";
   var hideFrontmatterClass = "trimark-hide-frontmatter";
 
@@ -44,8 +53,13 @@
     if (!element) {
       return;
     }
+    var markup = typeof html === "string" ? html : "";
+    if (markup === lastHtml) {
+      return;
+    }
+    lastHtml = markup;
     var ratio = scrollRatio();
-    element.innerHTML = typeof html === "string" ? html : "";
+    element.innerHTML = markup;
     restoreScrollRatio(ratio);
   }
 
@@ -60,6 +74,10 @@
     if (size <= 0) {
       size = defaultFontSize;
     }
+    if (size === lastFontSize) {
+      return;
+    }
+    lastFontSize = size;
     var ratio = scrollRatio();
     element.style.setProperty(fontSizeProperty, size + "px");
     restoreScrollRatio(ratio);
@@ -89,13 +107,36 @@
     }
   }
 
+  // The bridge publishes {seq, anchor}. Only a sequence this page has not seen
+  // scrolls: a repeated click on the same heading gets a new sequence and
+  // scrolls again, while the same state after a re-created bridge does not.
+  function applyScrollTarget(target) {
+    if (!target || typeof target.seq !== "number") {
+      return;
+    }
+    if (target.seq === lastScrollSeq) {
+      return;
+    }
+    lastScrollSeq = target.seq;
+    scrollToAnchor(target.anchor);
+  }
+
   function applyStyles(urls) {
+    var wanted = urls || [];
+    var current = [];
+    document.querySelectorAll("link[data-trimark-style]").forEach(function (node) {
+      current.push(node.getAttribute("href") || "");
+    });
+    if (current.length === wanted.length
+        && current.every(function (url, index) { return url === wanted[index]; })) {
+      return;
+    }
     document.querySelectorAll("link[data-trimark-style]").forEach(function (node) {
       if (node.parentNode) {
         node.parentNode.removeChild(node);
       }
     });
-    (urls || []).forEach(function (url, index) {
+    wanted.forEach(function (url, index) {
       var link = document.createElement("link");
       link.rel = "stylesheet";
       link.href = url;
@@ -147,6 +188,10 @@
       applyScripts(bridge.scripts);
       applyFontSize(bridge.fontSize);
       applyFrontmatter(bridge.showFrontmatter);
+      lastScrollSeq =
+        bridge.scrollTarget && typeof bridge.scrollTarget.seq === "number"
+          ? bridge.scrollTarget.seq
+          : 0;
       bridge.contentChanged.connect(function (html) {
         applyContent(html);
       });
@@ -162,25 +207,9 @@
       bridge.showFrontmatterChanged.connect(function (show) {
         applyFrontmatter(show);
       });
-      bridge.scrollToAnchorRequested.connect(onScrollToAnchor);
+      bridge.scrollTargetChanged.connect(applyScrollTarget);
     });
   }
-
-  function onScrollToAnchor(anchorId) {
-    scrollToAnchor(anchorId);
-  }
-
-  // A pure bridge signal is only delivered to clients that subscribed, and a
-  // bridge re-created on the C++ side keeps its object id but loses the
-  // subscription. PreviewWidget calls this after such a re-creation so the page
-  // subscribes again; property notify signals need no subscription.
-  window.__trimarkResubscribe = function () {
-    if (!bridge || typeof bridge.scrollToAnchorRequested === "undefined") {
-      return;
-    }
-    bridge.scrollToAnchorRequested.disconnect(onScrollToAnchor);
-    bridge.scrollToAnchorRequested.connect(onScrollToAnchor);
-  };
 
   connectBridge();
 })();

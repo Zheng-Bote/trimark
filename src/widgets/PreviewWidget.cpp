@@ -193,8 +193,10 @@ void PreviewWidget::scrollToAnchor(const QString& anchorId)
         return;
     }
     ensureBridge();
-    if (bridge_) {
-        bridge_->requestScrollToAnchor(anchorId);
+    ++scrollSeq_;
+    scrollAnchor_ = anchorId;
+    if (bridge_ != nullptr) {
+        bridge_->setScrollTarget(scrollSeq_, scrollAnchor_);
     }
 }
 
@@ -370,8 +372,6 @@ void PreviewWidget::createBridge()
     if (bridge_) {
         return;
     }
-    const bool recreated = bridgeCreated_;
-    bridgeCreated_ = true;
     auto* bridge = new PreviewBridge(this);
     bridge->setObjectName(QStringLiteral("trimark"));
     bridge_ = bridge;
@@ -381,6 +381,7 @@ void PreviewWidget::createBridge()
     bridge->setScripts(scriptUrls_);
     bridge->setFontSize(fontSize_);
     bridge->setShowFrontmatter(showFrontmatter_);
+    bridge->setScrollTarget(scrollSeq_, scrollAnchor_);
 
     connect(bridge, &QObject::destroyed, this, [this] {
         if (destroying_) {
@@ -390,15 +391,6 @@ void PreviewWidget::createBridge()
         // same signal emission, so re-register on the next event-loop turn.
         QTimer::singleShot(0, this, [this] { ensureBridge(); });
     });
-
-    if (recreated) {
-        // QWebChannel only delivers a pure signal to clients that subscribed;
-        // the re-created object keeps its id but has no subscription, so the
-        // page re-subscribes itself. Property notify signals need no such step.
-        page_->runJavaScript(
-            QStringLiteral("if (window.__trimarkResubscribe) "
-                           "window.__trimarkResubscribe();"));
-    }
 }
 
 void PreviewWidget::publishBridgeState()
