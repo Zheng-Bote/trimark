@@ -11,6 +11,7 @@
 #include "widgets/PreviewSchemeHandler.hpp"
 
 #include <QChildEvent>
+#include <QColor>
 #include <QDesktopServices>
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
@@ -56,6 +57,15 @@ void hardenSettings(QWebEngineSettings* settings)
 [[nodiscard]] bool carriesUrls(const QMimeData* mimeData)
 {
     return mimeData != nullptr && mimeData->hasUrls();
+}
+
+/** @brief GitHub canvas colour of @p theme, matching trimark-page-*.css. */
+[[nodiscard]] QColor pageBackground(trimark::core::Theme theme)
+{
+    if (theme == trimark::core::Theme::Dark) {
+        return QColor(0x0d, 0x11, 0x17);
+    }
+    return QColor(0xff, 0xff, 0xff);
 }
 
 } // namespace
@@ -129,6 +139,9 @@ void PreviewWidget::setAssetProviders(
 void PreviewWidget::applyTheme(core::Theme theme)
 {
     theme_ = theme;
+    // Set before the page or a stylesheet loads, so no white frame appears
+    // while loading and no white flash appears while switching.
+    page_->setBackgroundColor(pageBackground(theme));
     rebuildAssets();
     publishBridgeState();
 }
