@@ -151,6 +151,9 @@ MainWindow::MainWindow(core::DocumentManager& documentManager,
 
     previewWidget_->setAssetProviders(extensionRegistry_.assetProviders());
     previewWidget_->applyTheme(themeManager_.theme());
+    previewWidget_->setFontSize(settingsManager_.previewFontSize());
+    previewWidget_->setShowFrontmatter(settingsManager_.frontmatterDisplay()
+                                       == core::FrontmatterDisplay::Collapsed);
 
     connect(explorer_, &widgets::ExplorerWidget::fileActivated, this,
             [this](const QString& path) { requestOpenFile(path, false); });
@@ -1315,7 +1318,8 @@ PreferencesDialog* MainWindow::createPreferencesDialog()
     auto* dialog =
         new PreferencesDialog(layoutState(), themeManager_.preference(),
                               settingsManager_.autoSaveDelayMs(), renderScheduler_.debounceInterval(),
-                              this);
+                              settingsManager_.previewFontSize(),
+                              settingsManager_.frontmatterDisplay(), this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     // Escape/reject hides the dialog without a close event, so WA_DeleteOnClose
     // alone would leak one instance per cancelled Preferences.
@@ -1346,6 +1350,15 @@ PreferencesDialog* MainWindow::createPreferencesDialog()
             [this](int milliseconds) {
                 renderScheduler_.setDebounceInterval(milliseconds);
                 settingsManager_.setPreviewDebounceMs(milliseconds);
+            });
+    connect(dialog, &PreferencesDialog::previewFontSizeChanged, this, [this](int pixels) {
+        settingsManager_.setPreviewFontSize(pixels);
+        previewWidget_->setFontSize(settingsManager_.previewFontSize());
+    });
+    connect(dialog, &PreferencesDialog::frontmatterDisplayChanged, this,
+            [this](core::FrontmatterDisplay display) {
+                settingsManager_.setFrontmatterDisplay(display);
+                previewWidget_->setShowFrontmatter(display == core::FrontmatterDisplay::Collapsed);
             });
     return dialog;
 }

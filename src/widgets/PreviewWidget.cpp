@@ -5,11 +5,13 @@
  */
 #include "widgets/PreviewWidget.hpp"
 
+#include "core/SettingsManager.hpp"
 #include "widgets/PreviewBridge.hpp"
 #include "widgets/PreviewPage.hpp"
 #include "widgets/PreviewSchemeHandler.hpp"
 
 #include <QChildEvent>
+#include <QColor>
 #include <QDesktopServices>
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
@@ -25,6 +27,7 @@
 #include <QWebEngineSettings>
 #include <QWebEngineView>
 
+#include <algorithm>
 #include <utility>
 
 namespace {
@@ -56,6 +59,15 @@ void hardenSettings(QWebEngineSettings* settings)
     return mimeData != nullptr && mimeData->hasUrls();
 }
 
+/** @brief GitHub canvas colour of @p theme, matching trimark-page-*.css. */
+[[nodiscard]] QColor pageBackground(trimark::core::Theme theme)
+{
+    if (theme == trimark::core::Theme::Dark) {
+        return QColor(0x0d, 0x11, 0x17);
+    }
+    return QColor(0xff, 0xff, 0xff);
+}
+
 } // namespace
 
 namespace trimark::widgets {
@@ -68,6 +80,8 @@ PreviewWidget::PreviewWidget(QWidget* parent)
     , page_(new PreviewPage(profile_, this))
     , channel_(new QWebChannel(this))
     , bridge_(nullptr)
+    , fontSize_(core::SettingsManager::kPreviewFontSizeDefault)
+    , showFrontmatter_(true)
 {
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -125,8 +139,38 @@ void PreviewWidget::setAssetProviders(
 void PreviewWidget::applyTheme(core::Theme theme)
 {
     theme_ = theme;
+    // Set before the page or a stylesheet loads, so no white frame appears
+    // while loading and no white flash appears while switching.
+    page_->setBackgroundColor(pageBackground(theme));
     rebuildAssets();
     publishBridgeState();
+}
+
+void PreviewWidget::setFontSize(int pixels)
+{
+    const int clamped =
+        std::clamp(pixels, core::SettingsManager::kPreviewFontSizeMin,
+                   core::SettingsManager::kPreviewFontSizeMax);
+    if (fontSize_ == clamped) {
+        return;
+    }
+    fontSize_ = clamped;
+    ensureBridge();
+    if (bridge_) {
+        bridge_->setFontSize(fontSize_);
+    }
+}
+
+void PreviewWidget::setShowFrontmatter(bool show)
+{
+    if (showFrontmatter_ == show) {
+        return;
+    }
+    showFrontmatter_ = show;
+    ensureBridge();
+    if (bridge_) {
+        bridge_->setShowFrontmatter(showFrontmatter_);
+    }
 }
 
 void PreviewWidget::setContent(const core::RenderResult& result)
@@ -317,6 +361,8 @@ void PreviewWidget::createBridge()
     bridge->setHtml(contentHtml_);
     bridge->setStyles(styleUrls_);
     bridge->setScripts(scriptUrls_);
+    bridge->setFontSize(fontSize_);
+    bridge->setShowFrontmatter(showFrontmatter_);
 
     connect(bridge, &QObject::destroyed, this, [this] {
         if (destroying_) {

@@ -9,9 +9,12 @@
 
 #include "TestFiles.hpp"
 #include "core/RenderPipeline.hpp"
+#include "core/extensions/ExtensionRegistry.hpp"
+#include "extensions/FrontmatterExtension.hpp"
 #include "extensions/GithubThemeAssets.hpp"
 
 #include <QApplication>
+#include <QColor>
 #include <QCoreApplication>
 #include <QDir>
 #include <QDragEnterEvent>
@@ -138,6 +141,56 @@ public:
                           "Math.max(document.documentElement.scrollHeight, 1))");
 }
 
+/** @brief Computed value of @p property on the first @p selector match. */
+[[nodiscard]] QString styleScript(const QString& selector, const QString& property)
+{
+    return QStringLiteral("(function(){var e=document.querySelector(\"%1\");"
+                          "return e ? getComputedStyle(e).getPropertyValue(\"%2\") : \"\";})()")
+        .arg(selector, property);
+}
+
+/** @brief State of the front matter block as `collapsed|summary|key|value|h1`. */
+[[nodiscard]] QString frontmatterScript()
+{
+    return QStringLiteral("(function(){"
+                          "var d=document.querySelector(\"details.trimark-frontmatter\");"
+                          "if(!d){return \"\";}"
+                          "var s=d.querySelector(\"summary\");"
+                          "var th=d.querySelector(\"tr th\");"
+                          "var td=d.querySelector(\"tr td\");"
+                          "return (d.open?\"open\":\"closed\")+\"|\""
+                          "+(s?s.textContent:\"\")+\"|\"+(th?th.textContent:\"\")+\"|\""
+                          "+(td?td.textContent:\"\")+\"|\""
+                          "+(document.querySelector(\"#content h1\")?\"h1\":\"\");})()");
+}
+
+/** @brief Renders @p markdown through the front matter pipeline stages. */
+[[nodiscard]] RenderResult renderFrontmatter(const QString& markdown, const QString& documentPath,
+                                             const QString& rootPath)
+{
+    trimark::core::ExtensionRegistry registry;
+    registry.registerPreprocessor(trimark::extensions::FrontmatterExtension::preprocessor());
+    registry.registerPostprocessor(trimark::extensions::FrontmatterExtension::postprocessor());
+    const std::shared_ptr<const trimark::core::RenderPipeline> pipeline = registry.createPipeline();
+
+    trimark::ext::RenderInput input;
+    input.markdown = markdown;
+    input.documentPath = documentPath;
+    input.rootPath = rootPath;
+    return pipeline->render(input);
+}
+
+[[nodiscard]] QString frontmatterMarkdown()
+{
+    return QStringLiteral("---\n"
+                          "title: Hello\n"
+                          "tags:\n"
+                          "  - markdown\n"
+                          "---\n"
+                          "\n"
+                          "# Body\n");
+}
+
 } // namespace
 
 class TestPreviewWidget : public QObject {
@@ -158,6 +211,12 @@ private Q_SLOTS:
     void recreatesBridgeAfterDeletion();
     void destroysPageBeforeProfileWithoutWarning();
     void dropsOnTheFocusProxyAreForwarded();
+    void rendersFrontmatterAsACollapsedBlock();
+    void frontmatterVisibilityTogglesWithoutRendering();
+    void centresTheColumnWithTheConfiguredFontSize();
+    void fontSizeChangesKeepTheScrollPositionWithoutRendering();
+    void pageBackgroundFollowsTheTheme();
+    void cspStaysIdenticalAndTheNewBridgePropertiesAreReadOnly();
 
 private:
     [[nodiscard]] RenderResult renderResult(const QString& html) const;
@@ -364,14 +423,25 @@ void TestPreviewWidget::anchorNavigationOnLoadedShellIsAccepted()
     QCOMPARE(local.count(), 0);
 }
 
-// mvp-reader-2-preview AC-4: a destroyed bridge is re-created through the event loop.
+// preview-polish AC-2: a destroyed bridge is re-created through the event loop
+// with the current font size and front matter preference, and both reach the DOM.
 void TestPreviewWidget::recreatesBridgeAfterDeletion()
 {
-    QSignalSpy loadSpy(widget_->page(), &QWebEnginePage::loadFinished);
-    widget_->setContent(renderResult(QStringLiteral("<p id=\"marker\">first</p>")));
-    QTRY_COMPARE_WITH_TIMEOUT(loadSpy.count(), 1, kShellTimeout);
-    QTRY_COMPARE(evalJs(widget_->page(), markerScript()).toString(),
-                 QStringLiteral("first"));
+    widget_->resize(900, 700);
+    widget_->show();
+    widget_->setContent(renderFrontmatter(frontmatterMarkdown(), markdown_, dir_->path()));
+
+    const QString displayScript =
+        styleScript(QStringLiteral("details.trimark-frontmatter"), QStringLiteral("display"));
+    const QString fontSizeScript =
+        styleScript(QStringLiteral("#content"), QStringLiteral("font-size"));
+    QTRY_COMPARE(evalJs(widget_->page(), displayScript).toString(), QStringLiteral("block"));
+    QTRY_COMPARE(evalJs(widget_->page(), fontSizeScript).toString(), QStringLiteral("15px"));
+
+    widget_->setFontSize(20);
+    widget_->setShowFrontmatter(false);
+    QTRY_COMPARE(evalJs(widget_->page(), fontSizeScript).toString(), QStringLiteral("20px"));
+    QTRY_COMPARE(evalJs(widget_->page(), displayScript).toString(), QStringLiteral("none"));
 
     QPointer<PreviewBridge> original = widget_->bridge();
     QVERIFY(!original.isNull());
@@ -381,14 +451,21 @@ void TestPreviewWidget::recreatesBridgeAfterDeletion()
     // the next event-loop turn, independent of the next update.
     QTRY_VERIFY(original.isNull() && widget_->bridge() != nullptr);
 
-    // Two consecutive updates after the automatic re-creation reach the DOM.
-    widget_->setContent(renderResult(QStringLiteral("<p id=\"marker\">second</p>")));
-    QTRY_COMPARE(evalJs(widget_->page(), markerScript()).toString(),
-                 QStringLiteral("second"));
+    // The new bridge carries the values that were set before the deletion, not
+    // the defaults (15 / true).
+    QCOMPARE(widget_->bridge()->property("fontSize").toInt(), 20);
+    QCOMPARE(widget_->bridge()->property("showFrontmatter").toBool(), false);
+    QCOMPARE(widget_->bridge()->property("html").toString(),
+             renderFrontmatter(frontmatterMarkdown(), markdown_, dir_->path()).html);
 
-    widget_->setContent(renderResult(QStringLiteral("<p id=\"marker\">third</p>")));
-    QTRY_COMPARE(evalJs(widget_->page(), markerScript()).toString(),
-                 QStringLiteral("third"));
+    // A later document arrives through the re-created bridge and keeps both
+    // remembered preferences in the DOM.
+    widget_->setContent(renderFrontmatter(
+        QStringLiteral("---\ntitle: Second\n---\n\n# Second\n"), markdown_, dir_->path()));
+    QTRY_COMPARE(evalJs(widget_->page(), frontmatterScript()).toString(),
+                 QStringLiteral("closed|Front matter|title|Second|h1"));
+    QTRY_COMPARE(evalJs(widget_->page(), fontSizeScript).toString(), QStringLiteral("20px"));
+    QTRY_COMPARE(evalJs(widget_->page(), displayScript).toString(), QStringLiteral("none"));
 }
 
 // mvp-reader-2-preview AC-4: destroying the preview deletes the page before the profile.
@@ -440,6 +517,242 @@ void TestPreviewWidget::dropsOnTheFocusProxyAreForwarded()
     QCOMPARE(dropped.count(), 1);
     QCOMPARE(dropped.at(0).at(0).value<QList<QUrl>>(),
              QList<QUrl>({QUrl::fromLocalFile(markdown_)}));
+}
+
+// preview-polish AC-1: a document with front matter shows a collapsed block
+// above the content, and the YAML lines never become a rule or a heading.
+void TestPreviewWidget::rendersFrontmatterAsACollapsedBlock()
+{
+    const RenderResult result =
+        renderFrontmatter(frontmatterMarkdown(), markdown_, dir_->path());
+    QVERIFY(result.html.contains(QStringLiteral("<details class=\"trimark-frontmatter\">")));
+    QVERIFY(result.html.contains(QStringLiteral("</details>")));
+    QVERIFY(!result.html.contains(QStringLiteral("<hr")));
+    QVERIFY(!result.html.contains(QStringLiteral("<h2")));
+    QVERIFY(result.html.contains(QStringLiteral("<h1>Body</h1>")));
+
+    QSignalSpy loadSpy(widget_->page(), &QWebEnginePage::loadFinished);
+    widget_->setContent(result);
+    QTRY_COMPARE_WITH_TIMEOUT(loadSpy.count(), 1, kShellTimeout);
+
+    QTRY_COMPARE(evalJs(widget_->page(), frontmatterScript()).toString(),
+                 QStringLiteral("closed|Front matter|title|Hello|h1"));
+}
+
+// preview-polish AC-2: switching the front matter preference to "Hidden" hides
+// the block at once, without a new contentChanged and therefore no re-render.
+void TestPreviewWidget::frontmatterVisibilityTogglesWithoutRendering()
+{
+    widget_->setContent(renderFrontmatter(frontmatterMarkdown(), markdown_, dir_->path()));
+    widget_->resize(900, 700);
+    widget_->show();
+
+    const QString displayScript =
+        styleScript(QStringLiteral("details.trimark-frontmatter"), QStringLiteral("display"));
+    QTRY_COMPARE(evalJs(widget_->page(), displayScript).toString(), QStringLiteral("block"));
+
+    QSignalSpy contentSpy(widget_->bridge(), &PreviewBridge::contentChanged);
+    QSignalSpy showSpy(widget_->bridge(), &PreviewBridge::showFrontmatterChanged);
+
+    widget_->setShowFrontmatter(false);
+    QTRY_COMPARE(evalJs(widget_->page(), displayScript).toString(), QStringLiteral("none"));
+    QCOMPARE(contentSpy.count(), 0);
+    QCOMPARE(showSpy.count(), 1);
+    QCOMPARE(widget_->bridge()->property("showFrontmatter").toBool(), false);
+
+    widget_->setShowFrontmatter(true);
+    QTRY_COMPARE(evalJs(widget_->page(), displayScript).toString(), QStringLiteral("block"));
+    QCOMPARE(contentSpy.count(), 0);
+}
+
+// preview-polish AC-4: with the GitHub theme sheets loaded the content still
+// sits centred in a column of at most 860 px with 32 px side margins (16 px on a
+// narrow panel), uses the 15 px base size and scales headings proportionally.
+void TestPreviewWidget::centresTheColumnWithTheConfiguredFontSize()
+{
+    widget_->setAssetProviders({std::make_shared<trimark::extensions::GithubThemeAssets>()});
+    widget_->applyTheme(Theme::Light);
+    widget_->setContent(renderResult(QStringLiteral("<h1>Title</h1><p>text</p>")));
+    widget_->resize(900, 700);
+    widget_->show();
+
+    const auto computed = [this](const QString& selector, const QString& property) {
+        return evalJs(widget_->page(), styleScript(selector, property)).toString();
+    };
+    const auto content = [&computed](const QString& property) {
+        return computed(QStringLiteral("#content"), property);
+    };
+    const auto headingSize = [&computed] {
+        return computed(QStringLiteral("#content h1"), QStringLiteral("font-size"));
+    };
+    const auto contentLeft = [this] {
+        return evalJs(widget_->page(),
+                      QStringLiteral("document.getElementById(\"content\")"
+                                     ".getBoundingClientRect().left"))
+            .toDouble();
+    };
+
+    // Wait for the theme sheet: its h1 rule is the only one with a border.
+    QTRY_COMPARE_WITH_TIMEOUT(
+        computed(QStringLiteral("#content h1"), QStringLiteral("border-bottom-style")),
+        QStringLiteral("solid"), kShellTimeout);
+    QTRY_COMPARE(content(QStringLiteral("max-width")), QStringLiteral("860px"));
+    QTRY_COMPARE(content(QStringLiteral("padding-left")), QStringLiteral("32px"));
+    QTRY_COMPARE(content(QStringLiteral("padding-right")), QStringLiteral("32px"));
+    QTRY_COMPARE(content(QStringLiteral("font-size")), QStringLiteral("15px"));
+    // 900 px panel, 860 px column: the free 40 px are split by the auto margins.
+    QTRY_VERIFY(contentLeft() > 0.0);
+    // 2em of the 15px base, as github-markdown-css sizes every heading.
+    QTRY_COMPARE(headingSize(), QStringLiteral("30px"));
+
+    widget_->resize(520, 700);
+    QTRY_COMPARE(content(QStringLiteral("padding-left")), QStringLiteral("16px"));
+    QTRY_COMPARE(content(QStringLiteral("padding-right")), QStringLiteral("16px"));
+
+    // The same rules keep winning in the dark theme, which loads a second sheet.
+    widget_->applyTheme(Theme::Dark);
+    widget_->resize(900, 700);
+    QTRY_COMPARE(content(QStringLiteral("font-size")), QStringLiteral("15px"));
+    QTRY_COMPARE_WITH_TIMEOUT(headingSize(), QStringLiteral("30px"), kShellTimeout);
+    QTRY_COMPARE(content(QStringLiteral("max-width")), QStringLiteral("860px"));
+    QTRY_VERIFY(contentLeft() > 0.0);
+}
+
+// preview-polish AC-5: a font size change reaches the open page without a new
+// contentChanged and keeps the relative scroll position.
+void TestPreviewWidget::fontSizeChangesKeepTheScrollPositionWithoutRendering()
+{
+    widget_->setContent(renderResult(longHtml(QStringLiteral("first"), 300)));
+    widget_->resize(900, 700);
+    widget_->show();
+
+    const QString fontSizeScript = styleScript(QStringLiteral("#content"), QStringLiteral("font-size"));
+    QTRY_COMPARE(evalJs(widget_->page(), fontSizeScript).toString(), QStringLiteral("15px"));
+
+    // The body arrives through the channel handshake and its replaced layout
+    // settles over the next frames; wait for two frames before measuring.
+    static_cast<void>(evalJs(
+        widget_->page(),
+        QStringLiteral("window.__settled=0;requestAnimationFrame(function(){"
+                       "requestAnimationFrame(function(){window.__settled=1;});});0")));
+    QTRY_COMPARE(evalJs(widget_->page(), QStringLiteral("String(window.__settled)")).toString(),
+                 QStringLiteral("1"));
+
+    QTRY_VERIFY(evalJs(widget_->page(),
+                       QStringLiteral("window.scrollTo(0, 600); String(window.scrollY)"))
+                    .toInt()
+                > 0);
+    const double before = evalJs(widget_->page(), scrollRatioScript()).toDouble();
+    QVERIFY(before > 0.0);
+
+    QSignalSpy contentSpy(widget_->bridge(), &PreviewBridge::contentChanged);
+    QSignalSpy sizeSpy(widget_->bridge(), &PreviewBridge::fontSizeChanged);
+
+    widget_->setFontSize(22);
+    QTRY_COMPARE(evalJs(widget_->page(), fontSizeScript).toString(), QStringLiteral("22px"));
+    QCOMPARE(contentSpy.count(), 0);
+    QCOMPARE(sizeSpy.count(), 1);
+    QCOMPARE(widget_->bridge()->property("fontSize").toInt(), 22);
+
+    const auto keepsRatio = [this, before]() {
+        const double after = evalJs(widget_->page(), scrollRatioScript()).toDouble();
+        return std::abs(after - before) <= 0.02;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(keepsRatio(), 10000);
+}
+
+// preview-polish AC-8: the page background, the area around the content column
+// and the scrollbar colour scheme follow the theme in both directions; the body
+// loses its default margin, the front matter block takes the theme's muted
+// colours and the page background colour matches at once.
+void TestPreviewWidget::pageBackgroundFollowsTheTheme()
+{
+    widget_->setAssetProviders({std::make_shared<trimark::extensions::GithubThemeAssets>()});
+    widget_->applyTheme(Theme::Light);
+
+    QCOMPARE(widget_->styleUrls(),
+             QStringList({QStringLiteral("trimark://app/css/github-markdown-light.css"),
+                          QStringLiteral("trimark://app/css/trimark-page-light.css")}));
+    // Set by setBackgroundColor before any stylesheet has loaded.
+    QCOMPARE(widget_->page()->backgroundColor(), QColor(0xff, 0xff, 0xff));
+
+    QSignalSpy loadSpy(widget_->page(), &QWebEnginePage::loadFinished);
+    widget_->setContent(renderFrontmatter(frontmatterMarkdown(), markdown_, dir_->path()));
+    QTRY_COMPARE_WITH_TIMEOUT(loadSpy.count(), 1, kShellTimeout);
+
+    const auto computed = [this](const QString& selector, const QString& property) {
+        return evalJs(widget_->page(), styleScript(selector, property)).toString();
+    };
+    const auto backgroundColor = [&computed](const QString& selector) {
+        return computed(selector, QStringLiteral("background-color"));
+    };
+    const auto frontmatter = [&computed](const QString& property) {
+        return computed(QStringLiteral("details.trimark-frontmatter"), property);
+    };
+    const auto colorScheme = [&computed] {
+        return computed(QStringLiteral(":root"), QStringLiteral("color-scheme")).trimmed();
+    };
+
+    QTRY_COMPARE(backgroundColor(QStringLiteral("html")), QStringLiteral("rgb(255, 255, 255)"));
+    QTRY_COMPARE(backgroundColor(QStringLiteral("body")), QStringLiteral("rgb(255, 255, 255)"));
+    QTRY_COMPARE(colorScheme(), QStringLiteral("light"));
+    QCOMPARE(computed(QStringLiteral("body"), QStringLiteral("margin-top")), QStringLiteral("0px"));
+    QCOMPARE(computed(QStringLiteral("body"), QStringLiteral("margin-left")), QStringLiteral("0px"));
+    // GitHub's light muted colours, defined by trimark-page-light.css.
+    QTRY_COMPARE(frontmatter(QStringLiteral("color")), QStringLiteral("rgb(89, 99, 110)"));
+    QTRY_COMPARE(frontmatter(QStringLiteral("border-top-color")),
+                 QStringLiteral("rgb(209, 217, 224)"));
+
+    widget_->applyTheme(Theme::Dark);
+    QCOMPARE(widget_->styleUrls(),
+             QStringList({QStringLiteral("trimark://app/css/github-markdown-dark.css"),
+                          QStringLiteral("trimark://app/css/trimark-page-dark.css")}));
+    QCOMPARE(widget_->page()->backgroundColor(), QColor(0x0d, 0x11, 0x17));
+    QTRY_COMPARE(backgroundColor(QStringLiteral("html")), QStringLiteral("rgb(13, 17, 23)"));
+    QTRY_COMPARE(backgroundColor(QStringLiteral("body")), QStringLiteral("rgb(13, 17, 23)"));
+    QTRY_COMPARE(colorScheme(), QStringLiteral("dark"));
+    QCOMPARE(computed(QStringLiteral("body"), QStringLiteral("margin-top")), QStringLiteral("0px"));
+    // GitHub's dark muted colours, defined by trimark-page-dark.css.
+    QTRY_COMPARE(frontmatter(QStringLiteral("color")), QStringLiteral("rgb(145, 152, 161)"));
+    QTRY_COMPARE(frontmatter(QStringLiteral("border-top-color")),
+                 QStringLiteral("rgb(61, 68, 77)"));
+
+    widget_->applyTheme(Theme::Light);
+    QCOMPARE(widget_->page()->backgroundColor(), QColor(0xff, 0xff, 0xff));
+    QTRY_COMPARE(backgroundColor(QStringLiteral("html")), QStringLiteral("rgb(255, 255, 255)"));
+    QTRY_COMPARE(backgroundColor(QStringLiteral("body")), QStringLiteral("rgb(255, 255, 255)"));
+    QTRY_COMPARE(colorScheme(), QStringLiteral("light"));
+    QTRY_COMPARE(frontmatter(QStringLiteral("color")), QStringLiteral("rgb(89, 99, 110)"));
+    QTRY_COMPARE(frontmatter(QStringLiteral("border-top-color")),
+                 QStringLiteral("rgb(209, 217, 224)"));
+}
+
+// preview-polish AC-6: the Content-Security-Policy is byte-identical and the
+// new bridge properties are read-only, with no setter exposed to the page.
+void TestPreviewWidget::cspStaysIdenticalAndTheNewBridgePropertiesAreReadOnly()
+{
+    QFile shell(QStringLiteral(":/preview/shell.html"));
+    QVERIFY(shell.open(QIODevice::ReadOnly));
+    const QString content = QString::fromUtf8(shell.readAll());
+    QVERIFY(content.contains(
+        QStringLiteral("content=\"default-src 'none'; script-src trimark://app; "
+                       "style-src trimark://app; img-src trimark://doc trimark://app; "
+                       "connect-src 'none'; frame-src 'none'; object-src 'none'; "
+                       "base-uri 'none'; form-action 'none'\"")));
+
+    const QMetaObject* meta = widget_->bridge()->metaObject();
+    for (const char* name : {"html", "styles", "scripts", "fontSize", "showFrontmatter"}) {
+        const int index = meta->indexOfProperty(name);
+        QVERIFY2(index >= 0, name);
+        const QMetaProperty property = meta->property(index);
+        QVERIFY(property.isReadable());
+        QVERIFY2(!property.isWritable(), name);
+    }
+    for (int index = meta->methodOffset(); index < meta->methodCount(); ++index) {
+        const QByteArray name = meta->method(index).name();
+        QVERIFY(!name.contains("setFontSize"));
+        QVERIFY(!name.contains("setShowFrontmatter"));
+    }
 }
 
 int main(int argc, char* argv[])

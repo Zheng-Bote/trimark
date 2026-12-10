@@ -7,6 +7,7 @@
 
 #include "core/PathGuard.hpp"
 #include "core/SettingsManager.hpp"
+#include "extensions/FrontmatterExtension.hpp"
 #include "extensions/GithubThemeAssets.hpp"
 #include "ui/MainWindow.hpp"
 
@@ -31,6 +32,10 @@ Application::Application(QSettings* settings, QObject* parent)
 
     extensionRegistry_.registerAssetProvider(
         std::make_shared<extensions::GithubThemeAssets>());
+    // Front matter never reaches cmark-gfm, and the escaped block is put in
+    // front of the rendered body afterwards.
+    extensionRegistry_.registerPreprocessor(extensions::FrontmatterExtension::preprocessor());
+    extensionRegistry_.registerPostprocessor(extensions::FrontmatterExtension::postprocessor());
     renderScheduler_.setPipeline(extensionRegistry_.createPipeline());
 
     renderScheduler_.setDebounceInterval(settingsManager_->previewDebounceMs());

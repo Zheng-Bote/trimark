@@ -90,6 +90,7 @@ private Q_SLOTS:
     void germanViewMenuAcceleratorsAreUnique();
     void englishFileHoldsOnlyPluralForms();
     void germanQmTranslatesUiStrings();
+    void germanTranslatesPreviewStrings();
     void germanLocaleInstallsTheGermanTranslator();
     void unknownLocaleFallsBackToEnglish();
 
@@ -207,6 +208,32 @@ void TestTranslations::germanQmTranslatesUiStrings()
     QCOMPARE(translate(QStringLiteral("trimark::core::DocumentManager"),
                        QStringLiteral("No document to save.")),
              QStringLiteral("Kein Dokument zum Speichern."));
+
+    QCoreApplication::removeTranslator(&translator);
+}
+
+// preview-polish AC-7: the new preview strings are translatable and translated
+// into German, including the summary of the front matter block.
+void TestTranslations::germanTranslatesPreviewStrings()
+{
+    QTranslator translator;
+    QVERIFY(translator.load(QStringLiteral(":/i18n/trimark_de.qm")));
+    QVERIFY(QCoreApplication::installTranslator(&translator));
+
+    QCOMPARE(translate(QStringLiteral("trimark::extensions::FrontmatterExtension"),
+                       QStringLiteral("Front matter")),
+             QStringLiteral("Frontmatter"));
+    QCOMPARE(translate(QStringLiteral("trimark::ui::PreferencesDialog"), QStringLiteral("Preview")),
+             QStringLiteral("Vorschau"));
+    QCOMPARE(translate(QStringLiteral("trimark::ui::PreferencesDialog"), QStringLiteral("Font size:")),
+             QStringLiteral("Schriftgröße:"));
+    QCOMPARE(translate(QStringLiteral("trimark::ui::PreferencesDialog"),
+                       QStringLiteral("Front matter:")),
+             QStringLiteral("Frontmatter:"));
+    QCOMPARE(translate(QStringLiteral("trimark::ui::PreferencesDialog"), QStringLiteral("Collapsed")),
+             QStringLiteral("Eingeklappt"));
+    QCOMPARE(translate(QStringLiteral("trimark::ui::PreferencesDialog"), QStringLiteral("Hidden")),
+             QStringLiteral("Ausgeblendet"));
 
     QCoreApplication::removeTranslator(&translator);
 }

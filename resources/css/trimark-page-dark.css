@@ -1,0 +1,25 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * TriMark page background for the dark theme. github-markdown-css colours only
+ * .markdown-body, so html/body would stay white and Chromium would draw light
+ * scrollbars. This sheet extends the GitHub canvas colour to the whole page and
+ * removes the default body margin, so the area around the content column and
+ * the scrollbars match the theme.
+ */
+:root {
+  color-scheme: dark;
+  background-color: #0d1117;
+
+  /*
+   * Muted front matter colours. github-markdown-css uses these literals inline
+   * but defines no custom properties, so TriMark owns them here next to the
+   * canvas colour and every sheet can read them per theme.
+   */
+  --trimark-fg-muted: #9198a1;
+  --trimark-border-muted: #3d444d;
+}
+
+body {
+  margin: 0;
+  background-color: inherit;
+}

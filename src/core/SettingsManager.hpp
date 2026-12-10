@@ -9,6 +9,7 @@
 #include "core/Theme.hpp"
 
 #include <QByteArray>
+#include <QMetaType>
 #include <QString>
 
 #include <memory>
@@ -16,6 +17,12 @@
 class QSettings;
 
 namespace trimark::core {
+
+/** @brief How the preview shows a document's YAML front matter. */
+enum class FrontmatterDisplay {
+    Collapsed, ///< A collapsed "Front matter" block the user can expand.
+    Hidden,    ///< No front matter in the preview.
+};
 
 /**
  * @brief The only class that reads and writes QSettings.
@@ -59,6 +66,14 @@ public:
     [[nodiscard]] int previewDebounceMs() const;
     void setPreviewDebounceMs(int milliseconds);
 
+    /** @brief Preview base font size in pixels, 12 to 24, default 15. */
+    [[nodiscard]] int previewFontSize() const;
+    void setPreviewFontSize(int pixels);
+
+    /** @brief Front matter display in the preview, default collapsed. */
+    [[nodiscard]] FrontmatterDisplay frontmatterDisplay() const;
+    void setFrontmatterDisplay(FrontmatterDisplay display);
+
     /** @brief Flushes pending writes to the backend. */
     void sync();
 
@@ -68,6 +83,9 @@ public:
     static constexpr int kPreviewDebounceMin = 300;
     static constexpr int kPreviewDebounceMax = 500;
     static constexpr int kPreviewDebounceDefault = 300;
+    static constexpr int kPreviewFontSizeMin = 12;
+    static constexpr int kPreviewFontSizeMax = 24;
+    static constexpr int kPreviewFontSizeDefault = 15;
 
 private:
     [[nodiscard]] QSettings& settings() const noexcept;
@@ -79,3 +97,5 @@ private:
 };
 
 } // namespace trimark::core
+
+Q_DECLARE_METATYPE(trimark::core::FrontmatterDisplay)

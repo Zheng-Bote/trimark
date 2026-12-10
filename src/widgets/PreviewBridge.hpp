@@ -26,6 +26,8 @@ class PreviewBridge final : public QObject {
     Q_PROPERTY(QString html READ html NOTIFY contentChanged)
     Q_PROPERTY(QStringList styles READ styles NOTIFY stylesChanged)
     Q_PROPERTY(QStringList scripts READ scripts NOTIFY scriptsChanged)
+    Q_PROPERTY(int fontSize READ fontSize NOTIFY fontSizeChanged)
+    Q_PROPERTY(bool showFrontmatter READ showFrontmatter NOTIFY showFrontmatterChanged)
 
 public:
     explicit PreviewBridge(QObject* parent = nullptr);
@@ -34,6 +36,8 @@ public:
     [[nodiscard]] QString html() const;
     [[nodiscard]] QStringList styles() const;
     [[nodiscard]] QStringList scripts() const;
+    [[nodiscard]] int fontSize() const;
+    [[nodiscard]] bool showFrontmatter() const;
 
     /** @brief Replaces the html and emits contentChanged if it changed. */
     void setHtml(const QString& html);
@@ -41,16 +45,24 @@ public:
     void setStyles(const QStringList& styleUrls);
     /** @brief Replaces the script list and emits scriptsChanged if it changed. */
     void setScripts(const QStringList& scriptUrls);
+    /** @brief Sets the preview font size and emits fontSizeChanged if it changed. */
+    void setFontSize(int pixels);
+    /** @brief Sets the front matter visibility and emits showFrontmatterChanged if it changed. */
+    void setShowFrontmatter(bool show);
 
 Q_SIGNALS:
     void contentChanged(const QString& html);
     void stylesChanged(const QStringList& cssUrls);
     void scriptsChanged(const QStringList& scriptUrls);
+    void fontSizeChanged(int pixels);
+    void showFrontmatterChanged(bool show);
 
 private:
     QString html_;
     QStringList styleUrls_;
     QStringList scriptUrls_;
+    int fontSize_{15};
+    bool showFrontmatter_{true};
 };
 
 } // namespace trimark::widgets

@@ -18,8 +18,15 @@ std::vector<ext::PreviewAsset> GithubThemeAssets::assets() const
         ext::PreviewAsset{ext::PreviewAsset::Kind::Css,
                           QStringLiteral("trimark://app/css/github-markdown-light.css"),
                           core::Theme::Light},
+        // Loaded after the theme sheet: it colours the page around .markdown-body.
+        ext::PreviewAsset{ext::PreviewAsset::Kind::Css,
+                          QStringLiteral("trimark://app/css/trimark-page-light.css"),
+                          core::Theme::Light},
         ext::PreviewAsset{ext::PreviewAsset::Kind::Css,
                           QStringLiteral("trimark://app/css/github-markdown-dark.css"),
+                          core::Theme::Dark},
+        ext::PreviewAsset{ext::PreviewAsset::Kind::Css,
+                          QStringLiteral("trimark://app/css/trimark-page-dark.css"),
                           core::Theme::Dark},
     };
 }

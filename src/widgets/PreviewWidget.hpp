@@ -60,6 +60,11 @@ public:
     /** @brief Applies @p theme without reloading the page. */
     void applyTheme(core::Theme theme);
 
+    /** @brief Sets the preview font size, applied without re-rendering. */
+    void setFontSize(int pixels);
+    /** @brief Shows or hides front matter blocks, applied without re-rendering. */
+    void setShowFrontmatter(bool show);
+
     /** @brief Shows @p result in the preview body. */
     void setContent(const core::RenderResult& result);
 
@@ -105,6 +110,10 @@ private:
     QStringList scriptUrls_;
     QStringList assetPaths_;
     QString contentHtml_;
+    // Presentation state kept here, not only in the bridge, so a re-created
+    // bridge hands the page the current values again (bridge invariant).
+    int fontSize_;
+    bool showFrontmatter_;
     // QPointer empties itself when a web-engine child is destroyed, without a
     // callback that would run after this object's members are gone.
     QList<QPointer<QWidget>> dropTargets_;

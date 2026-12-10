@@ -16,6 +16,7 @@
 
 #include <memory>
 
+using trimark::core::FrontmatterDisplay;
 using trimark::core::LayoutState;
 using trimark::core::PanelId;
 using trimark::core::ThemePreference;
@@ -27,7 +28,8 @@ namespace {
 {
     LayoutState layout;
     layout.order = {PanelId::Source, PanelId::Explorer, PanelId::Preview};
-    return std::make_unique<PreferencesDialog>(layout, ThemePreference::Dark, 2500, 420);
+    return std::make_unique<PreferencesDialog>(layout, ThemePreference::Dark, 2500, 420, 17,
+                                               FrontmatterDisplay::Hidden);
 }
 
 } // namespace
@@ -40,6 +42,7 @@ private Q_SLOTS:
     void changingOnePanelKeepsAPermutation();
     void themeChangesAreReported();
     void delaysAreRangeLimitedAndReported();
+    void previewGroupIsRangeLimitedAndReported();
 };
 
 // mvp-reader-3-layout AC-7: the dialog starts with the current layout order,
@@ -52,6 +55,8 @@ void TestPreferencesDialog::showsInitialValues()
     QCOMPARE(dialog->themePreference(), ThemePreference::Dark);
     QCOMPARE(dialog->autoSaveDelayMs(), 2500);
     QCOMPARE(dialog->previewDebounceMs(), 420);
+    QCOMPARE(dialog->previewFontSize(), 17);
+    QCOMPARE(dialog->frontmatterDisplay(), FrontmatterDisplay::Hidden);
 }
 
 // mvp-reader-3-layout AC-7: picking an already used panel swaps the positions
@@ -115,6 +120,45 @@ void TestPreferencesDialog::delaysAreRangeLimitedAndReported()
     debounce->setValue(900);
     QCOMPARE(debounce->value(), trimark::core::SettingsManager::kPreviewDebounceMax);
     QCOMPARE(debounceSpy.count(), 1);
+}
+
+// preview-polish AC-5: the "Preview" group limits the font size to 12-24 px and
+// reports a change immediately.
+void TestPreferencesDialog::previewGroupIsRangeLimitedAndReported()
+{
+    const auto dialog = makeDialog();
+    auto* fontSize = dialog->findChild<QSpinBox*>(QStringLiteral("previewFontSizeSpin"));
+    auto* frontmatter = dialog->findChild<QComboBox*>(QStringLiteral("frontmatterCombo"));
+    QVERIFY(fontSize != nullptr);
+    QVERIFY(frontmatter != nullptr);
+
+    QCOMPARE(fontSize->minimum(), trimark::core::SettingsManager::kPreviewFontSizeMin);
+    QCOMPARE(fontSize->maximum(), trimark::core::SettingsManager::kPreviewFontSizeMax);
+    QCOMPARE(fontSize->value(), 17);
+    QVERIFY(fontSize->suffix().contains(QStringLiteral("px")));
+    QCOMPARE(frontmatter->count(), 2);
+    QCOMPARE(frontmatter->currentData().toInt(), static_cast<int>(FrontmatterDisplay::Hidden));
+
+    QSignalSpy fontSpy(dialog.get(), &PreferencesDialog::previewFontSizeChanged);
+    QSignalSpy frontSpy(dialog.get(), &PreferencesDialog::frontmatterDisplayChanged);
+
+    fontSize->setValue(80);
+    QCOMPARE(fontSize->value(), trimark::core::SettingsManager::kPreviewFontSizeMax);
+    QCOMPARE(dialog->previewFontSize(), trimark::core::SettingsManager::kPreviewFontSizeMax);
+    QCOMPARE(fontSpy.count(), 1);
+    QCOMPARE(fontSpy.at(0).at(0).toInt(), trimark::core::SettingsManager::kPreviewFontSizeMax);
+
+    // preview-polish AC-2: both front matter choices are offered, "Collapsed"
+    // first, and a change is reported immediately.
+    QCOMPARE(frontmatter->itemData(0).toInt(),
+             static_cast<int>(FrontmatterDisplay::Collapsed));
+    QCOMPARE(frontmatter->itemText(0), QStringLiteral("Collapsed"));
+    QCOMPARE(frontmatter->itemText(1), QStringLiteral("Hidden"));
+
+    frontmatter->setCurrentIndex(0);
+    QCOMPARE(dialog->frontmatterDisplay(), FrontmatterDisplay::Collapsed);
+    QCOMPARE(frontSpy.count(), 1);
+    QCOMPARE(frontSpy.at(0).at(0).value<FrontmatterDisplay>(), FrontmatterDisplay::Collapsed);
 }
 
 QTEST_MAIN(TestPreferencesDialog)

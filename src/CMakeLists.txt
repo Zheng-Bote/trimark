@@ -41,7 +41,8 @@ trimark_set_warnings(trimark_core)
 set_target_properties(trimark_core PROPERTIES AUTOMOC ON)
 
 # --- trimark_extensions -----------------------------------------------------
-qt_add_library(trimark_extensions STATIC extensions/GithubThemeAssets.cpp)
+qt_add_library(trimark_extensions STATIC extensions/GithubThemeAssets.cpp
+                                          extensions/FrontmatterExtension.cpp)
 target_link_libraries(trimark_extensions PUBLIC trimark_core Qt6::Core Qt6::Gui)
 trimark_set_warnings(trimark_extensions)
 set_target_properties(trimark_extensions PROPERTIES AUTOMOC ON)
@@ -52,7 +53,9 @@ qt_add_resources(
   PREFIX "/"
   BASE "${PROJECT_SOURCE_DIR}/resources"
   FILES "${PROJECT_SOURCE_DIR}/resources/css/github-markdown-light.css"
-        "${PROJECT_SOURCE_DIR}/resources/css/github-markdown-dark.css")
+        "${PROJECT_SOURCE_DIR}/resources/css/github-markdown-dark.css"
+        "${PROJECT_SOURCE_DIR}/resources/css/trimark-page-light.css"
+        "${PROJECT_SOURCE_DIR}/resources/css/trimark-page-dark.css")
 
 # --- trimark_widgets --------------------------------------------------------
 qt_add_library(
@@ -73,13 +76,14 @@ target_link_libraries(
 trimark_set_warnings(trimark_widgets)
 set_target_properties(trimark_widgets PROPERTIES AUTOMOC ON)
 
-# Preview shell and script, served by PreviewSchemeHandler.
+# Preview shell, script and stylesheet, served by PreviewSchemeHandler.
 qt_add_resources(
   trimark_widgets "trimark_resources"
   PREFIX "/"
   BASE "${PROJECT_SOURCE_DIR}/resources"
   FILES "${PROJECT_SOURCE_DIR}/resources/preview/shell.html"
-        "${PROJECT_SOURCE_DIR}/resources/preview/preview.js")
+        "${PROJECT_SOURCE_DIR}/resources/preview/preview.js"
+        "${PROJECT_SOURCE_DIR}/resources/preview/preview.css")
 
 # --- trimark_ui -------------------------------------------------------------
 qt_add_library(

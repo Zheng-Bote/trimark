@@ -24,6 +24,8 @@ constexpr auto kLastFolderKey = "session/lastFolder";
 constexpr auto kThemeKey = "appearance/theme";
 constexpr auto kAutoSaveDelayKey = "editor/autosaveDelayMs";
 constexpr auto kPreviewDebounceKey = "preview/debounceMs";
+constexpr auto kPreviewFontSizeKey = "preview/fontSizePx";
+constexpr auto kFrontmatterKey = "preview/frontmatter";
 constexpr auto kSettingsVersionKey = "settings/version";
 
 constexpr int kSettingsVersion = 1;
@@ -52,6 +54,25 @@ constexpr int kMaxPanelSize = 100000;
         return ThemePreference::Dark;
     }
     return ThemePreference::System;
+}
+
+[[nodiscard]] QString frontmatterDisplayToString(FrontmatterDisplay display)
+{
+    switch (display) {
+    case FrontmatterDisplay::Collapsed:
+        return QStringLiteral("collapsed");
+    case FrontmatterDisplay::Hidden:
+        return QStringLiteral("hidden");
+    }
+    return QStringLiteral("collapsed");
+}
+
+[[nodiscard]] FrontmatterDisplay frontmatterDisplayFromString(const QString& name)
+{
+    if (name == QStringLiteral("hidden")) {
+        return FrontmatterDisplay::Hidden;
+    }
+    return FrontmatterDisplay::Collapsed;
 }
 
 [[nodiscard]] bool readBool(const QSettings& settings, const char* key, bool fallback)
@@ -222,6 +243,29 @@ void SettingsManager::setPreviewDebounceMs(int milliseconds)
 {
     settings_->setValue(QString::fromLatin1(kPreviewDebounceKey),
                         std::clamp(milliseconds, kPreviewDebounceMin, kPreviewDebounceMax));
+}
+
+int SettingsManager::previewFontSize() const
+{
+    return readInRange(*settings_, kPreviewFontSizeKey, kPreviewFontSizeMin, kPreviewFontSizeMax,
+                       kPreviewFontSizeDefault);
+}
+
+void SettingsManager::setPreviewFontSize(int pixels)
+{
+    settings_->setValue(QString::fromLatin1(kPreviewFontSizeKey),
+                        std::clamp(pixels, kPreviewFontSizeMin, kPreviewFontSizeMax));
+}
+
+FrontmatterDisplay SettingsManager::frontmatterDisplay() const
+{
+    return frontmatterDisplayFromString(
+        settings_->value(QString::fromLatin1(kFrontmatterKey)).toString());
+}
+
+void SettingsManager::setFrontmatterDisplay(FrontmatterDisplay display)
+{
+    settings_->setValue(QString::fromLatin1(kFrontmatterKey), frontmatterDisplayToString(display));
 }
 
 void SettingsManager::sync()
