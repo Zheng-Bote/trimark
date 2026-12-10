@@ -103,16 +103,8 @@ target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
 target_link_libraries(
   ${PROJECT_NAME}
   PRIVATE Qt6::Widgets
-          Qt6::Svg
-          Qt6::Concurrent
           Qt6::WebEngineCore
-          Qt6::WebChannel
-          trimark::cmark_gfm
-          trimark_app
-          trimark_ui
-          trimark_widgets
-          trimark_extensions
-          trimark_core)
+          trimark_app)
 trimark_set_warnings(${PROJECT_NAME})
 
 set_target_properties(
