@@ -5,9 +5,13 @@
  */
 #include "widgets/SourceEditorWidget.hpp"
 
+#include <QLineEdit>
 #include <QPlainTextEdit>
+#include <QPoint>
+#include <QScrollBar>
 #include <QSignalSpy>
 #include <QTest>
+#include <QTextCursor>
 
 using trimark::widgets::SourceEditorWidget;
 
@@ -18,6 +22,8 @@ private Q_SLOTS:
     void programmaticTextDoesNotEmit();
     void userEditEmits();
     void readOnlyToggle();
+    void revealLinePutsTheLineAtTheTop();
+    void revealLineClampsAndKeepsTheFocus();
 };
 
 // mvp-reader-2-preview AC-3: loading a document with setText is not a user edit.
@@ -55,6 +61,50 @@ void TestSourceEditorWidget::readOnlyToggle()
     QVERIFY(widget.isReadOnly());
     widget.setReadOnly(false);
     QVERIFY(!widget.isReadOnly());
+}
+
+// document-outline AC-4: revealing a line puts the cursor at its start, without
+// a selection, and scrolls so that the line is the first visible line.
+void TestSourceEditorWidget::revealLinePutsTheLineAtTheTop()
+{
+    SourceEditorWidget widget;
+    QString text;
+    for (int line = 1; line <= 60; ++line) {
+        text += QStringLiteral("line %1\n").arg(line);
+    }
+    widget.setText(text);
+    widget.resize(400, 300);
+    widget.show();
+
+    widget.revealLine(20);
+
+    QPlainTextEdit* editor = widget.editor();
+    QCOMPARE(editor->textCursor().blockNumber(), 19);
+    QCOMPARE(editor->textCursor().positionInBlock(), 0);
+    QVERIFY(!editor->textCursor().hasSelection());
+    QCOMPARE(editor->verticalScrollBar()->value(), 19);
+    // The block under the top-left corner of the viewport is the revealed one.
+    QCOMPARE(editor->cursorForPosition(QPoint(1, 1)).blockNumber(), 19);
+}
+
+// document-outline AC-4: the line is clamped to the document and the keyboard
+// focus stays where it was (revealLine never calls setFocus).
+void TestSourceEditorWidget::revealLineClampsAndKeepsTheFocus()
+{
+    SourceEditorWidget widget;
+    widget.setText(QStringLiteral("one\ntwo\nthree"));
+
+    QLineEdit other;
+    other.show();
+    other.setFocus();
+    QTRY_VERIFY(other.hasFocus());
+
+    widget.revealLine(1000);
+    QCOMPARE(widget.editor()->textCursor().blockNumber(), 2);
+
+    widget.revealLine(0);
+    QCOMPARE(widget.editor()->textCursor().blockNumber(), 0);
+    QVERIFY(other.hasFocus());
 }
 
 QTEST_MAIN(TestSourceEditorWidget)
