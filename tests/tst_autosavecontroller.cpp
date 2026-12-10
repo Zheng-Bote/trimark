@@ -59,6 +59,7 @@ private Q_SLOTS:
     void restartsTimerOnEachEdit();
     void doesNotSaveReadOnlyDocument();
     void neverRecreatesDeletedFile();
+    void savesAfterASaveThatOutlastsTheTimeout();
 
 private:
     void openCurrent(const QString& path);
@@ -197,6 +198,31 @@ void TestAutoSaveController::neverRecreatesDeletedFile()
     drainEvents(150);
     QCOMPARE(saved.count(), 0);
     QVERIFY(!QFile::exists(path_));
+}
+
+// mvp-reader-4-persistence AC-1: a timeout that fires during a slow save
+// restarts itself, so an edit made during the save is written afterwards.
+void TestAutoSaveController::savesAfterASaveThatOutlastsTheTimeout()
+{
+    constexpr qsizetype kSize = 16 * 1024 * 1024;
+    const QString large = dir_->filePath(QStringLiteral("large.md"));
+    QVERIFY(trimark::test::writeFile(large, QByteArray(kSize, 'a')));
+    openCurrent(large);
+
+    QSignalSpy saved(manager_, &DocumentManager::saved);
+    controller_->setInterval(1);
+
+    manager_->setText(QString(kSize, QLatin1Char('a')));
+    manager_->save(trimark::core::SaveMode::Auto); // runs while the timer fires
+    QVERIFY(manager_->isSaveInFlight());
+    manager_->setText(QString(kSize, QLatin1Char('b')));
+    controller_->schedule();
+
+    // The first save finishes, but the edit made during it is still dirty: the
+    // restarted timer saves it without another schedule() call.
+    QTRY_COMPARE_WITH_TIMEOUT(saved.count(), 2, 30000);
+    QVERIFY(!manager_->isDirty());
+    QCOMPARE(readBytes(large), QByteArray(kSize, 'b'));
 }
 
 QTEST_MAIN(TestAutoSaveController)

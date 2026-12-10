@@ -14,8 +14,12 @@
 #include <QApplication>
 #include <QCoreApplication>
 #include <QDir>
+#include <QDragEnterEvent>
+#include <QDropEvent>
 #include <QEventLoop>
 #include <QFile>
+#include <QMimeData>
+#include <QPointF>
 #include <QPointer>
 #include <QRegularExpression>
 #include <QSharedPointer>
@@ -31,6 +35,7 @@
 #include <QWebEngineProfile>
 #include <QWebEngineSettings>
 #include <QWebEngineUrlScheme>
+#include <QWebEngineView>
 
 #include <cmath>
 #include <memory>
@@ -152,6 +157,7 @@ private Q_SLOTS:
     void anchorNavigationOnLoadedShellIsAccepted();
     void recreatesBridgeAfterDeletion();
     void destroysPageBeforeProfileWithoutWarning();
+    void dropsOnTheFocusProxyAreForwarded();
 
 private:
     [[nodiscard]] RenderResult renderResult(const QString& html) const;
@@ -401,6 +407,39 @@ void TestPreviewWidget::destroysPageBeforeProfileWithoutWarning()
 
     local.reset();
     QCoreApplication::processEvents();
+}
+
+// mvp-reader-4-persistence AC-3: a drop on the web view's internal focus proxy
+// reaches the panel instead of being swallowed or navigated away.
+void TestPreviewWidget::dropsOnTheFocusProxyAreForwarded()
+{
+    QSignalSpy loadSpy(widget_->page(), &QWebEnginePage::loadFinished);
+    widget_->setContent(renderResult(QStringLiteral("<p>drop</p>")));
+    QTRY_COMPARE_WITH_TIMEOUT(loadSpy.count(), 1, kShellTimeout);
+    widget_->show();
+
+    auto* view = widget_->findChild<QWebEngineView*>();
+    QVERIFY(view != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(view->focusProxy() != nullptr, kShellTimeout);
+    QWidget* proxy = view->focusProxy();
+    QVERIFY(proxy != nullptr);
+    QVERIFY(!proxy->acceptDrops());
+
+    QSignalSpy dropped(widget_.get(), &PreviewWidget::urlsDropped);
+    QMimeData mime;
+    mime.setUrls({QUrl::fromLocalFile(markdown_)});
+
+    QDragEnterEvent enter(QPointF(10, 10), Qt::CopyAction, &mime, Qt::LeftButton,
+                          Qt::NoModifier);
+    QApplication::sendEvent(proxy, &enter);
+    QVERIFY(enter.isAccepted());
+
+    QDropEvent drop(QPointF(10, 10), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(proxy, &drop);
+    QVERIFY(drop.isAccepted());
+    QCOMPARE(dropped.count(), 1);
+    QCOMPARE(dropped.at(0).at(0).value<QList<QUrl>>(),
+             QList<QUrl>({QUrl::fromLocalFile(markdown_)}));
 }
 
 int main(int argc, char* argv[])

@@ -26,14 +26,20 @@
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QDir>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
 #include <QLabel>
 #include <QMenu>
+#include <QMessageBox>
+#include <QMimeData>
 #include <QModelIndex>
 #include <QPlainTextEdit>
 #include <QPointer>
+#include <QPushButton>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QSpinBox>
@@ -47,7 +53,9 @@
 #include <QTreeView>
 #include <QUrl>
 #include <QWebEngineUrlScheme>
+#include <QWebEngineView>
 
+#include <algorithm>
 #include <memory>
 
 using trimark::core::LayoutMode;
@@ -92,6 +100,20 @@ private Q_SLOTS:
     void dropsAreForwardedByEditorAndPreview();
     void saveAsAppendsSuffixAndSwitchesRoot();
     void onlyOneConflictDialogAtATime();
+
+    void editsDuringSaveReachDiskBeforeSwitch();
+    void editsDuringSaveReachDiskBeforeQuit();
+    void saveAsAppendedSuffixAsksBeforeOverwriting();
+    void removedFileIsNotRecreatedBySwitchOrQuit();
+    void conflictDialogHasCancelAsDefaultAndEscape();
+    void conflictCancelKeepsContentPausesAndReoffers();
+    void realDropsOpenFilesFromEditorPreviewAndWindow();
+    void conflictAndSaveFailureNeverNestDialogs();
+    void conflictChoiceNeverActsOnAnotherDocument();
+    void canonicalRootSurvivesSavingASymlinkedDocument();
+    void cancelledSwitchAllowsClickingTheSameFileAgain();
+    void preSaveConflictPausesAndOffersTheDialogOnce();
+    void failedSaveBeforeSwitchCanSaveAs();
 
 private:
     [[nodiscard]] QModelIndex indexOfFile(const QString& fileName) const;
@@ -1118,6 +1140,468 @@ void TestMainWindow::onlyOneConflictDialogAtATime()
     QTRY_VERIFY_WITH_TIMEOUT(conflictCalls >= 1, 10000);
     QVERIFY(changed.count() >= 2);
     QCOMPARE(conflictCalls, 1);
+}
+
+// mvp-reader-4-persistence AC-1: text typed while a save runs reaches the disk
+// before the switch; the switch waits for the second save.
+void TestMainWindow::editsDuringSaveReachDiskBeforeSwitch()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    window->openFile(markdown_);
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+
+    QPlainTextEdit* editor = window->sourceEditor()->editor();
+    editor->moveCursor(QTextCursor::End);
+    editor->insertPlainText(QStringLiteral("\nfirst"));
+    auto* save = window->findChild<QAction*>(QStringLiteral("actionSave"));
+    QVERIFY(save != nullptr);
+    QVERIFY(save->isEnabled());
+    save->trigger();
+    QVERIFY(application_->documentManager().isSaveInFlight());
+
+    // Type and switch without an event-loop turn: the first save is still in
+    // flight and only knows the older revision.
+    editor->moveCursor(QTextCursor::End);
+    editor->insertPlainText(QStringLiteral("\nsecond"));
+    const QString edited = editor->toPlainText();
+    window->openFile(dir_->path() + QStringLiteral("/a.md"));
+
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# A\n"));
+    QCOMPARE(readBytes(markdown_), edited.toUtf8());
+    QCOMPARE(QFileInfo(application_->documentManager().currentPath()).fileName(),
+             QStringLiteral("a.md"));
+}
+
+// mvp-reader-4-persistence AC-1: the same holds for quitting: the window closes
+// only after the text typed during a save has been written.
+void TestMainWindow::editsDuringSaveReachDiskBeforeQuit()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    window->openFile(markdown_);
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+
+    QPlainTextEdit* editor = window->sourceEditor()->editor();
+    editor->moveCursor(QTextCursor::End);
+    editor->insertPlainText(QStringLiteral("\nfirst"));
+    auto* save = window->findChild<QAction*>(QStringLiteral("actionSave"));
+    QVERIFY(save != nullptr);
+    QVERIFY(save->isEnabled());
+    save->trigger();
+    QVERIFY(application_->documentManager().isSaveInFlight());
+
+    editor->moveCursor(QTextCursor::End);
+    editor->insertPlainText(QStringLiteral("\nsecond"));
+    const QString edited = editor->toPlainText();
+    window->close();
+
+    QTRY_VERIFY(!window->isVisible());
+    QCOMPARE(readBytes(markdown_), edited.toUtf8());
+}
+
+// mvp-reader-4-persistence AC-5: when the Save As dialog confirms "notes" but
+// the file written is "notes.md" and that exists, TriMark asks first.
+void TestMainWindow::saveAsAppendedSuffixAsksBeforeOverwriting()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    window->openFile(markdown_);
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+
+    const QString existing = dir_->path() + QStringLiteral("/notes.md");
+    QVERIFY(trimark::test::writeFile(existing, QByteArray("keep\n")));
+    window->setSaveAsHandler(
+        [this](const QString&) { return dir_->path() + QStringLiteral("/notes"); });
+
+    int confirmations = 0;
+    QString question;
+    QString label;
+    window->setConfirmationHandler(
+        [&confirmations, &question, &label](const QString& asked, const QString& confirmLabel) {
+            ++confirmations;
+            question = asked;
+            label = confirmLabel;
+            return false;
+        });
+
+    auto* saveAs = window->findChild<QAction*>(QStringLiteral("actionSaveAs"));
+    QVERIFY(saveAs != nullptr);
+    saveAs->trigger();
+
+    QTRY_COMPARE(confirmations, 1);
+    QVERIFY(question.contains(QStringLiteral("notes.md")));
+    QCOMPARE(label, QCoreApplication::translate("trimark::ui::MainWindow", "Replace"));
+    QCOMPARE(readBytes(existing), QByteArray("keep\n"));
+    QCOMPARE(QFileInfo(application_->documentManager().currentPath()).fileName(),
+             QStringLiteral("note.md"));
+
+    // Confirming overwrites the appended target and switches the document.
+    window->setConfirmationHandler(
+        [&confirmations](const QString&, const QString&) {
+            ++confirmations;
+            return true;
+        });
+    saveAs->trigger();
+    QTRY_COMPARE(confirmations, 2);
+    QTRY_COMPARE(QFileInfo(application_->documentManager().currentPath()).fileName(),
+                 QStringLiteral("notes.md"));
+    QCOMPARE(readBytes(existing), QByteArray("# Hello\n\nWorld\n"));
+}
+
+// mvp-reader-4-persistence AC-2: a switch or quit never recreates a removed
+// file; it shows the three-way dialog instead.
+void TestMainWindow::removedFileIsNotRecreatedBySwitchOrQuit()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    window->openFile(markdown_);
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+    makeDirty(QStringLiteral("kept after removal"));
+
+    QVERIFY(QFile::remove(markdown_));
+    QTRY_VERIFY_WITH_TIMEOUT(application_->documentManager().isFileRemoved(), 10000);
+
+    int failures = 0;
+    window->setSaveFailureHandler([&failures] {
+        ++failures;
+        return trimark::ui::MainWindow::SaveFailureChoice::Cancel;
+    });
+
+    window->openFile(dir_->path() + QStringLiteral("/a.md"));
+    QTRY_COMPARE(failures, 1);
+    QVERIFY(!QFile::exists(markdown_));
+    QCOMPARE(QFileInfo(application_->documentManager().currentPath()).fileName(),
+             QStringLiteral("note.md"));
+
+    window->close();
+    QTRY_COMPARE(failures, 2);
+    QVERIFY(window->isVisible());
+    QVERIFY(!QFile::exists(markdown_));
+}
+
+// mvp-reader-4-persistence AC-2: the conflict dialog keeps Cancel as default and
+// as the Escape button; both destructive choices are never the default.
+void TestMainWindow::conflictDialogHasCancelAsDefaultAndEscape()
+{
+    const std::unique_ptr<QMessageBox> box(
+        trimark::ui::MainWindow::createConflictDialog(nullptr, QStringLiteral("a.md")));
+    QVERIFY(box != nullptr);
+    QVERIFY(box->defaultButton() != nullptr);
+    QCOMPARE(box->defaultButton()->objectName(), QStringLiteral("conflictCancelButton"));
+    QVERIFY(box->escapeButton() != nullptr);
+    QCOMPARE(box->escapeButton(), box->defaultButton());
+    QVERIFY(box->findChild<QPushButton*>(QStringLiteral("conflictReloadButton")) != nullptr);
+    QVERIFY(box->findChild<QPushButton*>(QStringLiteral("conflictKeepButton")) != nullptr);
+    QVERIFY(box->button(QMessageBox::Cancel) != nullptr);
+    QVERIFY(box->text().contains(QStringLiteral("a.md")));
+}
+
+// mvp-reader-4-persistence AC-2: Cancel keeps the content, pauses auto save and
+// leaves a persistent note; the next File -> Save offers the dialog again.
+void TestMainWindow::conflictCancelKeepsContentPausesAndReoffers()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    window->openFile(markdown_);
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+    makeDirty(QStringLiteral("kept on cancel"));
+    const QString edited = window->sourceEditor()->text();
+
+    int conflictCalls = 0;
+    window->setConflictHandler([&conflictCalls] {
+        ++conflictCalls;
+        return trimark::ui::MainWindow::ConflictChoice::Cancel;
+    });
+    QVERIFY(trimark::test::writeFile(markdown_, QByteArray("external\n")));
+    QTRY_COMPARE_WITH_TIMEOUT(conflictCalls, 1, 10000);
+
+    QCOMPARE(window->sourceEditor()->text(), edited);
+    QVERIFY(application_->documentManager().isDirty());
+    QVERIFY(window->autoSaveController().isPaused());
+    QCOMPARE(window->statusBar()->currentMessage(),
+             QCoreApplication::translate(
+                 "trimark::ui::MainWindow",
+                 "Auto save is paused: the file changed on disk. File → Save offers the "
+                 "conflict dialog again."));
+
+    // File -> Save detects the same conflict again and offers the dialog.
+    auto* save = window->findChild<QAction*>(QStringLiteral("actionSave"));
+    QVERIFY(save != nullptr);
+    QVERIFY(save->isEnabled());
+    save->trigger();
+    QTRY_COMPARE(conflictCalls, 2);
+    QCOMPARE(readBytes(markdown_), QByteArray("external\n"));
+    QCOMPARE(window->sourceEditor()->text(), edited);
+}
+
+// mvp-reader-4-persistence AC-3: real drag/drop events reach the editor, the
+// preview's internal focus proxy and the main window.
+void TestMainWindow::realDropsOpenFilesFromEditorPreviewAndWindow()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    window->openFile(markdown_);
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+
+    const auto sendDrop = [](QWidget* target, const QString& path) {
+        QMimeData mime;
+        mime.setUrls({QUrl::fromLocalFile(path)});
+        QDragEnterEvent enter(QPointF(10, 10), Qt::CopyAction, &mime, Qt::LeftButton,
+                              Qt::NoModifier);
+        QApplication::sendEvent(target, &enter);
+        QDropEvent drop(QPointF(10, 10), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(target, &drop);
+        return enter.isAccepted() && drop.isAccepted();
+    };
+
+    const QString aPath = dir_->path() + QStringLiteral("/a.md");
+    const QString bPath = dir_->path() + QStringLiteral("/b.md");
+
+    QVERIFY(sendDrop(window->sourceEditor()->editor()->viewport(), aPath));
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# A\n"));
+
+    QVERIFY(sendDrop(window, bPath));
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# B\n"));
+
+    window->previewWidget()->show();
+    auto* view = window->previewWidget()->findChild<QWebEngineView*>();
+    QVERIFY(view != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(view->focusProxy() != nullptr, 20000);
+    QWidget* proxy = view->focusProxy();
+    QVERIFY(proxy != nullptr);
+    QVERIFY(sendDrop(proxy, markdown_));
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+}
+
+// mvp-reader-4-persistence AC-1: a conflict and the three-way dialog of a
+// pending switch never overlap; the second opens only after the first closed.
+void TestMainWindow::conflictAndSaveFailureNeverNestDialogs()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    window->openFile(markdown_);
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+    makeDirty(QStringLiteral("nested"));
+    const QString edited = window->sourceEditor()->text();
+
+    int conflictCalls = 0;
+    int failureCalls = 0;
+    int active = 0;
+    int maxActive = 0;
+    bool failureArrived = false;
+    QSignalSpy failed(&application_->documentManager(),
+                      &trimark::core::DocumentManager::saveFailed);
+
+    window->setSaveFailureHandler([&] {
+        ++active;
+        maxActive = std::max(maxActive, active);
+        ++failureCalls;
+        --active;
+        return trimark::ui::MainWindow::SaveFailureChoice::Cancel;
+    });
+    window->setConflictHandler([&] {
+        ++active;
+        maxActive = std::max(maxActive, active);
+        ++conflictCalls;
+        // While this dialog is open, ask for a switch: its save fails too.
+        window->openFile(dir_->path() + QStringLiteral("/b.md"));
+        failureArrived = failed.wait(10000);
+        --active;
+        return trimark::ui::MainWindow::ConflictChoice::Cancel;
+    });
+
+    QVERIFY(trimark::test::writeFile(markdown_, QByteArray("external\n")));
+    QTRY_VERIFY_WITH_TIMEOUT(conflictCalls >= 1, 10000);
+    QTRY_COMPARE(failureCalls, 1);
+    QVERIFY(failureArrived);
+    QCOMPARE(maxActive, 1);
+    QCOMPARE(conflictCalls, 1);
+    QCOMPARE(window->sourceEditor()->text(), edited);
+    QVERIFY(application_->documentManager().isDirty());
+}
+
+// mvp-reader-4-persistence AC-2: an answer given in a dialog for one document
+// never acts on a different document that became current meanwhile.
+void TestMainWindow::conflictChoiceNeverActsOnAnotherDocument()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    window->openFile(markdown_);
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+    makeDirty(QStringLiteral("dialog path"));
+
+    const QString bPath = dir_->path() + QStringLiteral("/b.md");
+    int conflictCalls = 0;
+    QSignalSpy loaded(&application_->documentManager(),
+                      &trimark::core::DocumentManager::documentLoaded);
+    window->setConflictHandler([&] {
+        ++conflictCalls;
+        // The user switches to another document while the dialog is open.
+        application_->documentManager().open(bPath);
+        loaded.wait(10000);
+        return trimark::ui::MainWindow::ConflictChoice::Reload;
+    });
+
+    QVERIFY(trimark::test::writeFile(markdown_, QByteArray("external\n")));
+    QTRY_VERIFY_WITH_TIMEOUT(conflictCalls >= 1, 10000);
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# B\n"));
+
+    // The stale "Reload" must not reload note.md over the new document.
+    drainEvents(400);
+    QCOMPARE(window->sourceEditor()->text(), QStringLiteral("# B\n"));
+    QCOMPARE(QFileInfo(application_->documentManager().currentPath()).fileName(),
+             QStringLiteral("b.md"));
+    QCOMPARE(readBytes(markdown_), QByteArray("external\n"));
+}
+
+// mvp-reader-4-persistence AC-2: a symlinked (or /private-prefixed) root still
+// contains the canonical document path, so saving does not replace the root.
+void TestMainWindow::canonicalRootSurvivesSavingASymlinkedDocument()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    const QString real = dir_->path() + QStringLiteral("/real");
+    QVERIFY(QDir().mkpath(real));
+    const QString page = real + QStringLiteral("/page.md");
+    QVERIFY(trimark::test::writeFile(page, QByteArray("# Page\n")));
+
+    const QString link = dir_->path() + QStringLiteral("/link");
+    QFile::link(real, link);
+    if (!QFileInfo(link).isSymLink()) {
+        QSKIP("symlinks are not available on this platform");
+    }
+
+    window->openFolder(link);
+    window->openFile(QFileInfo(page).canonicalFilePath());
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Page\n"));
+    makeDirty(QStringLiteral("canonical"));
+
+    auto* save = window->findChild<QAction*>(QStringLiteral("actionSave"));
+    QVERIFY(save != nullptr);
+    save->trigger();
+    QTRY_VERIFY(!application_->documentManager().isDirty());
+    QCOMPARE(QFileInfo(window->rootPath()).absoluteFilePath(),
+             QFileInfo(link).absoluteFilePath());
+}
+
+// mvp-reader-4-persistence AC-1: after a cancelled switch the explorer selects
+// the current document again, so clicking the same target retries it.
+void TestMainWindow::cancelledSwitchAllowsClickingTheSameFileAgain()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    QTRY_VERIFY_WITH_TIMEOUT(indexOfFile(QStringLiteral("a.md")).isValid(), 20000);
+    window->openFile(markdown_);
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+    makeDirty(QStringLiteral("retry"));
+
+    int conflictCalls = 0;
+    window->setConflictHandler([&conflictCalls] {
+        ++conflictCalls;
+        return trimark::ui::MainWindow::ConflictChoice::Cancel;
+    });
+    QVERIFY(trimark::test::writeFile(markdown_, QByteArray("external\n")));
+    QTRY_COMPARE_WITH_TIMEOUT(conflictCalls, 1, 10000);
+
+    int failureCalls = 0;
+    window->setSaveFailureHandler([&failureCalls] {
+        ++failureCalls;
+        return trimark::ui::MainWindow::SaveFailureChoice::Cancel;
+    });
+
+    clickFile(QStringLiteral("a.md"));
+    QTRY_COMPARE(failureCalls, 1);
+    QCOMPARE(QFileInfo(application_->documentManager().currentPath()).fileName(),
+             QStringLiteral("note.md"));
+
+    // The same click must work again instead of being swallowed as "already active".
+    clickFile(QStringLiteral("a.md"));
+    QTRY_COMPARE(failureCalls, 2);
+}
+
+// mvp-reader-4-persistence AC-2: a conflict found only by the pre-save check
+// pauses auto save and opens the conflict dialog exactly once.
+void TestMainWindow::preSaveConflictPausesAndOffersTheDialogOnce()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    window->openFile(markdown_);
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+    makeDirty(QStringLiteral("pre save"));
+
+    int conflictCalls = 0;
+    window->setConflictHandler([&conflictCalls] {
+        ++conflictCalls;
+        return trimark::ui::MainWindow::ConflictChoice::Cancel;
+    });
+
+    // No event-loop turn between the external write and the save: only the
+    // pre-save hash check can see the conflict.
+    QVERIFY(trimark::test::writeFile(markdown_, QByteArray("external\n")));
+    auto* save = window->findChild<QAction*>(QStringLiteral("actionSave"));
+    QVERIFY(save != nullptr);
+    QVERIFY(save->isEnabled());
+    save->trigger();
+
+    QTRY_COMPARE(conflictCalls, 1);
+    QVERIFY(window->autoSaveController().isPaused());
+    QCOMPARE(readBytes(markdown_), QByteArray("external\n"));
+
+    // The watcher event for the same content arrives later and is not a second
+    // conflict.
+    QElapsedTimer waited;
+    waited.start();
+    QTRY_VERIFY_WITH_TIMEOUT(waited.elapsed() >= 400, 2000);
+    QCOMPARE(conflictCalls, 1);
+}
+
+// mvp-reader-4-persistence AC-1: the three-way dialog can save the failed
+// document through Save As; cancelling that Save As keeps the pending switch
+// cleared and the document current.
+void TestMainWindow::failedSaveBeforeSwitchCanSaveAs()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    window->openFile(markdown_);
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+
+    int conflictCalls = 0;
+    window->setConflictHandler([&conflictCalls] {
+        ++conflictCalls;
+        return trimark::ui::MainWindow::ConflictChoice::Cancel;
+    });
+
+    makeDirty(QStringLiteral("rescue"));
+    const QString edited = window->sourceEditor()->text();
+    QVERIFY(trimark::test::writeFile(markdown_, QByteArray("external\n")));
+    QTRY_COMPARE_WITH_TIMEOUT(conflictCalls, 1, 10000);
+
+    int failureCalls = 0;
+    window->setSaveFailureHandler([&failureCalls] {
+        ++failureCalls;
+        return trimark::ui::MainWindow::SaveFailureChoice::SaveAs;
+    });
+    const QString rescued = dir_->path() + QStringLiteral("/rescued.md");
+    window->setSaveAsHandler([&rescued](const QString&) { return rescued; });
+
+    window->openFile(dir_->path() + QStringLiteral("/a.md"));
+    QTRY_COMPARE(failureCalls, 1);
+    QTRY_COMPARE(QFileInfo(application_->documentManager().currentPath()).fileName(),
+                 QStringLiteral("a.md"));
+    QCOMPARE(readBytes(rescued), edited.toUtf8());
+
+    // A cancelled Save As keeps the current document and clears the switch.
+    makeDirty(QStringLiteral("cancel save as"));
+    QVERIFY(trimark::test::writeFile(dir_->path() + QStringLiteral("/a.md"),
+                                     QByteArray("external a\n")));
+    QTRY_COMPARE_WITH_TIMEOUT(conflictCalls, 2, 10000);
+
+    window->setSaveAsHandler([](const QString&) { return QString(); });
+    window->openFile(dir_->path() + QStringLiteral("/b.md"));
+    QTRY_COMPARE(failureCalls, 2);
+    QCOMPARE(QFileInfo(application_->documentManager().currentPath()).fileName(),
+             QStringLiteral("a.md"));
+    QVERIFY(application_->documentManager().isDirty());
 }
 
 int main(int argc, char* argv[])

@@ -9,6 +9,7 @@
 #include <QCoreApplication>
 #include <QFile>
 #include <QLocale>
+#include <QMap>
 #include <QSettings>
 #include <QString>
 #include <QStringList>
@@ -86,6 +87,7 @@ class TestTranslations : public QObject {
 
 private Q_SLOTS:
     void germanFileIsComplete();
+    void germanViewMenuAcceleratorsAreUnique();
     void englishFileHoldsOnlyPluralForms();
     void germanQmTranslatesUiStrings();
     void germanLocaleInstallsTheGermanTranslator();
@@ -123,6 +125,50 @@ void TestTranslations::germanFileIsComplete()
         if (entry.translation.trimmed().isEmpty()) {
             problems.append(QStringLiteral("empty: %1").arg(entry.source));
         }
+    }
+    QVERIFY2(problems.isEmpty(), qPrintable(problems.join(QStringLiteral("; "))));
+}
+
+// mvp-reader-4-persistence AC-6: every entry of the German View menu has its
+// own accelerator, so pressing it does not cycle between two entries.
+void TestTranslations::germanViewMenuAcceleratorsAreUnique()
+{
+    const auto entries = readTranslations(filePath(QStringLiteral("trimark_de.ts")));
+    QVERIFY(entries.has_value());
+
+    const QStringList viewMenuSources{
+        QStringLiteral("&Single Panel"), QStringLiteral("&Two Panel"),
+        QStringLiteral("T&hree Panel"), QStringLiteral("&Swap Preview and Source"),
+        QStringLiteral("&Reset Layout")};
+
+    QStringList problems;
+    QMap<QChar, QString> used;
+    for (const QString& source : viewMenuSources) {
+        QString translation;
+        for (const TranslationEntry& entry : *entries) {
+            if (entry.context == QStringLiteral("trimark::ui::MainWindow")
+                && entry.source == source) {
+                translation = entry.translation;
+                break;
+            }
+        }
+        if (translation.isEmpty()) {
+            problems.append(QStringLiteral("missing translation: %1").arg(source));
+            continue;
+        }
+        const qsizetype ampersand = translation.indexOf(QLatin1Char('&'));
+        if (ampersand < 0 || ampersand + 1 >= translation.size()) {
+            problems.append(QStringLiteral("no accelerator: %1").arg(translation));
+            continue;
+        }
+        const QChar key = translation.at(ampersand + 1).toLower();
+        if (used.contains(key)) {
+            problems.append(QStringLiteral("accelerator %1 used by \"%2\" and \"%3\"")
+                                .arg(key)
+                                .arg(used.value(key), translation));
+            continue;
+        }
+        used.insert(key, translation);
     }
     QVERIFY2(problems.isEmpty(), qPrintable(problems.join(QStringLiteral("; "))));
 }
