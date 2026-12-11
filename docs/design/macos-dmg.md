@@ -6,6 +6,7 @@ touches:
   - tools/**
   - tests/**
   - .gitignore
+  - sdd.config.yaml
   - README.md
   - CHANGELOG.md
   - docs/arc42.md

@@ -12,7 +12,7 @@ Stand: 2026-12-11, release 0.3.0.
 | 02 | Render flow | edit → debounce → render pool (front matter, AST outline, anchors) → preview, outline & heading navigation | 6 Laufzeitsicht | [02-render-flow.svg](02-render-flow.svg) |
 | 03 | Save and watch flow | auto save, pre-save hash check, atomic write, watcher, conflict dialog | 6 Laufzeitsicht | [03-save-and-watch-flow.svg](03-save-and-watch-flow.svg) |
 | 04 | Preview trust boundary | CSP, scheme handler, resource and link policies, read-only bridge (`html`, `styles`, `scripts`, `fontSize`, `showFrontmatter`, `scrollTarget`, `colours` with `#rrggbb` re-validation) | 8 Querschnittliche Konzepte | [04-preview-trust-boundary.svg](04-preview-trust-boundary.svg) |
-| 05 | Deployment | build inputs, static and dynamic linking, WebEngine process, packaging (AppImage, Windows deployment/setup, macOS bundle), CI | 7 Verteilungssicht | [05-deployment.svg](05-deployment.svg) |
+| 05 | Deployment | build inputs, static and dynamic linking, WebEngine process, packaging (AppImage, Windows deployment/setup, macOS DMG), CI | 7 Verteilungssicht | [05-deployment.svg](05-deployment.svg) |
 
 ## Sources
 
@@ -23,7 +23,7 @@ Stand: 2026-12-11, release 0.3.0.
 - Preview and panels: `src/widgets/SidePanelWidget.{hpp,cpp}`, `src/widgets/OutlineWidget.{hpp,cpp}`, `src/widgets/PreviewWidget.cpp`, `src/widgets/PreviewPage.cpp`, `src/widgets/PreviewBridge.hpp`, `src/widgets/PreviewSchemeHandler.cpp`, `src/widgets/SourceEditorWidget.{hpp,cpp}`, `src/core/ColourScheme.{hpp,cpp}`, `src/core/ResourcePolicy.cpp`, `src/core/LinkPolicy.hpp`, `src/extensions/GithubThemeAssets.cpp`, `resources/preview/shell.html`, `resources/preview/preview.{js,css}`, `resources/css/trimark-page-{light,dark}.css`
 - Settings, layout, appearance, icons and preferences: `src/core/SettingsManager.cpp`, `src/core/LayoutState.hpp`, `src/ui/LayoutManager.cpp`, `src/ui/ApplicationAppearance.{hpp,cpp}`, `src/ui/IconProvider.{hpp,cpp}`, `src/ui/PreferencesDialog.{hpp,cpp}`, `resources/app-icon/*`, `tools/render-app-icon.sh`
 - Packaging and CI: `build_appimage.sh`, `trimark.desktop`, `.github/workflows/sdd.yml`
-- Decisions: `docs/adr/0001-sdd-governance.md`, `docs/adr/0002-tech-stack.md`, `docs/adr/0003-preview-images-and-svg.md`, `docs/notes/mvp-reader-architecture.md`
+- Decisions: `docs/adr/0001-sdd-governance.md`, `docs/adr/0002-tech-stack.md`, `docs/adr/0003-preview-images-and-svg.md`, `docs/adr/0004-macos-dmg-packaging.md`, `docs/notes/mvp-reader-architecture.md`
 
 ## Rendering
 
