@@ -15,6 +15,7 @@
 #include "core/ThemeManager.hpp"
 #include "core/extensions/ExtensionRegistry.hpp"
 #include "ui/AboutDialog.hpp"
+#include "ui/ApplicationAppearance.hpp"
 #include "ui/IconProvider.hpp"
 #include "ui/MainWindow.hpp"
 #include "ui/PreferencesDialog.hpp"
@@ -150,6 +151,7 @@ private Q_SLOTS:
     void appearanceThemeReachesTheWholeWindow();
     void appearanceKeepsCustomColoursOfTheirPanel();
     void appearanceThemeChangeUpdatesTheEditorDefaultsInTheOpenDialog();
+    void appearanceReappliesTheForcedSchemeWhenTheSystemChanges();
     void editorFontSizePreferenceReachesTheEditorImmediately();
     void frontmatterNeverChangesTheDocument();
     void reloadAndCloseConfirmBeforeDiscarding();
@@ -921,6 +923,41 @@ void TestMainWindow::appearanceThemeChangeUpdatesTheEditorDefaultsInTheOpenDialo
     // The switch installs a dark background; the same text is now unreadable.
     theme->setCurrentIndex(theme->findData(static_cast<int>(ThemePreference::Dark)));
     QTRY_VERIFY(!hint->isHidden());
+
+    dialog->close();
+}
+
+// appearance AC-2: while Light or Dark is forced, a later scheme change of the
+// platform re-applies the request, so a platform that ignores it installs the
+// matching fallback instead of following the system palette. The offscreen
+// platform cannot change its reported scheme, so the state and the signal a real
+// system switch produces are simulated explicitly.
+void TestMainWindow::appearanceReappliesTheForcedSchemeWhenTheSystemChanges()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    trimark::ui::PreferencesDialog* dialog = window->createPreferencesDialog();
+    QVERIFY(dialog != nullptr);
+    auto* theme = dialog->findChild<QComboBox*>(QStringLiteral("themeCombo"));
+    QVERIFY(theme != nullptr);
+
+    theme->setCurrentIndex(theme->findData(static_cast<int>(ThemePreference::Dark)));
+    QVERIFY(isDark(QApplication::palette().color(QPalette::Window)));
+
+    QStyleHints* hints = QGuiApplication::styleHints();
+    if (hints->colorScheme() != Qt::ColorScheme::Dark) {
+        // The platform ignored the forced scheme: a system switch to light would
+        // replace the palette, so install that palette before the signal.
+        QApplication::setPalette(trimark::ui::fallbackPalette(trimark::core::Theme::Light));
+    } else {
+        // A platform that honours the request reports the change itself.
+        hints->setColorScheme(Qt::ColorScheme::Light);
+    }
+    // The offscreen platform emits nothing when the request is ignored, so the
+    // signal the platform would send on a real system switch is emitted here.
+    Q_EMIT hints->colorSchemeChanged(hints->colorScheme());
+
+    QTRY_VERIFY(isDark(QApplication::palette().color(QPalette::Window)));
+    QTRY_VERIFY(isDark(window->sourceEditor()->editor()->palette().color(QPalette::Base)));
 
     dialog->close();
 }

@@ -40,9 +40,11 @@
 #include <QPalette>
 #include <QPointer>
 #include <QPushButton>
+#include <QScopedValueRollback>
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QStatusBar>
+#include <QStyleHints>
 #include <QToolBar>
 
 #include <array>
@@ -151,7 +153,12 @@ MainWindow::MainWindow(core::DocumentManager& documentManager,
 {
     // The whole application follows the stored theme preference before the
     // panels exist, so they inherit the final palette and no restart is needed.
-    applyColourScheme(themeManager_.preference());
+    applyAppearanceScheme(themeManager_.preference());
+    // A platform that ignores the request reports the operating system scheme,
+    // so a later system switch must be detected and turned into a fallback (or
+    // removed again). The panel widgets exist before any such change arrives.
+    connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this,
+            &MainWindow::reapplyForcedColourScheme);
     createPanels();
     createActions();
     createMenus();
@@ -1433,7 +1440,7 @@ PreferencesDialog* MainWindow::createPreferencesDialog()
             [this, dialog](core::ThemePreference preference) {
                 // The colour scheme goes first, so preview and widgets switch in
                 // the same event-loop turn.
-                applyColourScheme(preference);
+                applyAppearanceScheme(preference);
                 themeManager_.setPreference(preference);
                 settingsManager_.setThemePreference(preference);
                 // A partially set preview pair is judged against the new theme.
@@ -1488,6 +1495,27 @@ void MainWindow::showPreferences()
 {
     PreferencesDialog* dialog = createPreferencesDialog();
     dialog->exec();
+}
+
+void MainWindow::applyAppearanceScheme(core::ThemePreference preference)
+{
+    if (applyingColourScheme_) {
+        return;
+    }
+    // Requesting a scheme makes the platform emit colorSchemeChanged from inside
+    // applyColourScheme; the rollback keeps the handler from recursing into a
+    // second request while the preference is still the previous one.
+    const QScopedValueRollback<bool> guard(applyingColourScheme_, true);
+    applyColourScheme(preference);
+}
+
+void MainWindow::reapplyForcedColourScheme()
+{
+    const core::ThemePreference preference = themeManager_.preference();
+    if (preference == core::ThemePreference::System) {
+        return;
+    }
+    applyAppearanceScheme(preference);
 }
 
 widgets::ExplorerWidget* MainWindow::explorer() const noexcept
