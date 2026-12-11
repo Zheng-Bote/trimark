@@ -76,6 +76,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `tst_filetrash`, plus new cases in the document manager, explorer, main window
   and translation suites; the real system trash is only exercised with
   `TRIMARK_TEST_REAL_TRASH=1`.
+- Application icon (`app-icon`): TriMark now shows its own icon in the Dock, in
+  the task bar, in the window title bar and in the app bundle instead of the
+  platform's generic placeholder. The chosen design is a dark rounded square
+  with the three panels (Explorer, Preview, Source) and a blue "MD" badge. The
+  SVG master with its SPDX header and every derived file are committed under
+  `resources/app-icon/`: PNG sizes from 16 to 512 px for the window icon, a
+  `.ico` with 16 to 256 px, the macOS `.icns` and the Windows resource script.
+  `tools/render-app-icon.sh` regenerates them from the master, so a normal build
+  needs no icon tool. On macOS the bundle names `trimark.icns` in
+  `CFBundleIconFile` and carries it in `Contents/Resources`; on Windows the
+  executable embeds `trimark.ico` through `trimark.rc`; on every platform the
+  window icon is set once at start-up from the bundled PNG sizes. New cases in
+  `tst_iconprovider` (bundled sizes, SVG master, ICO directory, macOS bundle,
+  icon size list) and in the main window suite.
 
 ### Changed
 

@@ -29,6 +29,9 @@ namespace {
 
 constexpr QSize kDefaultIconSize{16, 16};
 
+/** @brief Committed PNG sizes of the application icon (feature app-icon). */
+constexpr std::array<int, 7> kApplicationIconSizes{16, 32, 48, 64, 128, 256, 512};
+
 /** @brief Substitutes `currentColor` with the colour of @p mode. */
 [[nodiscard]] QColor iconColor(QIcon::Mode mode)
 {
@@ -166,6 +169,16 @@ QString IconProvider::iconName(IconId id)
         }
     }
     return {};
+}
+
+QIcon IconProvider::applicationIcon()
+{
+    ensureUiResources();
+    QIcon icon;
+    for (const int size : kApplicationIconSizes) {
+        icon.addFile(QStringLiteral(":/app-icon/trimark-%1.png").arg(size), QSize(size, size));
+    }
+    return icon;
 }
 
 std::optional<IconId> IconProvider::iconIdFromName(const QString& name)

@@ -9,8 +9,10 @@
 #include "core/SettingsManager.hpp"
 #include "extensions/FrontmatterExtension.hpp"
 #include "extensions/GithubThemeAssets.hpp"
+#include "ui/IconProvider.hpp"
 #include "ui/MainWindow.hpp"
 
+#include <QApplication>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
@@ -40,6 +42,10 @@ Application::Application(QSettings* settings, QObject* parent)
 
     renderScheduler_.setDebounceInterval(settingsManager_->previewDebounceMs());
     themeManager_.setPreference(settingsManager_->themePreference());
+
+    // The application icon (feature app-icon) comes from the committed PNG
+    // sizes; it is set before the main window exists so every window inherits it.
+    QApplication::setWindowIcon(ui::IconProvider::applicationIcon());
 
     mainWindow_ = std::make_unique<ui::MainWindow>(documentManager_, renderScheduler_,
                                                    themeManager_, extensionRegistry_,

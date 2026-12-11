@@ -98,6 +98,16 @@ trimark_add_ui_test(tst_layoutmanager)
 trimark_add_ui_test(tst_applicationappearance)
 trimark_add_ui_test(tst_preferencesdialog)
 trimark_add_ui_test(tst_iconprovider)
+# The app-icon tests read the committed master and .ico from the source tree
+# (the PNG sizes come from the resources) and, on macOS, the built bundle.
+target_compile_definitions(
+  tst_iconprovider
+  PRIVATE TRIMARK_APP_ICON_DIR="${PROJECT_SOURCE_DIR}/resources/app-icon")
+if(APPLE)
+  target_compile_definitions(
+    tst_iconprovider
+    PRIVATE TRIMARK_BUNDLE_CONTENT_DIR="$<TARGET_BUNDLE_CONTENT_DIR:TriMark>")
+endif()
 
 trimark_add_webengine_test(tst_previewpage)
 trimark_add_webengine_test(tst_previewwidget)

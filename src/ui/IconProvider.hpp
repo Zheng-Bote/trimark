@@ -37,6 +37,14 @@ enum class IconId {
 class IconProvider {
 public:
     [[nodiscard]] static QIcon icon(IconId id);
+    /**
+     * @brief QIcon of the application itself (feature app-icon).
+     *
+     * Holds every committed PNG size (16, 32, 48, 64, 128, 256 and 512 px) from
+     * `:/app-icon/`, so title bars, task bars and the Dock pick a suited size.
+     * The application sets it as the window icon at start-up.
+     */
+    [[nodiscard]] static QIcon applicationIcon();
     /** @brief Resource name of @p id, e.g. `reload`. */
     [[nodiscard]] static QString iconName(IconId id);
     /** @brief Icon for an extension command's `iconName`; empty if unknown. */
