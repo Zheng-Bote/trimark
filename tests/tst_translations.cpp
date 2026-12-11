@@ -93,6 +93,7 @@ private Q_SLOTS:
     void germanTranslatesPreviewStrings();
     void germanTranslatesOutlineStrings();
     void germanTranslatesColourStrings();
+    void germanTranslatesAppearanceStrings();
     void germanLocaleInstallsTheGermanTranslator();
     void unknownLocaleFallsBackToEnglish();
 
@@ -298,6 +299,22 @@ void TestTranslations::germanTranslatesColourStrings()
     QCOMPARE(translate(context, QStringLiteral("Source editor text")),
              QStringLiteral("Quelltext-Editor-Text"));
     QCOMPARE(translate(context, QStringLiteral("Default")), QStringLiteral("Standard"));
+
+    QCoreApplication::removeTranslator(&translator);
+}
+
+// appearance AC-6: the editor font size strings are translated into German.
+void TestTranslations::germanTranslatesAppearanceStrings()
+{
+    QTranslator translator;
+    QVERIFY(translator.load(QStringLiteral(":/i18n/trimark_de.qm")));
+    QVERIFY(QCoreApplication::installTranslator(&translator));
+
+    const QString context = QStringLiteral("trimark::ui::PreferencesDialog");
+    QCOMPARE(translate(context, QStringLiteral("Source editor")),
+             QStringLiteral("Quelltext-Editor"));
+    QCOMPARE(translate(context, QStringLiteral("Font size:")), QStringLiteral("Schriftgröße:"));
+    QCOMPARE(translate(context, QStringLiteral(" pt")), QStringLiteral(" pt"));
 
     QCoreApplication::removeTranslator(&translator);
 }

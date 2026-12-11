@@ -12,7 +12,7 @@ One issue, one branch `feat/appearance`, one pull request. The PR builds with `-
 
 ## Tasks
 
-- [ ] AC-1 AC-2 `ui/ApplicationAppearance` (`applyColourScheme`, `fallbackPalette`); `tst_applicationappearance`.
-- [ ] AC-1 AC-3 AC-4 Wiring in `MainWindow` at start and on preference change, icon re-tinting; `tst_mainwindow`.
-- [ ] AC-5 `SourceEditorWidget::setFontSize`, `SettingsManager::editorFontSize`, Preferences spin box, wiring; tests.
-- [ ] AC-6 German translations; CHANGELOG.
+- [x] AC-1 AC-2 `ui/ApplicationAppearance` (`applyColourScheme`, `fallbackPalette`); `tst_applicationappearance`.
+- [x] AC-1 AC-3 AC-4 Wiring in `MainWindow` at start and on preference change, icon re-tinting; `tst_mainwindow`.
+- [x] AC-5 `SourceEditorWidget::setFontSize`, `SettingsManager::editorFontSize`, Preferences spin box, wiring; tests.
+- [x] AC-6 German translations; CHANGELOG.
