@@ -5,6 +5,7 @@
  */
 #include "widgets/SourceEditorWidget.hpp"
 
+#include <QColor>
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
 #include <QDropEvent>
@@ -68,7 +69,9 @@ SourceEditorWidget::SourceEditorWidget(QWidget* parent)
     layout->addWidget(editor_);
 
     setAcceptDrops(true);
+    editor_->installEventFilter(this);
     editor_->viewport()->installEventFilter(this);
+    captureDefaultPalette();
 
     connect(editor_, &QPlainTextEdit::textChanged, this, [this] {
         Q_EMIT textEdited(editor_->toPlainText());
@@ -119,6 +122,39 @@ bool SourceEditorWidget::isReadOnly() const
     return editor_->isReadOnly();
 }
 
+void SourceEditorWidget::setCustomColours(const core::CustomColours& colours)
+{
+    customColours_ = colours;
+    applyCustomColours();
+}
+
+void SourceEditorWidget::applyCustomColours()
+{
+    if (customColours_.isEmpty()) {
+        editor_->setPalette(defaultPalette_);
+        return;
+    }
+
+    const QColor background =
+        customColours_.background.value_or(defaultPalette_.color(QPalette::Base));
+    const QColor text = customColours_.text.value_or(defaultPalette_.color(QPalette::Text));
+    const core::EditorPalette palette = core::deriveEditorPalette(background, text);
+
+    QPalette applied = defaultPalette_;
+    for (const QPalette::ColorGroup group : {QPalette::Active, QPalette::Inactive}) {
+        applied.setColor(group, QPalette::Base, palette.background);
+        applied.setColor(group, QPalette::Text, palette.text);
+        applied.setColor(group, QPalette::Highlight, palette.selectionBackground);
+        applied.setColor(group, QPalette::HighlightedText, palette.selectionText);
+    }
+    editor_->setPalette(applied);
+}
+
+void SourceEditorWidget::captureDefaultPalette()
+{
+    defaultPalette_ = editor_->palette();
+}
+
 QPlainTextEdit* SourceEditorWidget::editor() const noexcept
 {
     return editor_;
@@ -131,6 +167,13 @@ void SourceEditorWidget::handleUrlDrop(const QList<QUrl>& urls)
 
 bool SourceEditorWidget::eventFilter(QObject* watched, QEvent* event)
 {
+    if (watched == editor_ && customColours_.isEmpty()
+        && (event->type() == QEvent::PaletteChange
+            || event->type() == QEvent::ApplicationPaletteChange)) {
+        // A system light/dark switch still reaches the editor while no custom
+        // colours are active; with custom colours the chosen palette wins.
+        captureDefaultPalette();
+    }
     if (watched != editor_->viewport()) {
         return QWidget::eventFilter(watched, event);
     }

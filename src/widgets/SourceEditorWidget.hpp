@@ -5,7 +5,10 @@
  */
 #pragma once
 
+#include "core/ColourScheme.hpp"
+
 #include <QList>
+#include <QPalette>
 #include <QPlainTextEdit>
 #include <QString>
 #include <QUrl>
@@ -50,6 +53,15 @@ public:
     void setReadOnly(bool readOnly);
     [[nodiscard]] bool isReadOnly() const;
 
+    /**
+     * @brief Applies custom colours to the editor.
+     *
+     * An empty choice restores the captured system palette. A partially set
+     * choice takes the missing colour from that palette, then derives the
+     * selection colours and sets Base, Text, Highlight and HighlightedText.
+     */
+    void setCustomColours(const core::CustomColours& colours);
+
     [[nodiscard]] QPlainTextEdit* editor() const noexcept;
 
     /** @brief Forwards URLs dropped on the panel; emits urlsDropped. */
@@ -67,7 +79,13 @@ protected:
     void dropEvent(QDropEvent* event) override;
 
 private:
+    void applyCustomColours();
+    /** @brief Captures the system palette while no custom colours are active. */
+    void captureDefaultPalette();
+
     QPlainTextEdit* editor_;
+    QPalette defaultPalette_;
+    core::CustomColours customColours_;
 };
 
 } // namespace trimark::widgets
