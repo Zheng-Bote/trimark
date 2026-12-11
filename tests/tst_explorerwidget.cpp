@@ -46,6 +46,9 @@ private Q_SLOTS:
     void createContextMenuNeedsAnOpenFolder();
     void contextMenuEmitsNewFileRequestedWithoutActivating();
     void rightClickDoesNotActivateAFile();
+    void contextMenuOffersTrashForFilesOnly();
+    void contextMenuTrashEmitsTheFileWithoutActivating();
+    void clearActivePathDeselectsWithoutActivating();
 
 private:
     [[nodiscard]] QModelIndex indexOfFile(const QString& fileName) const;
@@ -321,6 +324,87 @@ void TestExplorerWidget::rightClickDoesNotActivateAFile()
     QCOMPARE(activated.count(), 0);
 }
 
-QTEST_MAIN(TestExplorerWidget)
+// file-deletion AC-1: "Move to Trash" appears behind a separator for a file
+// row only; a folder row and empty space keep the folder-only menu.
+void TestExplorerWidget::contextMenuOffersTrashForFilesOnly()
+{
+    explorer_->openFolder(dir_->path());
+    waitForRows();
+    explorer_->show();
+    QVERIFY(QTest::qWaitForWindowExposed(explorer_.get()));
 
+    const QModelIndex file = indexOfFile(QStringLiteral("a.md"));
+    QVERIFY(file.isValid());
+    const std::unique_ptr<QMenu> fileMenu =
+        explorer_->createContextMenu(explorer_->view()->visualRect(file).center());
+    QVERIFY(fileMenu != nullptr);
+    const QList<QAction*> fileActions = fileMenu->actions();
+    QCOMPARE(fileActions.size(), 3);
+    QCOMPARE(fileActions.at(0)->objectName(), QStringLiteral("explorerNewFileAction"));
+    QVERIFY(fileActions.at(1)->isSeparator());
+    QCOMPARE(fileActions.at(2)->objectName(), QStringLiteral("explorerTrashAction"));
+    QCOMPARE(fileActions.at(2)->text(), QStringLiteral("Move to Trash"));
+
+    const QModelIndex folder = indexOfFile(QStringLiteral("section"));
+    QVERIFY(folder.isValid());
+    const std::unique_ptr<QMenu> folderMenu =
+        explorer_->createContextMenu(explorer_->view()->visualRect(folder).center());
+    QVERIFY(folderMenu != nullptr);
+    QCOMPARE(folderMenu->actions().size(), 1);
+    QCOMPARE(folderMenu->actions().first()->objectName(),
+             QStringLiteral("explorerNewFileAction"));
+
+    const QPoint below(5, explorer_->view()->viewport()->height() - 2);
+    QVERIFY(!explorer_->view()->indexAt(below).isValid());
+    const std::unique_ptr<QMenu> emptyMenu = explorer_->createContextMenu(below);
+    QVERIFY(emptyMenu != nullptr);
+    QCOMPARE(emptyMenu->actions().size(), 1);
+    QCOMPARE(emptyMenu->actions().first()->objectName(),
+             QStringLiteral("explorerNewFileAction"));
+}
+
+// file-deletion AC-1: the entry announces the file it was opened for and never
+// opens it.
+void TestExplorerWidget::contextMenuTrashEmitsTheFileWithoutActivating()
+{
+    explorer_->openFolder(dir_->path());
+    waitForRows();
+    explorer_->show();
+    QVERIFY(QTest::qWaitForWindowExposed(explorer_.get()));
+
+    QSignalSpy requested(explorer_.get(), &ExplorerWidget::trashRequested);
+    QSignalSpy activated(explorer_.get(), &ExplorerWidget::fileActivated);
+
+    const QModelIndex file = indexOfFile(QStringLiteral("b.md"));
+    QVERIFY(file.isValid());
+    const std::unique_ptr<QMenu> menu =
+        explorer_->createContextMenu(explorer_->view()->visualRect(file).center());
+    QVERIFY(menu != nullptr);
+    const QList<QAction*> actions = menu->actions();
+    QCOMPARE(actions.size(), 3);
+    actions.last()->trigger();
+
+    QCOMPARE(requested.count(), 1);
+    QCOMPARE(QFileInfo(requested.at(0).at(0).toString()).canonicalFilePath(),
+             QFileInfo(dir_->path() + QStringLiteral("/b.md")).canonicalFilePath());
+    QCOMPARE(activated.count(), 0);
+}
+
+// file-deletion AC-4: clearActivePath() deselects without opening a file.
+void TestExplorerWidget::clearActivePathDeselectsWithoutActivating()
+{
+    explorer_->openFolder(dir_->path());
+    waitForRows();
+    const QString path = QFileInfo(dir_->path() + QStringLiteral("/a.md")).absoluteFilePath();
+    explorer_->setActivePath(path);
+    QCOMPARE(QFileInfo(explorer_->selectedPath()).canonicalFilePath(),
+             QFileInfo(path).canonicalFilePath());
+
+    QSignalSpy activated(explorer_.get(), &ExplorerWidget::fileActivated);
+    explorer_->clearActivePath();
+    QVERIFY(explorer_->selectedPath().isEmpty());
+    QCOMPARE(activated.count(), 0);
+}
+
+QTEST_MAIN(TestExplorerWidget)
 #include "tst_explorerwidget.moc"

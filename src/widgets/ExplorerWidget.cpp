@@ -104,6 +104,14 @@ void ExplorerWidget::setActivePath(const QString& path)
     selectPath(activePath_);
 }
 
+void ExplorerWidget::clearActivePath()
+{
+    activePath_.clear();
+    pendingPath_.clear();
+    const QScopedValueRollback selecting(selectingProgrammatically_, true);
+    view_->setCurrentIndex(QModelIndex());
+}
+
 QString ExplorerWidget::selectedPath() const
 {
     const QModelIndex current = view_->currentIndex();
@@ -174,6 +182,17 @@ std::unique_ptr<QMenu> ExplorerWidget::createContextMenu(const QPoint& viewportP
         return nullptr;
     }
 
+    // "Move to Trash" only makes sense for a file row; a folder row or empty
+    // space keeps the menu folder-only (deleting folders is out of scope).
+    QString filePath;
+    const QModelIndex hit = view_->indexAt(viewportPos);
+    if (hit.isValid()) {
+        const QModelIndex sourceIndex = proxy_->mapToSource(hit);
+        if (sourceIndex.isValid() && !model_->isDir(sourceIndex)) {
+            filePath = model_->filePath(sourceIndex);
+        }
+    }
+
     auto menu = std::make_unique<QMenu>();
     auto* action = menu->addAction(tr("New Markdown File…"));
     action->setObjectName(QStringLiteral("explorerNewFileAction"));
@@ -185,6 +204,17 @@ std::unique_ptr<QMenu> ExplorerWidget::createContextMenu(const QPoint& viewportP
             Q_EMIT self->newFileRequested(folder);
         }
     });
+
+    if (!filePath.isEmpty()) {
+        menu->addSeparator();
+        auto* trashAction = menu->addAction(tr("Move to Trash"));
+        trashAction->setObjectName(QStringLiteral("explorerTrashAction"));
+        connect(trashAction, &QAction::triggered, this, [self, filePath] {
+            if (!self.isNull()) {
+                Q_EMIT self->trashRequested(filePath);
+            }
+        });
+    }
     return menu;
 }
 
