@@ -60,6 +60,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the new file. A folder that became stale while the menu was open is ignored.
   New tests: `tst_iconprovider` and `tst_explorerwidget`, plus new cases in the
   main window and translation suites.
+- File deletion (`file-deletion`): a right click on a file in the Explorer offers
+  "Move to Trash" behind a separator; a folder row and empty space keep the
+  folder-only menu. Choosing it asks for confirmation with the file's name and
+  warns when the file is the open document with unsaved changes; Cancel is the
+  default and the Escape action. Confirming moves the file to the system trash,
+  so it can be restored — TriMark never deletes a file permanently, and a
+  platform without a trash or a failed move shows the system's message while the
+  file, the open document and its unsaved changes stay untouched. When the
+  trashed file was the open document, TriMark closes it: editor, preview and
+  "Contents" become empty, Save, Save As and Reload are disabled, the title names
+  no file, and neither the pending auto save nor a late watcher or render result
+  recreates the file or reopens the document. While a save or a load of that
+  document runs, the entry only says so in the status bar. New tests:
+  `tst_filetrash`, plus new cases in the document manager, explorer, main window
+  and translation suites; the real system trash is only exercised with
+  `TRIMARK_TEST_REAL_TRASH=1`.
 
 ### Changed
 

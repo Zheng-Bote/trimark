@@ -123,6 +123,18 @@ click on it, so unsaved changes of the previous file are saved first as on every
 file switch. The status bar shows the running version ("TriMark <version>")
 permanently on the right; temporary messages appear on the left.
 
+Also for the upcoming release (`file-deletion`), a right click on a file in the
+Explorer offers "Move to Trash" (a folder row and empty space keep the
+folder-only menu). TriMark asks first, names the file and warns when it is the
+open document with unsaved changes; Cancel is the default. Confirming moves the
+file to the system trash, so it can be restored there — it is never deleted
+permanently, and a platform without a trash or a failed move reports the
+system's message and changes nothing. When the trashed file was the open
+document, TriMark closes it: Explorer selection, editor, preview and "Contents"
+become empty, Save, Save As and Reload are disabled and the title names no file.
+A save or load of that document that is still running makes the entry wait
+instead of risking its content.
+
 The user interface follows the system locale. German is fully translated
 (`i18n/trimark_de.ts`); English is the source language and the fallback for any
 unknown locale.

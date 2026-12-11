@@ -82,6 +82,8 @@ private Q_SLOTS:
     void openStoresTheAbsoluteCleanedPath();
     void savesFiveMegabytesOffTheGuiThread();
     void failedSaveDropsAQueuedPlainSave();
+    void closeRefusesWhileADocumentIsBusy();
+    void closeClearsTheDocumentAndDropsLateOutcomes();
 
 private:
     void openPath(DocumentManager& manager, const QString& path);
@@ -815,6 +817,92 @@ void TestDocumentManager::failedSaveDropsAQueuedPlainSave()
     QCOMPARE(failed.count(), 2);
     QCOMPARE(readBytes(target), QByteArray("mine\n"));
     QCOMPARE(readBytes(path), QByteArray("external\n"));
+}
+
+// file-deletion AC-4: close() refuses while a save or a load is in flight and
+// changes nothing; the running operation finishes normally.
+void TestDocumentManager::closeRefusesWhileADocumentIsBusy()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("doc.md"));
+    const QString second = dir.filePath(QStringLiteral("second.md"));
+    QVERIFY(trimark::test::writeFile(path, QByteArray("original\n")));
+    QVERIFY(trimark::test::writeFile(second, QByteArray("second\n")));
+
+    DocumentManager manager;
+    openPath(manager, path);
+    QSignalSpy closed(&manager, &DocumentManager::documentClosed);
+    QSignalSpy saved(&manager, &DocumentManager::saved);
+
+    manager.setText(QStringLiteral("mine\n"));
+    manager.save(SaveMode::Explicit);
+    QVERIFY(manager.isSaveInFlight());
+    QVERIFY(!manager.close());
+    QCOMPARE(closed.count(), 0);
+    QCOMPARE(manager.currentPath(), path);
+    QCOMPARE(manager.current().text, QStringLiteral("mine\n"));
+    // The save that was already running still reaches its own file.
+    QTRY_COMPARE(saved.count(), 1);
+    QCOMPARE(readBytes(path), QByteArray("mine\n"));
+
+    QSignalSpy loaded(&manager, &DocumentManager::documentLoaded);
+    manager.open(second);
+    QVERIFY(manager.isLoadInFlight());
+    QVERIFY(!manager.close());
+    QCOMPARE(closed.count(), 0);
+    QTRY_COMPARE(loaded.count(), 1);
+    QCOMPARE(manager.currentPath(), QFileInfo(second).absoluteFilePath());
+}
+
+// file-deletion AC-4: close() clears path, text, hash and dirty state, emits
+// documentClosed once, and no later save or watcher result writes or reopens
+// anything.
+void TestDocumentManager::closeClearsTheDocumentAndDropsLateOutcomes()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("doc.md"));
+    const QString target = dir.filePath(QStringLiteral("target.md"));
+    QVERIFY(trimark::test::writeFile(path, QByteArray("original\n")));
+
+    DocumentManager manager;
+    openPath(manager, path);
+    manager.setText(QStringLiteral("mine\n"));
+    QSignalSpy dirty(&manager, &DocumentManager::dirtyChanged);
+    QSignalSpy closed(&manager, &DocumentManager::documentClosed);
+    QSignalSpy saved(&manager, &DocumentManager::saved);
+    QSignalSpy changed(&manager, &DocumentManager::externalChange);
+    QSignalSpy loaded(&manager, &DocumentManager::documentLoaded);
+
+    // A change on disk is pending for the watcher when the document closes.
+    QVERIFY(trimark::test::writeFile(path, QByteArray("external\n")));
+    QVERIFY(manager.close());
+
+    QCOMPARE(closed.count(), 1);
+    QCOMPARE(manager.currentPath(), QString());
+    QCOMPARE(manager.current().text, QString());
+    QVERIFY(manager.current().diskHash.isEmpty());
+    QVERIFY(!manager.isDirty());
+    QVERIFY(!manager.isSaveInFlight());
+    QVERIFY(!manager.isLoadInFlight());
+    QVERIFY(dirty.count() >= 1);
+    QCOMPARE(dirty.last().at(0).toBool(), false);
+
+    // Without a document every save is refused and writes nothing.
+    manager.save(SaveMode::Auto);
+    manager.save(SaveMode::Explicit);
+    manager.saveAs(target);
+    drainEvents(400);
+    QCOMPARE(saved.count(), 0);
+    QCOMPARE(readBytes(path), QByteArray("external\n"));
+    QVERIFY(!QFile::exists(target));
+
+    // The watcher result for the closed path and any late load change nothing.
+    QCOMPARE(changed.count(), 0);
+    QCOMPARE(loaded.count(), 0);
+    QCOMPARE(closed.count(), 1);
+    QVERIFY(manager.currentPath().isEmpty());
 }
 
 void TestDocumentManager::openPath(DocumentManager& manager, const QString& path)

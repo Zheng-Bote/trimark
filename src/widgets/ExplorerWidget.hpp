@@ -53,6 +53,14 @@ public:
      */
     void setActivePath(const QString& path);
 
+    /**
+     * @brief Deselects the tree without announcing a click.
+     *
+     * Used after the open document was closed (for example through "Move to
+     * Trash"), so a later click on the same row opens it again.
+     */
+    void clearActivePath();
+
     /** @brief Path of the currently selected entry, empty when nothing is selected. */
     [[nodiscard]] QString selectedPath() const;
 
@@ -72,7 +80,9 @@ public:
      * @brief Builds the explorer context menu for @p viewportPos.
      *
      * Contains the "New Markdown File…" entry, which emits
-     * newFileRequested(folder) with the folder captured at build time. Returns
+     * newFileRequested(folder) with the folder captured at build time, and —
+     * only for a file row — "Move to Trash" behind a separator, which emits
+     * trashRequested(path) with the file captured at build time. Returns
      * nullptr when no folder is open. The caller owns the menu.
      */
     [[nodiscard]] std::unique_ptr<QMenu> createContextMenu(const QPoint& viewportPos);
@@ -80,6 +90,8 @@ public:
 Q_SIGNALS:
     void fileActivated(const QString& path);
     void newFileRequested(const QString& folder);
+    /** @brief "Move to Trash" was chosen for the file at @p path. */
+    void trashRequested(const QString& path);
 
 private:
     void activateIndex(const QModelIndex& proxyIndex);

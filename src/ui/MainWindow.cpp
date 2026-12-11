@@ -10,6 +10,7 @@
 #include "core/ColourScheme.hpp"
 #include "core/DocumentManager.hpp"
 #include "core/FileCreation.hpp"
+#include "core/FileTrash.hpp"
 #include "core/RenderScheduler.hpp"
 #include "core/SettingsManager.hpp"
 #include "core/ThemeManager.hpp"
@@ -175,6 +176,11 @@ MainWindow::MainWindow(core::DocumentManager& documentManager,
 
     autoSaveController_ = new core::AutoSaveController(documentManager_, this);
     autoSaveController_->setInterval(settingsManager_.autoSaveDelayMs());
+    // Tests replace the function; the application always moves to the system
+    // trash and never deletes a file permanently.
+    trashFunction_ = [](const QString& root, const QString& path) {
+        return core::moveFileToTrash(root, path);
+    };
 
     previewWidget_->setAssetProviders(extensionRegistry_.assetProviders());
     previewWidget_->applyTheme(themeManager_.theme());
@@ -190,6 +196,8 @@ MainWindow::MainWindow(core::DocumentManager& documentManager,
             [this](const QString& path) { requestOpenFile(path, false); });
     connect(explorer_, &widgets::ExplorerWidget::newFileRequested, this,
             &MainWindow::createNewMarkdownFileIn);
+    connect(explorer_, &widgets::ExplorerWidget::trashRequested, this,
+            &MainWindow::moveFileToTrash);
     connect(sourceEditor_, &widgets::SourceEditorWidget::textEdited, this,
             &MainWindow::handleTextEdited);
     connect(sourceEditor_, &widgets::SourceEditorWidget::urlsDropped, this,
@@ -248,9 +256,10 @@ MainWindow::MainWindow(core::DocumentManager& documentManager,
     // the stored layout after the window exists and stores it back then.
     layoutManager_->apply(core::defaultLayout());
     updateLayoutActions();
-    updateDocumentActions();
     updateRootActions();
-    updateWindowTitle();
+    // The state before the first file is opened is the state after the open
+    // document was closed: empty panels and no file actions.
+    showNoDocumentState();
 
     setAcceptDrops(true);
     resize(1200, 800);
@@ -596,6 +605,16 @@ void MainWindow::setNewFileNameHandler(NewFileNameHandler handler)
     newFileNameHandler_ = std::move(handler);
 }
 
+void MainWindow::setTrashConfirmationHandler(TrashConfirmationHandler handler)
+{
+    trashConfirmationHandler_ = std::move(handler);
+}
+
+void MainWindow::setTrashFunction(TrashFunction function)
+{
+    trashFunction_ = std::move(function);
+}
+
 bool MainWindow::confirmDiscardIfDirty(const QString& question, const QString& confirmLabel)
 {
     if (!documentManager_.isDirty()) {
@@ -635,8 +654,64 @@ bool MainWindow::confirmDiscardIfDirty(const QString& question, const QString& c
     return confirmed;
 }
 
-QMessageBox* MainWindow::createConflictDialog(QWidget* parent, const QString& fileName)
+bool MainWindow::askTrashConfirmation(const QString& path, bool hasUnsavedChanges)
 {
+    // Rule 12: the dialog never touches `this` after it may have been deleted.
+    const QPointer<MainWindow> self(this);
+    bool confirmed = false;
+    modalDialogActive_ = true;
+    if (trashConfirmationHandler_) {
+        confirmed = trashConfirmationHandler_(path, hasUnsavedChanges);
+    } else {
+        const QPointer<QMessageBox> box(createTrashDialog(this, path, hasUnsavedChanges));
+        box->exec();
+        if (self.isNull() || box.isNull()) {
+            return false;
+        }
+        confirmed = box->clickedButton() != nullptr
+                    && box->clickedButton()->objectName()
+                           == QStringLiteral("trashConfirmButton");
+        delete box.data();
+    }
+    if (self.isNull()) {
+        return false;
+    }
+    modalDialogActive_ = false;
+    if (!confirmed) {
+        // Rule 5: a cancelled dialog still re-evaluates watcher results that
+        // arrived while it was open.
+        finishModalDialogs();
+    }
+    return confirmed;
+}
+
+QMessageBox* MainWindow::createTrashDialog(QWidget* parent, const QString& path,
+                                           bool hasUnsavedChanges)
+{
+    QString question = tr("Move \"%1\" to the trash?").arg(QFileInfo(path).fileName());
+    if (hasUnsavedChanges) {
+        question += QStringLiteral("\n\n") + tr("Its unsaved changes will be lost.");
+    }
+
+    auto* box = new QMessageBox(parent);
+    box->setObjectName(QStringLiteral("trashDialog"));
+    box->setIcon(QMessageBox::Question);
+    // QMessageBox hides setWindowTitle with a no-op; the base call sets the
+    // title where the platform shows one (macOS uses the application name).
+    box->QWidget::setWindowTitle(tr("Move to Trash"));
+    box->setText(question);
+    QPushButton* trashButton =
+        box->addButton(tr("Move to Trash"), QMessageBox::DestructiveRole);
+    trashButton->setObjectName(QStringLiteral("trashConfirmButton"));
+    QPushButton* cancelButton = box->addButton(QMessageBox::Cancel);
+    cancelButton->setObjectName(QStringLiteral("trashCancelButton"));
+    // Moving the open document discards it: Enter and Escape keep it.
+    box->setDefaultButton(cancelButton);
+    box->setEscapeButton(cancelButton);
+    return box;
+}
+
+QMessageBox* MainWindow::createConflictDialog(QWidget* parent, const QString& fileName){
     auto* box = new QMessageBox(parent);
     box->setObjectName(QStringLiteral("conflictDialog"));
     box->setIcon(QMessageBox::Warning);
@@ -1002,8 +1077,82 @@ void MainWindow::createNewMarkdownFileIn(const QString& folder)
     }
 }
 
-QString MainWindow::newFileTargetFolder() const
+void MainWindow::moveFileToTrash(const QString& path)
 {
+    if (rootPath_.isEmpty() || path.isEmpty() || !isInsideRoot(path)) {
+        return;
+    }
+
+    const auto reportBusy = [this] {
+        // AC-4: while a save or a load of the document runs, the entry only
+        // says why it did nothing.
+        statusBar()->showMessage(
+            tr("The file is being saved or loaded. Try again in a moment."), 5000);
+    };
+
+    const QString dialogRoot = rootPath_;
+    const bool isOpen = samePath(path, documentManager_.currentPath());
+    if (isOpen
+        && (documentManager_.isSaveInFlight() || documentManager_.isLoadInFlight())) {
+        reportBusy();
+        return;
+    }
+
+    // Rule 12: the confirmation may delete the window; re-check before members.
+    const QPointer<MainWindow> self(this);
+    if (!askTrashConfirmation(path, isOpen && documentManager_.isDirty())) {
+        return; // cancelled, or the window is gone
+    }
+    if (self.isNull()) {
+        return;
+    }
+    // The menu captured a path: the root or the document may have changed while
+    // the dialog was open.
+    if (rootPath_ != dialogRoot || !isInsideRoot(path)
+        || (isOpen
+            && (!samePath(path, documentManager_.currentPath())
+                || documentManager_.isSaveInFlight() || documentManager_.isLoadInFlight()))) {
+        reportBusy();
+        return;
+    }
+
+    const QString name = QFileInfo(path).fileName();
+    const std::expected<void, QString> moved = trashFunction_(dialogRoot, path);
+    if (!moved.has_value()) {
+        // AC-3: a refused or failed move changes nothing; the file, the open
+        // document and its unsaved text stay exactly as they were.
+        statusBar()->showMessage(moved.error(), 8000);
+        return;
+    }
+
+    if (isOpen) {
+        // AC-4: nothing of the trashed document may write or reload it again.
+        autoSaveController_->cancelPending();
+        deferredExternalChange_ = false;
+        deferredExternalChangePath_.clear();
+        if (!documentManager_.close()) {
+            reportBusy();
+            return;
+        }
+        showNoDocumentState();
+    }
+    statusBar()->showMessage(tr("Moved \"%1\" to the trash.").arg(name), 5000);
+}
+
+void MainWindow::showNoDocumentState()
+{
+    // One state, used before the first file is opened and after the open
+    // document was closed: empty panels, a read-only editor and no file actions.
+    sourceEditor_->setText(QString());
+    sourceEditor_->setReadOnly(true);
+    previewWidget_->setContent(core::RenderResult{});
+    sidePanel_->outlineWidget()->showNoDocument();
+    explorer_->clearActivePath();
+    updateDocumentActions();
+    updateWindowTitle();
+}
+
+QString MainWindow::newFileTargetFolder() const{
     if (rootPath_.isEmpty()) {
         return {};
     }
@@ -1547,6 +1696,12 @@ void MainWindow::handleDocumentLoaded(const core::Document& document)
 
 void MainWindow::handleRendered(const core::RenderResult& result)
 {
+    // A render belongs to one document. A result that arrives after a file
+    // switch or after the document was closed never repopulates the preview or
+    // the outline (AC-4: a trashed document stays closed).
+    if (!samePath(result.documentPath, documentManager_.currentPath())) {
+        return;
+    }
     previewWidget_->setContent(result);
     sidePanel_->outlineWidget()->setOutline(result.outline);
 }

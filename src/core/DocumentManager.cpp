@@ -188,6 +188,11 @@ void DocumentManager::save(SaveMode mode)
 
 void DocumentManager::saveAs(const QString& path)
 {
+    if (current_.path.isEmpty()) {
+        // No document, no target: Save As must never write an empty file.
+        Q_EMIT saveFailed(tr("No document to save."));
+        return;
+    }
     if (path.isEmpty()) {
         Q_EMIT saveFailed(tr("No file name for Save As."));
         return;
@@ -204,6 +209,40 @@ void DocumentManager::saveAs(const QString& path)
         target == current_.path
         || (!targetCanonical.isEmpty() && targetCanonical == currentCanonical);
     enqueueSave(SaveRequest{SaveMode::Explicit, target, !sameFile});
+}
+
+bool DocumentManager::close()
+{
+    // The window refuses to trash a file whose document is busy, so this is the
+    // last guard: a running save writes its own snapshot and a pending load
+    // would replace the document that the caller is closing.
+    if (isSaveInFlight() || isLoadInFlight()) {
+        return false;
+    }
+
+    // Every outcome that is still running or queued belongs to the closed
+    // document from here on and changes nothing.
+    ++generation_;
+    ++saveGeneration_;
+    ++documentGeneration_;
+    deferredSave_.reset();
+    readRetryPath_.clear();
+    watchQueue_.clear();
+    const QStringList watched = fileWatcher_.files();
+    if (!watched.isEmpty()) {
+        fileWatcher_.removePaths(watched);
+    }
+    current_ = Document{};
+    requestedPath_.clear();
+    fileRemoved_ = false;
+    observedExternalHash_.clear();
+    lastReportedExternalHash_.clear();
+    if (dirty_) {
+        dirty_ = false;
+        Q_EMIT dirtyChanged(false);
+    }
+    Q_EMIT documentClosed();
+    return true;
 }
 
 void DocumentManager::enqueueSave(const SaveRequest& request)
