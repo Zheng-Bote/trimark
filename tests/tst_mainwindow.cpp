@@ -30,6 +30,7 @@
 #include "TestFiles.hpp"
 
 #include <QAction>
+#include <QAbstractButton>
 #include <QApplication>
 #include <QComboBox>
 #include <QCoreApplication>
@@ -175,6 +176,7 @@ private Q_SLOTS:
     void newFileContextMenuStaleFolderCreatesNothing();
 
     void trashAsksWithTheFileAndCancellingKeepsIt();
+    void trashDialogNamesTheFileAndDefaultsToCancel();
     void trashFailureKeepsFileAndDocument();
     void trashingTheOpenDirtyDocumentClosesIt();
     void trashWhileTheDocumentIsBusyOnlyShowsTheMessage();
@@ -3243,6 +3245,43 @@ void TestMainWindow::trashAsksWithTheFileAndCancellingKeepsIt()
     QVERIFY(!unsavedSeen);
     QCOMPARE(trashCalls, 0);
     QVERIFY(QFileInfo::exists(dir_->path() + QStringLiteral("/a.md")));
+}
+
+// file-deletion AC-2: the production confirmation names the file, warns about
+// unsaved changes and keeps Cancel as the default and the Escape button.
+void TestMainWindow::trashDialogNamesTheFileAndDefaultsToCancel()
+{
+    constexpr const char* kContext = "trimark::ui::MainWindow";
+    const QPointer<QMessageBox> clean(
+        trimark::ui::MainWindow::createTrashDialog(nullptr, markdown_, false));
+    QVERIFY(clean != nullptr);
+    QCOMPARE(clean->windowTitle(), QCoreApplication::translate(kContext, "Move to Trash"));
+    QCOMPARE(clean->text(),
+             QCoreApplication::translate(kContext, "Move \"%1\" to the trash?")
+                 .arg(QStringLiteral("note.md")));
+    QVERIFY(clean->defaultButton() != nullptr);
+    QCOMPARE(clean->defaultButton()->objectName(), QStringLiteral("trashCancelButton"));
+    QVERIFY(clean->escapeButton() != nullptr);
+    QCOMPARE(clean->escapeButton()->objectName(), QStringLiteral("trashCancelButton"));
+
+    bool foundTrashButton = false;
+    const QList<QAbstractButton*> buttons = clean->buttons();
+    for (QAbstractButton* button : buttons) {
+        if (button->objectName() == QStringLiteral("trashConfirmButton")) {
+            foundTrashButton = true;
+            QCOMPARE(button->text(), QCoreApplication::translate(kContext, "Move to Trash"));
+        }
+    }
+    QVERIFY(foundTrashButton);
+    delete clean.data();
+
+    const QPointer<QMessageBox> dirty(
+        trimark::ui::MainWindow::createTrashDialog(nullptr, markdown_, true));
+    QVERIFY(dirty != nullptr);
+    QVERIFY(dirty->text().contains(
+        QCoreApplication::translate(kContext, "Its unsaved changes will be lost.")));
+    QCOMPARE(dirty->defaultButton()->objectName(), QStringLiteral("trashCancelButton"));
+    delete dirty.data();
 }
 
 // file-deletion AC-3: a failing move shows the system's message and changes

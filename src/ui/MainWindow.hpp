@@ -164,6 +164,16 @@ public:
      */
     [[nodiscard]] static QMessageBox* createConflictDialog(QWidget* parent, const QString& fileName);
 
+    /**
+     * @brief Builds the "Move to Trash" confirmation without running it.
+     *
+     * Production code calls exec() on it; tests inspect the buttons, the
+     * default button and the Escape button without blocking. The dialog names
+     * the file and, when @p hasUnsavedChanges, warns that they are lost.
+     */
+    [[nodiscard]] static QMessageBox* createTrashDialog(QWidget* parent, const QString& path,
+                                                        bool hasUnsavedChanges);
+
     /** @brief Builds a preferences dialog connected to this window. */
     [[nodiscard]] PreferencesDialog* createPreferencesDialog();
     void showPreferences();

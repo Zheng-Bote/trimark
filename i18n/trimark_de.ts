@@ -440,28 +440,28 @@ cmark-gfm %3</translation>
         <translation>Ordner öffnen</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="659"/>
+        <location filename="../src/ui/MainWindow.cpp" line="691"/>
         <source>Move &quot;%1&quot; to the trash?</source>
         <translation>„%1“ in den Papierkorb verschieben?</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="661"/>
+        <location filename="../src/ui/MainWindow.cpp" line="693"/>
         <source>Its unsaved changes will be lost.</source>
         <translation>Die ungespeicherten Änderungen gehen verloren.</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="674"/>
-        <location filename="../src/ui/MainWindow.cpp" line="677"/>
+        <location filename="../src/ui/MainWindow.cpp" line="701"/>
+        <location filename="../src/ui/MainWindow.cpp" line="704"/>
         <source>Move to Trash</source>
         <translation>In den Papierkorb verschieben</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1079"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1090"/>
         <source>The file is being saved or loaded. Try again in a moment.</source>
         <translation>Die Datei wird gerade gespeichert oder geladen. Bitte in einem Moment erneut versuchen.</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1128"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1139"/>
         <source>Moved &quot;%1&quot; to the trash.</source>
         <translation>„%1“ in den Papierkorb verschoben.</translation>
     </message>

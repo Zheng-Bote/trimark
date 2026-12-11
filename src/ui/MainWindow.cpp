@@ -656,11 +656,6 @@ bool MainWindow::confirmDiscardIfDirty(const QString& question, const QString& c
 
 bool MainWindow::askTrashConfirmation(const QString& path, bool hasUnsavedChanges)
 {
-    QString question = tr("Move \"%1\" to the trash?").arg(QFileInfo(path).fileName());
-    if (hasUnsavedChanges) {
-        question += QStringLiteral("\n\n") + tr("Its unsaved changes will be lost.");
-    }
-
     // Rule 12: the dialog never touches `this` after it may have been deleted.
     const QPointer<MainWindow> self(this);
     bool confirmed = false;
@@ -668,24 +663,14 @@ bool MainWindow::askTrashConfirmation(const QString& path, bool hasUnsavedChange
     if (trashConfirmationHandler_) {
         confirmed = trashConfirmationHandler_(path, hasUnsavedChanges);
     } else {
-        const QPointer<QMessageBox> box(new QMessageBox(this));
-        box->setObjectName(QStringLiteral("trashDialog"));
-        box->setIcon(QMessageBox::Question);
-        box->setWindowTitle(tr("Move to Trash"));
-        box->setText(question);
-        QPushButton* trashButton =
-            box->addButton(tr("Move to Trash"), QMessageBox::DestructiveRole);
-        trashButton->setObjectName(QStringLiteral("trashConfirmButton"));
-        QPushButton* cancelButton = box->addButton(QMessageBox::Cancel);
-        cancelButton->setObjectName(QStringLiteral("trashCancelButton"));
-        // Moving the open document discards it: Enter and Escape keep it.
-        box->setDefaultButton(cancelButton);
-        box->setEscapeButton(cancelButton);
+        const QPointer<QMessageBox> box(createTrashDialog(this, path, hasUnsavedChanges));
         box->exec();
         if (self.isNull() || box.isNull()) {
             return false;
         }
-        confirmed = box->clickedButton() == trashButton;
+        confirmed = box->clickedButton() != nullptr
+                    && box->clickedButton()->objectName()
+                           == QStringLiteral("trashConfirmButton");
         delete box.data();
     }
     if (self.isNull()) {
@@ -698,6 +683,32 @@ bool MainWindow::askTrashConfirmation(const QString& path, bool hasUnsavedChange
         finishModalDialogs();
     }
     return confirmed;
+}
+
+QMessageBox* MainWindow::createTrashDialog(QWidget* parent, const QString& path,
+                                           bool hasUnsavedChanges)
+{
+    QString question = tr("Move \"%1\" to the trash?").arg(QFileInfo(path).fileName());
+    if (hasUnsavedChanges) {
+        question += QStringLiteral("\n\n") + tr("Its unsaved changes will be lost.");
+    }
+
+    auto* box = new QMessageBox(parent);
+    box->setObjectName(QStringLiteral("trashDialog"));
+    box->setIcon(QMessageBox::Question);
+    // QMessageBox hides setWindowTitle with a no-op; the base call sets the
+    // title where the platform shows one (macOS uses the application name).
+    box->QWidget::setWindowTitle(tr("Move to Trash"));
+    box->setText(question);
+    QPushButton* trashButton =
+        box->addButton(tr("Move to Trash"), QMessageBox::DestructiveRole);
+    trashButton->setObjectName(QStringLiteral("trashConfirmButton"));
+    QPushButton* cancelButton = box->addButton(QMessageBox::Cancel);
+    cancelButton->setObjectName(QStringLiteral("trashCancelButton"));
+    // Moving the open document discards it: Enter and Escape keep it.
+    box->setDefaultButton(cancelButton);
+    box->setEscapeButton(cancelButton);
+    return box;
 }
 
 QMessageBox* MainWindow::createConflictDialog(QWidget* parent, const QString& fileName){
