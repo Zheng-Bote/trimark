@@ -12,6 +12,7 @@
 #include <QPalette>
 #include <QStyleHints>
 #include <QTest>
+#include <QVariant>
 
 using trimark::core::contrastRatio;
 using trimark::core::isDark;
@@ -22,12 +23,18 @@ using trimark::ui::fallbackPalette;
 
 namespace {
 
+/** @brief The property that marks a fallback palette this module installed. */
+constexpr auto kFallbackPaletteProperty = "trimarkFallbackPalette";
+
 /** @brief Restores the application palette and colour scheme, also on failure. */
 class ApplicationAppearanceGuard {
 public:
     ~ApplicationAppearanceGuard()
     {
         QApplication::styleHints()->unsetColorScheme();
+        if (qApp != nullptr) {
+            qApp->setProperty(kFallbackPaletteProperty, QVariant());
+        }
         QApplication::setPalette(original_);
     }
 
@@ -42,10 +49,13 @@ class TestApplicationAppearance : public QObject {
 
 private Q_SLOTS:
     void fallbackPalettesCoverBothThemes();
+    void installedFallbackIsRemembered();
     void darkRequestAppliesADarkPalette();
     void lightRequestAppliesALightPalette();
     void systemRestoresTheOriginalPaletteAndScheme();
+    void removingTheFallbackClearsItsMarker();
     void systemLeavesAForeignPaletteUntouched();
+    void foreignPaletteAfterTheFallbackIsNeverReset();
 };
 
 // appearance AC-1: the fallback palettes paint a dark and a light interface with
@@ -93,6 +103,40 @@ void TestApplicationAppearance::fallbackPalettesCoverBothThemes()
         QVERIFY(palette.color(QPalette::Active, QPalette::Accent)
                 != palette.color(QPalette::Active, QPalette::Window));
     }
+
+    // Every role the Qt version knows is set in every group, including roles a
+    // later Qt version adds: none may fall through to the platform default.
+    for (const QPalette& palette : {dark, light}) {
+        for (int index = 0; index < QPalette::NColorRoles; ++index) {
+            if (index == QPalette::NoRole) {
+                continue;
+            }
+            const auto role = static_cast<QPalette::ColorRole>(index);
+            for (const QPalette::ColorGroup group :
+                 {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
+                QVERIFY(palette.isBrushSet(group, role));
+            }
+        }
+    }
+}
+
+// appearance AC-2: TriMark remembers the palette it actually installed, so it can
+// tell its own fallback from a palette someone else set. A platform that honours
+// the request installs none.
+void TestApplicationAppearance::installedFallbackIsRemembered()
+{
+    const ApplicationAppearanceGuard guard;
+
+    applyColourScheme(ThemePreference::Dark);
+
+    const QVariant stored = qApp->property(kFallbackPaletteProperty);
+    if (QApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark) {
+        QVERIFY(!stored.isValid());
+        return;
+    }
+
+    QVERIFY(stored.isValid());
+    QCOMPARE(stored.value<QPalette>(), QApplication::palette());
 }
 
 // appearance AC-1: "Dark" makes the application palette dark, either through the
@@ -150,6 +194,23 @@ void TestApplicationAppearance::systemRestoresTheOriginalPaletteAndScheme()
     }
 }
 
+// appearance AC-2: removing a fallback clears the marker that remembers it, so a
+// later palette change is not mistaken for TriMark's own.
+void TestApplicationAppearance::removingTheFallbackClearsItsMarker()
+{
+    const ApplicationAppearanceGuard guard;
+
+    // The state a platform that ignored an earlier forced Dark leaves behind.
+    QApplication::setPalette(fallbackPalette(Theme::Dark));
+    qApp->setProperty(kFallbackPaletteProperty,
+                      QVariant::fromValue(QApplication::palette()));
+
+    applyColourScheme(ThemePreference::System);
+
+    QVERIFY(!qApp->property(kFallbackPaletteProperty).isValid());
+    QVERIFY(QApplication::palette() != fallbackPalette(Theme::Dark));
+}
+
 // appearance AC-2: System only removes a fallback palette it installed itself; an
 // explicit palette set by someone else stays.
 void TestApplicationAppearance::systemLeavesAForeignPaletteUntouched()
@@ -165,6 +226,26 @@ void TestApplicationAppearance::systemLeavesAForeignPaletteUntouched()
 
     QCOMPARE(QApplication::palette().color(QPalette::Window), QColor(0x12, 0x34, 0x56));
     QCOMPARE(QApplication::palette().color(QPalette::WindowText), QColor(0xfe, 0xdc, 0xba));
+}
+
+// appearance AC-2: a palette someone else set after the fallback is never reset,
+// even though TriMark still remembers its own palette.
+void TestApplicationAppearance::foreignPaletteAfterTheFallbackIsNeverReset()
+{
+    const ApplicationAppearanceGuard guard;
+
+    QApplication::setPalette(fallbackPalette(Theme::Dark));
+    qApp->setProperty(kFallbackPaletteProperty,
+                      QVariant::fromValue(QApplication::palette()));
+
+    QPalette foreign = QApplication::palette();
+    foreign.setColor(QPalette::Window, QColor(0x12, 0x34, 0x56));
+    QApplication::setPalette(foreign);
+
+    applyColourScheme(ThemePreference::System);
+
+    QCOMPARE(QApplication::palette().color(QPalette::Window), QColor(0x12, 0x34, 0x56));
+    QVERIFY(!qApp->property(kFallbackPaletteProperty).isValid());
 }
 
 QTEST_MAIN(TestApplicationAppearance)
