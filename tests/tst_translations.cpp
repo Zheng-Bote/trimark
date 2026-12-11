@@ -92,6 +92,7 @@ private Q_SLOTS:
     void germanQmTranslatesUiStrings();
     void germanTranslatesPreviewStrings();
     void germanTranslatesOutlineStrings();
+    void germanTranslatesColourStrings();
     void germanLocaleInstallsTheGermanTranslator();
     void unknownLocaleFallsBackToEnglish();
 
@@ -264,6 +265,39 @@ void TestTranslations::germanTranslatesOutlineStrings()
              QStringLiteral("&Dateien"));
     QCOMPARE(translate(QStringLiteral("trimark::ui::MainWindow"), QStringLiteral("&Contents")),
              QStringLiteral("&Inhalt"));
+
+    QCoreApplication::removeTranslator(&translator);
+}
+
+// custom-colours AC-11: every new colour string is translated into German.
+void TestTranslations::germanTranslatesColourStrings()
+{
+    QTranslator translator;
+    QVERIFY(translator.load(QStringLiteral(":/i18n/trimark_de.qm")));
+    QVERIFY(QCoreApplication::installTranslator(&translator));
+
+    const QString context = QStringLiteral("trimark::ui::PreferencesDialog");
+    QCOMPARE(translate(context, QStringLiteral("Colours")), QStringLiteral("Farben"));
+    QCOMPARE(translate(context, QStringLiteral("Source editor")),
+             QStringLiteral("Quelltext-Editor"));
+    QCOMPARE(translate(context, QStringLiteral("Background:")),
+             QStringLiteral("Hintergrund:"));
+    QCOMPARE(translate(context, QStringLiteral("Text:")), QStringLiteral("Text:"));
+    QCOMPARE(translate(context, QStringLiteral("Reset")), QStringLiteral("Zurücksetzen"));
+    QCOMPARE(translate(context,
+                       QStringLiteral("Text and background are hard to read "
+                                      "(contrast below 4.5:1).")),
+             QStringLiteral("Text und Hintergrund sind schlecht lesbar "
+                            "(Kontrast unter 4,5:1)."));
+    QCOMPARE(translate(context, QStringLiteral("Preview background")),
+             QStringLiteral("Vorschau-Hintergrund"));
+    QCOMPARE(translate(context, QStringLiteral("Preview text")),
+             QStringLiteral("Vorschau-Text"));
+    QCOMPARE(translate(context, QStringLiteral("Source editor background")),
+             QStringLiteral("Quelltext-Editor-Hintergrund"));
+    QCOMPARE(translate(context, QStringLiteral("Source editor text")),
+             QStringLiteral("Quelltext-Editor-Text"));
+    QCOMPARE(translate(context, QStringLiteral("Default")), QStringLiteral("Standard"));
 
     QCoreApplication::removeTranslator(&translator);
 }
