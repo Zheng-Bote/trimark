@@ -1,6 +1,6 @@
 ---
 feature: document-outline
-status: active
+status: archived
 archive-after:
 touches:
   - src/core/**
@@ -16,6 +16,7 @@ touches:
   - src/CMakeLists.txt
   - tests/CMakeLists.txt
   - docs/design/preview-polish.md
+release: 0.2.0
 ---
 
 # Tech Spec — Document outline — Files and Contents tabs (`document-outline`)

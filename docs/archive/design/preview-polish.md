@@ -1,6 +1,6 @@
 ---
 feature: preview-polish
-status: active
+status: archived
 archive-after:
 touches:
   - src/core/**
@@ -15,6 +15,7 @@ touches:
   - CHANGELOG.md
   - src/CMakeLists.txt
   - tests/CMakeLists.txt
+release: 0.2.0
 ---
 
 # Tech Spec — Preview polish — front matter and typography (`preview-polish`)

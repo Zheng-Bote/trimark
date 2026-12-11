@@ -8,14 +8,17 @@ C++23 and Qt 6. It opens a folder, shows its Markdown files in an explorer,
 renders the selected file as GitHub-Flavored Markdown (GFM) and lets you edit
 the source with a live, debounced preview.
 
-Version 0.1.0 (the MVP) is released, delivered as four sdd features:
-`mvp-reader-1-core`, `mvp-reader-2-preview`, `mvp-reader-3-layout` and
-`mvp-reader-4-persistence`. The shared design lives in
+Version 0.2.0 is released. Building on the 0.1.0 MVP (`mvp-reader-1-core`,
+`mvp-reader-2-preview`, `mvp-reader-3-layout` and `mvp-reader-4-persistence`),
+it adds two sdd features: `preview-polish` (YAML front matter block, preview
+typography and preferences, theme-matched page backgrounds) and
+`document-outline` ("Files" and "Contents" tabs with a live heading tree and
+GitHub-style heading anchors). The shared MVP design lives in
 [`docs/notes/mvp-reader-architecture.md`](docs/notes/mvp-reader-architecture.md).
 Architecture: [`docs/arc42.md`](docs/arc42.md) (arc42, with diagrams in
 [`docs/architecture/`](docs/architecture/README.md)).
 
-This state completes the MVP: open a folder, select a Markdown file, edit it and
+Open a folder, select a Markdown file, edit it and
 see the GitHub-style preview update after a short pause while keeping its scroll
 position. Edits are saved automatically after an inactivity delay and explicitly
 through File → Save and Save As (Ctrl+S, Ctrl+Shift+S), atomically through
@@ -33,35 +36,38 @@ link handling.
 Panels switch between Explorer, Preview and Source only, Preview + Source and
 all three via the View menu, the toolbar and Ctrl+1 to Ctrl+5; Swap (Ctrl+6)
 exchanges Preview and Source, Reset Layout restores the default, and the
-Preferences dialog sets the panel order, the theme, the auto-save delay and the
-preview debounce. The window geometry, maximized state, layout, last folder and
-preferences persist through `QSettings`, and the normal light/dark theme is
-overridable. Reload asks before discarding unsaved changes; Exit and closing the window save first. Toolbar and
+Preferences dialog sets the panel order, the theme, the auto-save delay, the
+preview debounce, the preview font size and the front matter display. The window
+geometry, maximized state, layout, last folder, Explorer tab and preferences
+persist through `QSettings`, and the normal light/dark theme is overridable. Reload asks before discarding unsaved changes; Exit and closing the window save first. Toolbar and
 menu icons are TriMark's own SVGs under `resources/icons/`, rendered with the
 current palette by `IconProvider`.
 
 The Explorer panel has two tabs: "Files" (the file tree) and "Contents", the
 headings of the open document as a tree that follows the text while typing.
 Ctrl+7 and Ctrl+8 (View menu) select the tab, and the chosen tab is remembered.
-Activating a heading scrolls the preview so the heading is at the top and the
-source editor to the heading's line, while the keyboard focus stays in the
-outline. Every heading in the preview carries a stable GitHub-style anchor
-(`user-content-<slug>`), so in-page links such as `[text](#setup)` work; a link
-to a missing anchor does nothing. The headings are collected in the same
+Activating a heading (click or Enter) scrolls the preview so the heading is at
+the top and the source editor to the heading's line, while the keyboard focus
+stays in the outline. Every heading in the preview carries a stable GitHub-style
+anchor (`user-content-<slug>`), so in-page links such as `[text](#setup)` work;
+a link to a missing anchor does nothing. The headings are collected in the same
 cmark-gfm pass that renders the preview, so typing does not parse twice, and
 the tree is only rebuilt when the headings actually changed.
 
 The preview sets the text in a centred column of at most 860 px with page
 margins and a 15 px base size, so headings, code and tables keep their GitHub
-proportions. A document that starts with `---` and later has a `---` or `...`
-line carries YAML front matter: the preview shows it as a small, collapsed
-"Front matter" block with a key/value table (simple `key: value` lines) and the
-remaining lines verbatim in a monospace block, or hides it entirely. The block
-is built from escaped text only, so front matter can never inject markup, and
-the source panel and the file are never changed. The Preferences dialog's
-"Preview" group sets the base font size (12–24 px, default 15) and the front
-matter display (Collapsed or Hidden); both apply to the open preview at once,
-without re-rendering, and keep the scroll position.
+proportions; per-theme page stylesheets and a theme-matched WebEngine background
+colour keep the whole preview and its scrollbars dark in dark mode (and light in
+light mode) without a white frame or flash. A document that starts with `---`
+and later has a `---` or `...` line carries YAML front matter: the preview shows
+it as a small, collapsed "Front matter" block with a key/value table (simple
+`key: value` lines) and the remaining lines verbatim in a monospace block, or
+hides it entirely. The block is built from escaped text only, so front matter
+can never inject markup, and the source panel and the file are never changed.
+The Preferences dialog's "Preview" group sets the base font size (12–24 px,
+default 15) and the front matter display (Collapsed or Hidden); both apply to
+the open preview at once without re-rendering, and font size changes keep the
+scroll position.
 
 The user interface follows the system locale. German is fully translated
 (`i18n/trimark_de.ts`); English is the source language and the fallback for any
@@ -144,12 +150,12 @@ cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=build/conan_toolchain.cmake \
 ```text
 src/core/        documents, rendering, layout, settings, theme, policies, extension interfaces
 src/extensions/  built-in extensions: GitHub Markdown CSS assets, front matter block
-src/widgets/     Explorer, Preview and Source panels
+src/widgets/     Explorer (Files/Contents), Preview and Source panels
 src/ui/          main window, layout, menus, dialogs and icon provider
 src/app/         composition root (Application)
-resources/       preview shell, script and stylesheet, vendored CSS, own icons, third-party notices
+resources/       preview shell, script and stylesheet, vendored and page CSS, own icons, third-party notices
 tests/           Qt Test suites, one executable per tst_*.cpp
-docs/            constitution, ADRs, PRD, Tech Spec, plan
+docs/            arc42, architecture diagrams, ADRs, archived PRDs, Tech Specs and plans
 ```
 
 ## Licence

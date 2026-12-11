@@ -1,7 +1,8 @@
 ---
 feature: preview-polish
-status: active
+status: archived
 archive-after:
+release: 0.2.0
 ---
 
 # Plan — Preview polish — front matter and typography (`preview-polish`)

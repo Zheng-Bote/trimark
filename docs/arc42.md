@@ -1,6 +1,6 @@
 ---
 status: active
-release: "0.1.0"
+release: "0.2.0"
 ---
 <!--
 Gliederung: arc42-Template 9.1, © Dr. Peter Hruschka, Dr. Gernot Starke und Mitwirkende, https://arc42.org
@@ -16,16 +16,18 @@ Gliederung nach dem [arc42](https://arc42.org)-Template 9.1 (© Dr. Peter Hrusch
 
 ## Aufgabenstellung {#_requirements_overview}
 
-TriMark is a cross-platform desktop Markdown reader and editor for documentation folders. It opens a folder, lists its Markdown files in an explorer, renders the selected file as GitHub-Flavored Markdown (GFM) in a live preview and lets the user edit the source. Version 0.1.0 is the MVP, delivered as four features:
+TriMark is a cross-platform desktop Markdown reader and editor for documentation folders. It opens a folder, lists its Markdown files in an explorer, renders the selected file as GitHub-Flavored Markdown (GFM) in a live preview and lets the user edit the source. Version 0.1.0 delivered the MVP as four features; version 0.2.0 adds preview polish and a document outline:
 
-| Feature | Scope | PRD |
-|---|---|---|
-| `mvp-reader-1-core` | open folder and file, decode UTF-8, render GFM, explorer, source editor | [PRD](archive/prd/mvp-reader-1-core.md) |
-| `mvp-reader-2-preview` | secure web preview, local images, links, light/dark GitHub theme | [PRD](archive/prd/mvp-reader-2-preview.md) |
-| `mvp-reader-3-layout` | panel layouts, menus, toolbar, preferences, session restore | [PRD](archive/prd/mvp-reader-3-layout.md) |
-| `mvp-reader-4-persistence` | auto save, Save/Save As, file watching and conflicts, drag & drop, German UI | [PRD](archive/prd/mvp-reader-4-persistence.md) |
+| Feature | Release | Scope | PRD |
+|---|---|---|---|
+| `mvp-reader-1-core` | 0.1.0 | open folder and file, decode UTF-8, render GFM, explorer, source editor | [PRD](archive/prd/mvp-reader-1-core.md) |
+| `mvp-reader-2-preview` | 0.1.0 | secure web preview, local images, links, light/dark GitHub theme | [PRD](archive/prd/mvp-reader-2-preview.md) |
+| `mvp-reader-3-layout` | 0.1.0 | panel layouts, menus, toolbar, preferences, session restore | [PRD](archive/prd/mvp-reader-3-layout.md) |
+| `mvp-reader-4-persistence` | 0.1.0 | auto save, Save/Save As, file watching and conflicts, drag & drop, German UI | [PRD](archive/prd/mvp-reader-4-persistence.md) |
+| `preview-polish` | 0.2.0 | YAML front matter block, preview typography and font size preference, theme-matched page background | [PRD](archive/prd/preview-polish.md) |
+| `document-outline` | 0.2.0 | Files/Contents tabs in the Explorer panel, live heading tree from the cmark-gfm AST, stable heading anchors and in-page links | [PRD](archive/prd/document-outline.md) |
 
-The durable rules are in the [constitution](../constitution.md); the shared design of the four features is [`notes/mvp-reader-architecture.md`](notes/mvp-reader-architecture.md).
+The durable rules are in the [constitution](../constitution.md); the shared design of the MVP features is [`notes/mvp-reader-architecture.md`](notes/mvp-reader-architecture.md), extended by the archived Tech Specs for [`preview-polish`](archive/design/preview-polish.md) and [`document-outline`](archive/design/document-outline.md).
 
 ## Qualitätsziele {#_quality_goals}
 
@@ -90,8 +92,8 @@ The same context as a C4 system context view (Structurizr); it adds the technolo
 | No data loss | One serial document thread; every save re-hashes the file and compares it with the hash last read or written; `QSaveFile`; explicit save modes (`Auto`, `Explicit`, `KeepMine`); twelve save invariants with one test each ([shared design, "Save invariants"](notes/mvp-reader-architecture.md)). |
 | Safe preview | Page shell loaded once from `trimark://app`; content replaced through a read-only `QWebChannel` bridge; strict CSP; off-the-record profile per preview; only the document's directory is readable, only images (ADR 0002, ADR 0003). |
 | Responsiveness | Rendering on a `QtConcurrent` pool with debounce and newest-result delivery; document I/O on its own one-thread pool; results applied on the GUI thread via `QFutureWatcher`. |
-| GitHub fidelity | cmark-gfm 0.29.0.gfm.13 with the GitHub extensions; vendored github-markdown-css 5.9.0 in light and dark. |
-| Extensibility | `ExtensionRegistry` with Markdown pre-processors, HTML post-processors, preview asset providers and commands; the GitHub theme is the first extension. |
+| GitHub fidelity | cmark-gfm 0.29.0.gfm.13 with the GitHub extensions; vendored github-markdown-css 5.9.0 in light and dark, complemented by `preview.css` (centred 860 px column, adjustable base font size) and per-theme `trimark-page-{light,dark}.css` (canvas colour, scrollbar colour scheme, no white frame). |
+| Extensibility | `ExtensionRegistry` with Markdown pre-processors, HTML post-processors, preview asset providers and commands; built-in `GithubThemeAssets` and `FrontmatterExtension` exercise the asset, pre-processor and post-processor interfaces. |
 | Testability | `core` has no Widgets or WebEngine dependency; dialogs go through injectable handlers; tests use temporary settings and deterministic gates instead of sleeps. |
 
 # Bausteinsicht {#section-building-block-view}
@@ -102,10 +104,11 @@ The same context as a C4 system context view (Structurizr); it adds the technolo
 
 - Six CMake targets: five static libraries (`trimark_core`, `trimark_extensions`, `trimark_widgets`, `trimark_ui`, `trimark_app`) and the `TriMark` executable, which links `trimark_app`.
 - Dependencies run one way: `app` → `ui` → `widgets` → `core`, `ui` → `core`, `extensions` → `core` (constitution, architecture 1). `core` includes neither Qt Widgets nor Qt WebEngine and is unit-testable without a GUI.
-- `core` owns documents (`DocumentManager`, `TextCodec`, `AutoSaveController`), rendering (`RenderScheduler`, `RenderPipeline`, `MarkdownRenderer`), the security policies, settings and layout state, and the extension interfaces.
-- `widgets` owns the three panels; the preview's web-specific classes (`PreviewPage`, `PreviewBridge`, `PreviewSchemeHandler`) live here because they need Qt WebEngine.
-- `ui` owns the main window, the layout manager, dialogs and icons; `app` wires everything together and installs the translators.
-- Each target owns its Qt resources: CSS in `extensions`, the preview shell in `widgets`, icons and third-party notices in `ui`.
+- `core` owns documents (`DocumentManager`, `TextCodec`, `AutoSaveController`), rendering and outline (`RenderScheduler`, `RenderPipeline`, `MarkdownRenderer`, `Outline`), the security policies, settings and layout state, and the extension interfaces.
+- `extensions` owns the built-in extensions using only the extension interfaces in `core`: `GithubThemeAssets` (vendored `github-markdown-css` plus `trimark-page-{light,dark}.css`) and `FrontmatterExtension` (stateless pre- and post-processor for YAML front matter).
+- `widgets` owns the three panels: `SidePanelWidget` (Explorer panel with "Files" = `ExplorerWidget` and "Contents" = `OutlineWidget`), `PreviewWidget` (with its web-specific classes `PreviewPage`, `PreviewBridge`, `PreviewSchemeHandler`) and `SourceEditorWidget`.
+- `ui` owns the main window, the layout manager, dialogs and icons; `app` wires everything together, registers built-in extensions and installs the translators.
+- Each target owns its Qt resources: GitHub and page CSS in `extensions`, the preview shell, script and `preview.css` in `widgets`, icons and third-party notices in `ui`, compiled translations (`.qm`) in `app`.
 
 ## Ebene 2 {#_level_2}
 
@@ -113,16 +116,19 @@ The same context as a C4 system context view (Structurizr); it adds the technolo
 |---|---|---|
 | `DocumentManager` | load, save, Save As, watch; owns `diskHash`, revision and document generation | `open`, `save(SaveMode)`, `saveAs`; signals `documentLoaded`, `loadFailed`, `saved`, `saveConflict`, `saveFailed`, `externalChange`, `fileRemoved` |
 | `RenderScheduler` | debounced, off-thread rendering; drops outdated results | `requestRender`, signal `rendered(RenderResult)` |
-| `RenderPipeline` | pre-processors → `MarkdownRenderer` (cmark-gfm, `LocalUrlRewriter`) → post-processors | `render(RenderInput)` |
+| `RenderPipeline`, `MarkdownRenderer`, `Outline` | pre-processors → `MarkdownRenderer` (cmark-gfm, `LocalUrlRewriter`, single-pass AST outline extraction and anchor insertion) → post-processors; `headingSlug` creates unique `user-content-<slug>` anchors (lower-case, letters/digits/`-`/`_` kept, spaces to hyphens, empty → `heading`, duplicates `-1`, `-2`, … skipping already-used ids) | `render(RenderInput)` returning `RenderResult { html, outline, documentPath, rootPath }` |
+| `FrontmatterExtension` | stateless `Preprocessor` (`IMarkdownPreprocessor`) and `Postprocessor` (`IHtmlPostprocessor`) for leading `---` … `---`/`...` YAML blocks; pre-processor replaces the block with the same number of empty lines so outline line numbers stay accurate; post-processor re-runs `splitFrontmatter` on `RenderInput.markdown` and prepends a collapsed, HTML-escaped `<details class="trimark-frontmatter">` block (table of simple `key: value` pairs, remaining lines verbatim in `<pre>`) | `preprocessor()`, `postprocessor()`, `splitFrontmatter`, `frontmatterHtml` |
 | Policies | `PathGuard` (lexical path checks), `ResourcePolicy` (images in the document's directory), `LinkPolicy` (External / LocalMarkdown / InPage / Blocked), `PreviewUrl` (`trimark://doc` format) | pure functions, unit-tested |
-| `SettingsManager`, `LayoutState` | typed settings with validation and versioning; the panel layout as data | injected `QSettings`, `layout()`, `setLayout()` |
+| `SettingsManager`, `LayoutState` | typed settings with validation and versioning (`preview/fontSizePx`, `preview/frontmatter`, `explorer/tab`, layout, theme, auto-save, debounce, session); the panel layout as data | injected `QSettings`, `layout()`, `setLayout()`, `previewFontSize()`, `frontmatterDisplay()`, `sidePanelTab()` |
 | `ExtensionRegistry` | collects extensions and builds the immutable pipeline | `register…`, `createPipeline()` |
-| `PreviewWidget` | web view, own profile, scheme handler, bridge, drop forwarding | `setHtml`-free updates through `PreviewBridge` |
-| `MainWindow` | actions and menus, file switch and quit orchestration, conflict and save-failure dialogs, drops | injectable dialog handlers for tests |
+| `SidePanelWidget`, `OutlineWidget` | `SidePanelWidget` hosts `ExplorerWidget` ("Files") and `OutlineWidget` ("Contents") in a `QTabWidget` inside the Explorer layout slot; `OutlineWidget` shows H1–H6 headings in a plain-text `QTreeWidget` with placeholders ("No document open" / "No headings"), skips rebuilds on equal outlines and preserves selection (by anchor) and scroll position | `setCurrentTab`, `currentTabChanged`; `setOutline`, `showNoDocument`, `headingActivated(OutlineEntry)` |
+| `PreviewWidget` | web view, own profile, scheme handler, read-only `PreviewBridge`, `PreviewPage` (incl. `inPageLinkRequested`), theme-matched `setBackgroundColor`, drop forwarding | `setContent`, `applyTheme`, `setFontSize`, `setShowFrontmatter`, `scrollToAnchor` |
+| `SourceEditorWidget` | plain-text editor (`QPlainTextEdit`), emits `textEdited` only for user edits, forwards URL drops | `setText`, `revealLine(int)`, `textEdited`, `urlsDropped` |
+| `MainWindow` | actions and menus (incl. View → Files `Ctrl+7` / Contents `Ctrl+8`), outline activation wiring, file switch and quit orchestration, conflict and save-failure dialogs, drops | injectable dialog handlers for tests |
 
 ## Ebene 3 {#_level_3}
 
-Not needed for 0.1.0; the classes of level 2 are documented in their headers (Doxygen).
+Not needed for 0.2.0; the classes of level 2 are documented in their headers (Doxygen).
 
 # Laufzeitsicht {#section-runtime-view}
 
@@ -131,10 +137,17 @@ Not needed for 0.1.0; the classes of level 2 are documented in their headers (Do
 ![Render flow](architecture/02-render-flow.svg)
 
 - Each edit restarts the debounce timer (default 300 ms, setting `preview/debounceMs`); only then is a render task started with an immutable snapshot of text, document path and root.
-- The pipeline runs on the render pool: pre-processors, cmark-gfm (raw HTML omitted because `CMARK_OPT_UNSAFE` is not set), `LocalUrlRewriter` (local images and links become `trimark://doc/...` URLs), post-processors.
-- Results that are older than the latest request are dropped; the newest result updates `PreviewBridge.html` on the GUI thread.
+- The pipeline runs on the render pool: pre-processors (`FrontmatterExtension::Preprocessor` replaces a leading YAML front matter block with the same number of empty lines so body line numbers stay unchanged), cmark-gfm (raw HTML omitted because `CMARK_OPT_UNSAFE` is not set), `LocalUrlRewriter` (local images and links become `trimark://doc/...` URLs), a single AST walk that collects H1–H6 headings into `Outline` and inserts `<a id="user-content-<slug>" class="trimark-anchor" aria-hidden="true"></a>` as the first child of each heading (`CMARK_NODE_CUSTOM_INLINE`), and post-processors (`FrontmatterExtension::Postprocessor` prepends the escaped `<details>` block).
+- Results that are older than the latest request are dropped; the newest `RenderResult` updates `PreviewBridge.html` and `OutlineWidget::setOutline(result.outline)` on the GUI thread.
 - `preview.js` replaces the page body through `QWebChannel`; the page is never reloaded, so scroll position and scripts survive (ADR 0002).
 - Images are fetched by the page from `trimark://doc/img/...`; `PreviewSchemeHandler` checks each request with `ResourcePolicy` and denies everything else.
+
+## Navigating via outline and in-page links
+
+- Activating an entry in `OutlineWidget` (click or Return/Enter) emits `headingActivated(OutlineEntry)` once per action on every platform style; `MainWindow` calls `PreviewWidget::scrollToAnchor(entry.anchor)` and `SourceEditorWidget::revealLine(entry.line)`.
+- `PreviewWidget::scrollToAnchor` increments `scrollSeq_` and publishes `{seq, anchor}` on the read-only `PreviewBridge.scrollTarget` property. On connect (or after bridge re-creation), `preview.js` records the current `seq` without scrolling; on `scrollTargetChanged` with a new `seq`, it looks up the anchor via `document.getElementById` (with a lower-case fallback) and calls `scrollIntoView({block: 'start'})`.
+- `SourceEditorWidget::revealLine` clamps the 1-based line, places the cursor at the start of that block without selection or stealing focus, and sets the vertical scrollbar to `block.firstLineNumber()`, so keyboard focus stays in the outline.
+- In-page links (`[text](#slug)`) clicked in the preview never trigger page navigation: `PreviewPage` refuses navigation and emits `inPageLinkRequested(fragment)` (percent-decoded), which `PreviewWidget` forwards to `scrollToAnchor("user-content-" + fragment)`. An unknown anchor is a no-op.
 
 ## Saving, external changes and conflicts
 
@@ -157,11 +170,11 @@ Not needed for 0.1.0; the classes of level 2 are documented in their headers (Do
 - The five TriMark libraries and cmark-gfm are linked statically into the executable; Qt is linked dynamically (LGPLv3).
 - Qt comes from the Qt installer or the system; cmark-gfm is fetched by CMake at the pinned tag `0.29.0.gfm.13`.
 - GitHub Actions runs the sdd gate for every pull request. Builds and tests run locally on macOS; a CI build and test matrix for Linux, macOS and Windows is prepared but not yet active (see risks).
-- Packaging and installers are not part of 0.1.0 (see risks).
+- Packaging and installers are not part of 0.2.0 (see risks).
 
 ## Infrastruktur Ebene 2 {#_infrastructure_level_2}
 
-Not needed for 0.1.0.
+Not needed for 0.2.0.
 
 # Querschnittliche Konzepte {#section-concepts}
 
@@ -170,19 +183,21 @@ Not needed for 0.1.0.
 ![Preview trust boundary](architecture/04-preview-trust-boundary.svg)
 
 - The rendered page is untrusted content behind a trust boundary; everything it may reach is served by TriMark through the `trimark` scheme.
-- `trimark://app` serves only bundled assets (shell, `preview.js`, `qwebchannel.js`, theme CSS); `trimark://doc` serves only images inside the document's directory (ADR 0003).
-- The CSP allows scripts and styles only from `trimark://app`, images only from `trimark://doc` and `trimark://app`, and forbids connections, frames, objects and forms.
+- `trimark://app` serves only bundled assets (shell, `preview.js`, `preview.css`, `qwebchannel.js`, theme and page CSS); `trimark://doc` serves only images inside the document's directory (ADR 0003).
+- The CSP is unchanged: it allows scripts and styles only from `trimark://app`, images only from `trimark://doc` and `trimark://app`, and forbids connections, frames, objects and forms. Font-size updates set `--trimark-font-size` via CSSOM (`style.setProperty`), so no `unsafe-inline` is needed.
 - Each `PreviewWidget` has its own off-the-record profile; the page is destroyed before the profile.
-- `PreviewBridge` exposes only read-only properties (`html`, `styles`, `scripts`); the page cannot call into TriMark.
-- Only link clicks and new-window requests reach `LinkPolicy`: external links go to the system browser, local Markdown files inside the opened folder open in TriMark, everything else is blocked.
+- `PreviewBridge` exposes only read-only properties (`html`, `styles`, `scripts`, `fontSize`, `showFrontmatter`, `scrollTarget`) with notify signals; there are no `WRITE` accessors, `Q_INVOKABLE` methods or slots, so the page cannot call into TriMark.
+- Only link clicks and new-window requests reach `LinkPolicy`: external links go to the system browser, local Markdown files inside the opened folder open in TriMark, in-page fragment links are refused as navigations and routed to `scrollTarget` (`getElementById` only, never a selector), and everything else is blocked.
+- Front matter blocks are generated by trusted C++ code with all text HTML-escaped (`QString::toHtmlEscaped()`); outline items are plain text (`QTreeWidgetItem::setText`); heading anchor ids use only letters, digits, `-` and `_` with the `user-content-` prefix so they cannot clash with page ids (`#content`) or globals.
 
 ## Further concepts
 
-- **Concurrency:** two private thread pools (rendering; documents with exactly one thread). Workers capture value copies only; results return through `QFutureWatcher` and are checked against generations before they change state.
+- **Concurrency:** two private thread pools (rendering; documents with exactly one thread). Workers capture value copies only; results return through `QFutureWatcher` and are checked against generations before they change state. Headings are collected during the off-thread render pass so the GUI thread never parses Markdown.
 - **Text handling:** UTF-8 with BOM detection and dominant line ending (LF/CRLF) kept per document; invalid UTF-8 opens read-only and is never written.
-- **Layout as data:** `LayoutState` (mode, order, sizes) is pure data; `LayoutManager` applies it to one `QSplitter`; sizes are relative weights.
-- **Settings:** `SettingsManager` is the only `QSettings` user, injected everywhere, versioned (`settings/version`) and validated on read.
-- **Theming and icons:** the theme follows the system colour scheme; own SVG icons use `currentColor` and are tinted from the palette, including the disabled state.
+- **Layout as data:** `LayoutState` (mode, order, sizes) is pure data; `LayoutManager` applies it to one `QSplitter` (`SidePanelWidget`, `PreviewWidget`, `SourceEditorWidget`); sizes are relative weights.
+- **Settings:** `SettingsManager` is the only `QSettings` user, injected everywhere, versioned (`settings/version` = 1) and validated on read (invalid values fall back to defaults). Persisted keys include window geometry/maximized state, layout, last folder, theme, `editor/autosaveDelayMs`, `preview/debounceMs`, `preview/fontSizePx` (12–24, default 15), `preview/frontmatter` (`collapsed` | `hidden`, default `collapsed`) and `explorer/tab` (`files` | `contents`, default `files`).
+- **Theming, typography and icons:** the theme follows the system colour scheme (overridable in Preferences). `preview.css` formats `#content.markdown-body` as a centred column (max 860 px, 32 px side margins, 16 px below 600 px) at `var(--trimark-font-size, 15px)`. Per-theme page stylesheets (`trimark-page-light.css`, `trimark-page-dark.css`) set `:root` `color-scheme`, GitHub canvas `background-color` (`#ffffff` / `#0d1117`), muted front matter variables (`--trimark-fg-muted`, `--trimark-border-muted`) and `body { margin: 0 }`; `PreviewWidget::applyTheme` also calls `QWebEnginePage::setBackgroundColor` with the matching colour so no white frame or white flash appears during load or theme switches. Own SVG icons use `currentColor` and are tinted from the palette, including the disabled state.
+- **Pre-processor contract:** `IMarkdownPreprocessor` stages are stateless and thread-safe and keep every input line in place (replacing removed blocks with the same number of empty lines) so outline line numbers match the source editor.
 - **Internationalisation:** source language English; German translation complete; translators installed for `QLocale::system()` with English fallback.
 - **Testing:** one Qt Test executable per area, each test named after its acceptance criterion (`// <feature> AC-<n>`); temporary settings only; `QTRY_*` and gates instead of sleeps; AddressSanitizer runs during review.
 
@@ -200,7 +215,7 @@ Feature-level decisions (save invariants, platform menu roles, layout rules) are
 
 ## Übersicht der Qualitätsanforderungen {#_quality_requirements_overview}
 
-The quality goals of section 1 are made checkable by the acceptance criteria of the four PRDs; every criterion has at least one named Qt Test.
+The quality goals of section 1 are made checkable by the acceptance criteria of the six archived PRDs; every criterion has at least one named Qt Test.
 
 ## Qualitätsszenarien {#_quality_scenarios}
 
@@ -210,18 +225,20 @@ The quality goals of section 1 are made checkable by the acceptance criteria of 
 | No data loss | Another program changes the open file while the user has unsaved changes. | Auto save pauses; one conflict dialog; nothing is overwritten without the user's choice. |
 | No data loss | The open file is deleted and the user quits. | The file is not recreated silently; the user chooses Save As, Discard or Cancel. |
 | Safe preview | A document references `../secret.png`, a remote image and a `javascript:` link. | None of them is loaded or executed; the image above the document's directory is denied. |
+| Safe preview | YAML front matter or a heading contains `<script>` or `<img onerror=…>`. | Shown as escaped plain text in the preview and plain text in the outline; CSP and read-only bridge are unchanged. |
 | Responsiveness | A 5 MB document is saved. | The save runs off the GUI thread; the event loop keeps running (`savesFiveMegabytesOffTheGuiThread`). |
-| GitHub fidelity | A document with tables, task lists and strikethrough is opened. | The preview matches GitHub's rendering and theme. |
+| Responsiveness | The user types in a document with many headings. | Headings are extracted on the render thread in the same cmark-gfm pass; `OutlineWidget` skips rebuilds when the outline is unchanged. |
+| GitHub fidelity | A document with tables, task lists, strikethrough and YAML front matter is opened in dark theme. | The preview matches GitHub's rendering and dark canvas colour without a white frame; front matter is collapsed instead of rendering as `<hr>`/`<h2>`. |
 
 # Risiken und technische Schulden {#section-technical-risks}
 
-1. **Linux and Windows are untested in 0.1.0:** TriMark is designed for all three platforms, but only macOS has been built and tested. The prepared CI matrix (pull request #16) already showed that two tests use a Qt 6.12-only API, although Qt 6.10 is the minimum; it is to be completed after the release.
+1. **Linux and Windows are still untested in 0.2.0:** TriMark is designed for all three platforms, but only macOS (Apple Clang, Qt 6.12.1) has been built and tested. The prepared CI matrix (pull request #16) remains on stand-by; it already showed that two tests use a Qt 6.12-only `QDragEnterEvent` constructor although Qt 6.10 is the minimum.
 2. **Platform behaviour:** file watching differs per platform (inotify loses the watch on unlink + create; Windows may report locked files). The pre-save hash check protects the data, but external changes may be noticed late. Network drives may not report changes at all.
 3. **Qt WebEngine footprint:** large binaries (~150–200 MB) and slower start; MSVC is required on Windows (ADR 0002).
-4. **No packaging yet:** 0.1.0 has no installers, code signing or Qt deployment step; users build from source.
+4. **No packaging yet:** 0.2.0 has no installers, code signing or Qt deployment step; users build from source.
 5. **SDD-025 warnings:** sdd does not recognise Qt Test slots as test declarations; the warnings are accepted and reported upstream (sdd_studio issue #41).
-6. **`MainWindow` size:** orchestration of saves, dialogs and drops is concentrated in `MainWindow` (~1,400 lines); a dedicated document-session controller is a candidate refactoring before larger features.
-7. **Extension interfaces are untested by real extensions** beyond the GitHub theme; their shape may change with the first syntax-highlighting or Mermaid extension.
+6. **`MainWindow` size:** orchestration of saves, dialogs, drops and panel wiring is concentrated in `MainWindow` (~1,500 lines); a dedicated document-session controller is a candidate refactoring before larger features.
+7. **Extension interfaces:** `IPreviewAssetProvider`, `IMarkdownPreprocessor` and `IHtmlPostprocessor` are now used by two built-in extensions (`GithubThemeAssets`, `FrontmatterExtension`), while `Command` and external extensions remain untested beyond tests. The line-preserving pre-processor contract is convention-based rather than enforced at runtime.
 
 # Glossar {#section-glossary}
 
@@ -234,3 +251,6 @@ The quality goals of section 1 are made checkable by the acceptance criteria of 
 | `trimark://app`, `trimark://doc` | URL scheme of the preview: bundled assets and guarded document images. |
 | Layout mode | One of ExplorerOnly, PreviewOnly, SourceOnly, PreviewSource, All. |
 | Save invariants | The twelve binding rules for saving in the shared design. |
+| `Outline`, `OutlineEntry` | List of H1–H6 headings (`level`, plain `text`, `anchor`, 1-based `line`) collected during the cmark-gfm AST pass. |
+| `user-content-<slug>` | Stable, unique GitHub-style anchor id inserted into every heading in the preview for outline jumps and in-page links. |
+| Front matter | Leading YAML block delimited by `---` and `---`/`...`, stripped line-preservingly before cmark-gfm and shown as an escaped `<details>` block (or hidden). |
