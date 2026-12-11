@@ -323,7 +323,8 @@ void TestMainWindow::trashFile(const QString& fileName)
     QVERIFY(rect.isValid());
     const std::unique_ptr<QMenu> menu = explorer->createContextMenu(rect.center());
     QVERIFY(menu != nullptr);
-    for (QAction* action : menu->actions()) {
+    const QList<QAction*> actions = menu->actions();
+    for (QAction* action : actions) {
         if (action->objectName() == QStringLiteral("explorerTrashAction")) {
             action->trigger();
             return;
@@ -3348,7 +3349,7 @@ void TestMainWindow::trashingTheOpenDirtyDocumentClosesIt()
 void TestMainWindow::trashWhileTheDocumentIsBusyOnlyShowsTheMessage()
 {
     const QString large = dir_->path() + QStringLiteral("/large.md");
-    QVERIFY(trimark::test::writeFile(large, QByteArray(1024 * 1024, 'a')));
+    QVERIFY(trimark::test::writeFile(large, QByteArray(qsizetype(1024) * 1024, 'a')));
     trimark::ui::MainWindow* window = application_->mainWindow();
     window->openFolder(dir_->path());
     QTRY_VERIFY_WITH_TIMEOUT(indexOfFile(QStringLiteral("large.md")).isValid(), 20000);

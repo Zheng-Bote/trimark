@@ -350,17 +350,17 @@ void TestExplorerWidget::contextMenuOffersTrashForFilesOnly()
     const std::unique_ptr<QMenu> folderMenu =
         explorer_->createContextMenu(explorer_->view()->visualRect(folder).center());
     QVERIFY(folderMenu != nullptr);
-    QCOMPARE(folderMenu->actions().size(), 1);
-    QCOMPARE(folderMenu->actions().first()->objectName(),
-             QStringLiteral("explorerNewFileAction"));
+    const QList<QAction*> folderActions = folderMenu->actions();
+    QCOMPARE(folderActions.size(), 1);
+    QCOMPARE(folderActions.first()->objectName(), QStringLiteral("explorerNewFileAction"));
 
     const QPoint below(5, explorer_->view()->viewport()->height() - 2);
     QVERIFY(!explorer_->view()->indexAt(below).isValid());
     const std::unique_ptr<QMenu> emptyMenu = explorer_->createContextMenu(below);
     QVERIFY(emptyMenu != nullptr);
-    QCOMPARE(emptyMenu->actions().size(), 1);
-    QCOMPARE(emptyMenu->actions().first()->objectName(),
-             QStringLiteral("explorerNewFileAction"));
+    const QList<QAction*> emptyActions = emptyMenu->actions();
+    QCOMPARE(emptyActions.size(), 1);
+    QCOMPARE(emptyActions.first()->objectName(), QStringLiteral("explorerNewFileAction"));
 }
 
 // file-deletion AC-1: the entry announces the file it was opened for and never
