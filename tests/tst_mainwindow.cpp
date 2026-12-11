@@ -75,6 +75,7 @@
 #include <QWebEngineView>
 
 #include <algorithm>
+#include <expected>
 #include <memory>
 #include <optional>
 
@@ -172,6 +173,12 @@ private Q_SLOTS:
     void newFileContextMenuCreatesInTheClickedFolder();
     void newFileContextMenuCancelCreatesNothing();
     void newFileContextMenuStaleFolderCreatesNothing();
+
+    void trashAsksWithTheFileAndCancellingKeepsIt();
+    void trashFailureKeepsFileAndDocument();
+    void trashingTheOpenDirtyDocumentClosesIt();
+    void trashWhileTheDocumentIsBusyOnlyShowsTheMessage();
+
     void statusBarShowsTheVersionPermanently();
 
     void saveAndSaveAsActionsFollowAvailability();
@@ -221,6 +228,7 @@ private Q_SLOTS:
 private:
     [[nodiscard]] QModelIndex indexOfFile(const QString& fileName) const;
     void clickFile(const QString& fileName);
+    void trashFile(const QString& fileName);
     void makeDirty(const QString& suffix);
     [[nodiscard]] QByteArray readBytes(const QString& path) const;
     void drainEvents(int milliseconds);
@@ -261,6 +269,16 @@ void TestMainWindow::init()
     // No test except the auto-save ones relies on the timer: keep it from
     // writing in the background while a test waits for a watcher signal.
     application_->mainWindow()->autoSaveController().setInterval(60000);
+    // No MainWindow test may ever reach the user's real trash: the injected
+    // function fails instead of moving anything, and a confirmation that was
+    // not set up by the test answers "no".
+    application_->mainWindow()->setTrashFunction(
+        [](const QString&, const QString&) -> std::expected<void, QString> {
+            return std::unexpected(QStringLiteral("the real trash must not be used in tests"));
+        });
+    application_->mainWindow()->setTrashConfirmationHandler([](const QString&, bool) {
+        return false;
+    });
 }
 
 void TestMainWindow::cleanup()
@@ -296,8 +314,25 @@ void TestMainWindow::clickFile(const QString& fileName)
                       rect.center());
 }
 
-void TestMainWindow::makeDirty(const QString& suffix)
+void TestMainWindow::trashFile(const QString& fileName)
 {
+    trimark::widgets::ExplorerWidget* explorer = application_->mainWindow()->explorer();
+    const QModelIndex index = indexOfFile(fileName);
+    QVERIFY(index.isValid());
+    const QRect rect = explorer->view()->visualRect(index);
+    QVERIFY(rect.isValid());
+    const std::unique_ptr<QMenu> menu = explorer->createContextMenu(rect.center());
+    QVERIFY(menu != nullptr);
+    for (QAction* action : menu->actions()) {
+        if (action->objectName() == QStringLiteral("explorerTrashAction")) {
+            action->trigger();
+            return;
+        }
+    }
+    QFAIL("the explorer context menu of a file has no \"Move to Trash\" entry");
+}
+
+void TestMainWindow::makeDirty(const QString& suffix){
     QPlainTextEdit* editor = application_->mainWindow()->sourceEditor()->editor();
     editor->moveCursor(QTextCursor::End);
     editor->insertPlainText(QStringLiteral("\n") + suffix);
@@ -3150,6 +3185,203 @@ void TestMainWindow::newFileContextMenuStaleFolderCreatesNothing()
     QVERIFY(!QFileInfo::exists(dir_->path() + QStringLiteral("/chapter/stale.md")));
     QVERIFY(!QFileInfo::exists(other.path() + QStringLiteral("/stale.md")));
     QVERIFY(application_->documentManager().currentPath().isEmpty());
+}
+
+// file-deletion AC-2: the confirmation receives the file and its unsaved
+// changes; cancelling changes nothing.
+void TestMainWindow::trashAsksWithTheFileAndCancellingKeepsIt()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    QTRY_VERIFY_WITH_TIMEOUT(indexOfFile(QStringLiteral("note.md")).isValid(), 20000);
+    window->openFile(markdown_);
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+    makeDirty(QStringLiteral("unsaved"));
+
+    QStringList asked;
+    QStringList roots;
+    bool unsavedSeen = false;
+    window->setTrashConfirmationHandler(
+        [&asked, &unsavedSeen](const QString& path, bool hasUnsavedChanges) {
+            asked.append(path);
+            unsavedSeen = hasUnsavedChanges;
+            return false;
+        });
+    int trashCalls = 0;
+    window->setTrashFunction(
+        [&roots, &trashCalls](const QString& root, const QString&) -> std::expected<void, QString> {
+            roots.append(root);
+            ++trashCalls;
+            return {};
+        });
+
+    trashFile(QStringLiteral("note.md"));
+
+    QCOMPARE(asked.size(), 1);
+    QCOMPARE(QFileInfo(asked.first()).canonicalFilePath(),
+             QFileInfo(markdown_).canonicalFilePath());
+    QVERIFY(unsavedSeen);
+    QCOMPARE(trashCalls, 0);
+    QVERIFY(QFileInfo::exists(markdown_));
+    QCOMPARE(application_->documentManager().currentPath(), QFileInfo(markdown_).absoluteFilePath());
+    QVERIFY(window->sourceEditor()->text().contains(QStringLiteral("unsaved")));
+    QVERIFY(application_->documentManager().isDirty());
+
+    // A clean document reports no unsaved changes; a folder click never asks.
+    window->openFile(dir_->path() + QStringLiteral("/a.md"));
+    QTRY_COMPARE(QFileInfo(application_->documentManager().currentPath()).fileName(),
+                 QStringLiteral("a.md"));
+    window->setTrashConfirmationHandler(
+        [&asked, &unsavedSeen](const QString& path, bool hasUnsavedChanges) {
+            asked.append(path);
+            unsavedSeen = hasUnsavedChanges;
+            return false;
+        });
+    trashFile(QStringLiteral("a.md"));
+    QCOMPARE(asked.size(), 2);
+    QVERIFY(!unsavedSeen);
+    QCOMPARE(trashCalls, 0);
+    QVERIFY(QFileInfo::exists(dir_->path() + QStringLiteral("/a.md")));
+}
+
+// file-deletion AC-3: a failing move shows the system's message and changes
+// nothing: file, open document and unsaved text stay.
+void TestMainWindow::trashFailureKeepsFileAndDocument()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    QTRY_VERIFY_WITH_TIMEOUT(indexOfFile(QStringLiteral("note.md")).isValid(), 20000);
+    window->openFile(markdown_);
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+    makeDirty(QStringLiteral("unsaved"));
+
+    window->setTrashConfirmationHandler([](const QString&, bool) { return true; });
+    window->setTrashFunction(
+        [](const QString&, const QString&) -> std::expected<void, QString> {
+            return std::unexpected(QStringLiteral("The Trash is not available."));
+        });
+
+    trashFile(QStringLiteral("note.md"));
+
+    QCOMPARE(window->statusBar()->currentMessage(),
+             QStringLiteral("The Trash is not available."));
+    QVERIFY(QFileInfo::exists(markdown_));
+    QVERIFY(readBytes(markdown_) != QByteArray());
+    QCOMPARE(application_->documentManager().currentPath(), QFileInfo(markdown_).absoluteFilePath());
+    QVERIFY(window->sourceEditor()->text().contains(QStringLiteral("unsaved")));
+    QVERIFY(application_->documentManager().isDirty());
+    QVERIFY(window->findChild<QAction*>(QStringLiteral("actionSave"))->isEnabled());
+}
+
+// file-deletion AC-4: moving the open dirty document to the trash closes it:
+// empty editor, preview and contents, Save disabled, no file in the title, and
+// neither the pending auto save nor a late render brings it back.
+void TestMainWindow::trashingTheOpenDirtyDocumentClosesIt()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    QTRY_VERIFY_WITH_TIMEOUT(indexOfFile(QStringLiteral("note.md")).isValid(), 20000);
+    window->openFile(markdown_);
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+    makeDirty(QStringLiteral("unsaved"));
+    // A pending edit would be auto-saved within this delay if it were still
+    // scheduled; the close has to stop that.
+    window->autoSaveController().setInterval(50);
+
+    QTemporaryDir trashDir;
+    QVERIFY(trashDir.isValid());
+    QStringList trashed;
+    window->setTrashFunction(
+        [&trashed, &trashDir](const QString&, const QString& path) -> std::expected<void, QString> {
+            trashed.append(path);
+            const QString target = trashDir.path() + QLatin1Char('/')
+                                   + QFileInfo(path).fileName();
+            if (!QFile::rename(path, target)) {
+                return std::unexpected(QStringLiteral("could not move the file"));
+            }
+            return {};
+        });
+    window->setTrashConfirmationHandler([](const QString&, bool) { return true; });
+
+    trashFile(QStringLiteral("note.md"));
+
+    QCOMPARE(trashed.size(), 1);
+    QCOMPARE(QFileInfo(trashed.first()).canonicalFilePath(),
+             QFileInfo(markdown_).canonicalFilePath());
+    QVERIFY(!QFileInfo::exists(markdown_));
+    QCOMPARE(application_->documentManager().currentPath(), QString());
+    QVERIFY(window->sourceEditor()->text().isEmpty());
+    QVERIFY(window->sourceEditor()->isReadOnly());
+    QVERIFY(!window->findChild<QAction*>(QStringLiteral("actionSave"))->isEnabled());
+    QVERIFY(!window->findChild<QAction*>(QStringLiteral("actionSaveAs"))->isEnabled());
+    QVERIFY(!window->findChild<QAction*>(QStringLiteral("actionReload"))->isEnabled());
+    QCOMPARE(window->windowTitle(), QStringLiteral("TriMark"));
+    QVERIFY(window->explorer()->selectedPath().isEmpty());
+    QTRY_VERIFY_WITH_TIMEOUT(!window->previewWidget()->contentHtml().contains(
+                                 QStringLiteral("Hello")),
+                             20000);
+    trimark::widgets::OutlineWidget* outline = window->sidePanel()->outlineWidget();
+    QCOMPARE(outline->tree()->topLevelItemCount(), 0);
+    QCOMPARE(outline->placeholder()->text(),
+             QCoreApplication::translate("trimark::widgets::OutlineWidget", "No document open"));
+
+    // The pending auto save and the debounced render belong to the closed
+    // document and neither recreate the file nor refill the panels.
+    drainEvents(700);
+    QVERIFY(!QFileInfo::exists(markdown_));
+    QVERIFY(application_->documentManager().currentPath().isEmpty());
+    QVERIFY(window->sourceEditor()->text().isEmpty());
+    QVERIFY(!window->previewWidget()->contentHtml().contains(QStringLiteral("Hello")));
+    QCOMPARE(outline->placeholder()->text(),
+             QCoreApplication::translate("trimark::widgets::OutlineWidget", "No document open"));
+
+    // Opening another file afterwards behaves like a normal click again.
+    clickFile(QStringLiteral("a.md"));
+    QTRY_COMPARE(QFileInfo(application_->documentManager().currentPath()).fileName(),
+                 QStringLiteral("a.md"));
+    QVERIFY(!window->sourceEditor()->isReadOnly());
+    QCOMPARE(window->sourceEditor()->text(), QStringLiteral("# A\n"));
+}
+
+// file-deletion AC-4: while a save of the open document runs, the entry does
+// nothing but say so in the status bar.
+void TestMainWindow::trashWhileTheDocumentIsBusyOnlyShowsTheMessage()
+{
+    const QString large = dir_->path() + QStringLiteral("/large.md");
+    QVERIFY(trimark::test::writeFile(large, QByteArray(1024 * 1024, 'a')));
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    QTRY_VERIFY_WITH_TIMEOUT(indexOfFile(QStringLiteral("large.md")).isValid(), 20000);
+    window->openFile(large);
+    QTRY_VERIFY_WITH_TIMEOUT(!window->sourceEditor()->text().isEmpty(), 20000);
+    makeDirty(QStringLiteral("unsaved"));
+
+    int confirmCalls = 0;
+    int trashCalls = 0;
+    window->setTrashConfirmationHandler([&confirmCalls](const QString&, bool) {
+        ++confirmCalls;
+        return true;
+    });
+    window->setTrashFunction(
+        [&trashCalls](const QString&, const QString&) -> std::expected<void, QString> {
+            ++trashCalls;
+            return {};
+        });
+
+    window->saveCurrentDocument();
+    QVERIFY(application_->documentManager().isSaveInFlight());
+    trashFile(QStringLiteral("large.md"));
+
+    QCOMPARE(confirmCalls, 0);
+    QCOMPARE(trashCalls, 0);
+    QCOMPARE(window->statusBar()->currentMessage(),
+             QCoreApplication::translate("trimark::ui::MainWindow",
+                                         "The file is being saved or loaded. Try again in a "
+                                         "moment."));
+    QTRY_VERIFY_WITH_TIMEOUT(!application_->documentManager().isSaveInFlight(), 20000);
+    QVERIFY(QFileInfo::exists(large));
+    QCOMPARE(QFileInfo(application_->documentManager().currentPath()).fileName(),
+             QStringLiteral("large.md"));
 }
 
 // file-creation AC-5: the status bar shows "TriMark <version>" permanently and

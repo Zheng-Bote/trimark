@@ -17,6 +17,7 @@
 #include <QString>
 #include <QUrl>
 
+#include <expected>
 #include <functional>
 #include <optional>
 
@@ -92,6 +93,23 @@ public:
     /** @brief Replaces the Save As file dialog; returns an empty path on cancel. */
     using SaveAsHandler = std::function<QString(const QString& suggestedPath)>;
     /**
+     * @brief Decides whether a file may be moved to the system trash.
+     *
+     * Receives the file and whether it is the open document with unsaved
+     * changes; with no handler set the window asks through a QMessageBox whose
+     * default button is Cancel.
+     */
+    using TrashConfirmationHandler =
+        std::function<bool(const QString& path, bool hasUnsavedChanges)>;
+    /**
+     * @brief Performs the move to the system trash.
+     *
+     * Replaces the real QFile::moveToTrash in tests, so no test ever touches the
+     * user's trash; the default is core::moveFileToTrash.
+     */
+    using TrashFunction =
+        std::function<std::expected<void, QString>(const QString& root, const QString& path)>;
+    /**
      * @brief Replaces the "New Markdown File" name dialog.
      *
      * Receives the target folder and the error of the previous attempt (empty
@@ -128,6 +146,8 @@ public:
     void setSaveFailureHandler(SaveFailureHandler handler);
     void setSaveAsHandler(SaveAsHandler handler);
     void setNewFileNameHandler(NewFileNameHandler handler);
+    void setTrashConfirmationHandler(TrashConfirmationHandler handler);
+    void setTrashFunction(TrashFunction function);
 
     /** @brief File -> Save. */
     void saveCurrentDocument();
@@ -189,6 +209,9 @@ private:
     [[nodiscard]] QString newFileErrorMessage(core::NewFileError error) const;
     [[nodiscard]] bool confirmDiscardIfDirty(const QString& question,
                                              const QString& confirmLabel);
+    [[nodiscard]] bool askTrashConfirmation(const QString& path, bool hasUnsavedChanges);
+    /** @brief Empties editor, preview and outline for the state without a document. */
+    void showNoDocumentState();
     void persistSession();
     void handleDocumentLoaded(const core::Document& document);
     void handleRendered(const core::RenderResult& result);
@@ -222,6 +245,8 @@ private:
 private Q_SLOTS:
     /** @brief File -> New Markdown File and the Explorer context menu. */
     void createNewMarkdownFileIn(const QString& folder);
+    /** @brief Explorer context menu -> "Move to Trash". */
+    void moveFileToTrash(const QString& path);
 
 private:
     core::DocumentManager& documentManager_;
@@ -265,6 +290,8 @@ private:
     SaveFailureHandler saveFailureHandler_;
     SaveAsHandler saveAsHandler_;
     NewFileNameHandler newFileNameHandler_;
+    TrashConfirmationHandler trashConfirmationHandler_;
+    TrashFunction trashFunction_;
 
     QString rootPath_;
     PendingAction pendingAction_{PendingAction::None};
