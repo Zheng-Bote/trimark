@@ -9,10 +9,14 @@
 
 #include "TestFiles.hpp"
 
+#include <QAction>
 #include <QDir>
 #include <QFileInfo>
 #include <QFileSystemModel>
+#include <QList>
+#include <QMenu>
 #include <QModelIndex>
+#include <QPoint>
 #include <QSignalSpy>
 #include <QString>
 #include <QTemporaryDir>
@@ -38,6 +42,11 @@ private Q_SLOTS:
     void userSelectionDropsAStalePendingPath();
     void fileActivationDropsAStalePendingPath();
 
+    void folderAtResolvesFolderFileAndRoot();
+    void createContextMenuNeedsAnOpenFolder();
+    void contextMenuEmitsNewFileRequestedWithoutActivating();
+    void rightClickDoesNotActivateAFile();
+
 private:
     [[nodiscard]] QModelIndex indexOfFile(const QString& fileName) const;
     void waitForRows();
@@ -54,6 +63,7 @@ void TestExplorerWidget::init()
                                      QByteArray("# A\n")));
     QVERIFY(trimark::test::writeFile(dir_->path() + QStringLiteral("/b.md"),
                                      QByteArray("# B\n")));
+    QVERIFY(QDir().mkpath(dir_->path() + QStringLiteral("/section")));
     explorer_ = std::make_unique<ExplorerWidget>();
     explorer_->resize(400, 600);
 }
@@ -203,6 +213,112 @@ void TestExplorerWidget::fileActivationDropsAStalePendingPath()
 
     QCOMPARE(QFileInfo(explorer_->selectedPath()).canonicalFilePath(),
              QFileInfo(dir_->path() + QStringLiteral("/a.md")).canonicalFilePath());
+}
+
+// new-file-access AC-2: a folder row resolves to that folder, a file row to its
+// folder and a position without a row to the opened root; without a folder the
+// result is empty.
+void TestExplorerWidget::folderAtResolvesFolderFileAndRoot()
+{
+    QVERIFY(explorer_->folderAt(QPoint(5, 5)).isEmpty());
+
+    explorer_->openFolder(dir_->path());
+    waitForRows();
+    explorer_->show();
+    QVERIFY(QTest::qWaitForWindowExposed(explorer_.get()));
+
+    const QModelIndex section = indexOfFile(QStringLiteral("section"));
+    QVERIFY(section.isValid());
+    const QRect sectionRect = explorer_->view()->visualRect(section);
+    QVERIFY(sectionRect.isValid());
+    QCOMPARE(QFileInfo(explorer_->folderAt(sectionRect.center())).canonicalFilePath(),
+             QFileInfo(dir_->path() + QStringLiteral("/section")).canonicalFilePath());
+
+    const QModelIndex file = indexOfFile(QStringLiteral("a.md"));
+    QVERIFY(file.isValid());
+    const QRect fileRect = explorer_->view()->visualRect(file);
+    QVERIFY(fileRect.isValid());
+    QCOMPARE(QFileInfo(explorer_->folderAt(fileRect.center())).canonicalFilePath(),
+             QFileInfo(dir_->path()).canonicalFilePath());
+
+    const QPoint below(5, explorer_->view()->viewport()->height() - 2);
+    QVERIFY(!explorer_->view()->indexAt(below).isValid());
+    QCOMPARE(QFileInfo(explorer_->folderAt(below)).canonicalFilePath(),
+             QFileInfo(dir_->path()).canonicalFilePath());
+}
+
+// new-file-access AC-2: the context menu needs an open folder and carries only
+// the "New Markdown File…" entry; the tree uses a custom context menu.
+void TestExplorerWidget::createContextMenuNeedsAnOpenFolder()
+{
+    QCOMPARE(explorer_->view()->contextMenuPolicy(), Qt::CustomContextMenu);
+    QVERIFY(explorer_->createContextMenu(QPoint(5, 5)) == nullptr);
+
+    explorer_->openFolder(dir_->path());
+    waitForRows();
+    const std::unique_ptr<QMenu> menu = explorer_->createContextMenu(QPoint(5, 5));
+    QVERIFY(menu != nullptr);
+    const QList<QAction*> actions = menu->actions();
+    QCOMPARE(actions.size(), 1);
+    QAction* action = actions.first();
+    QVERIFY(action != nullptr);
+    QCOMPARE(action->objectName(), QStringLiteral("explorerNewFileAction"));
+    QCOMPARE(action->text(), QStringLiteral("New Markdown File…"));
+}
+
+// new-file-access AC-2: triggering the context entry announces the folder of
+// the clicked row and never opens a file.
+void TestExplorerWidget::contextMenuEmitsNewFileRequestedWithoutActivating()
+{
+    explorer_->openFolder(dir_->path());
+    waitForRows();
+    explorer_->show();
+    QVERIFY(QTest::qWaitForWindowExposed(explorer_.get()));
+
+    QSignalSpy requested(explorer_.get(), &ExplorerWidget::newFileRequested);
+    QSignalSpy activated(explorer_.get(), &ExplorerWidget::fileActivated);
+
+    const QModelIndex section = indexOfFile(QStringLiteral("section"));
+    QVERIFY(section.isValid());
+    const std::unique_ptr<QMenu> menu =
+        explorer_->createContextMenu(explorer_->view()->visualRect(section).center());
+    QVERIFY(menu != nullptr);
+    const QList<QAction*> actions = menu->actions();
+    actions.first()->trigger();
+
+    QCOMPARE(requested.count(), 1);
+    QCOMPARE(QFileInfo(requested.at(0).at(0).toString()).canonicalFilePath(),
+             QFileInfo(dir_->path() + QStringLiteral("/section")).canonicalFilePath());
+    QCOMPARE(activated.count(), 0);
+
+    const QModelIndex file = indexOfFile(QStringLiteral("b.md"));
+    QVERIFY(file.isValid());
+    const std::unique_ptr<QMenu> fileMenu =
+        explorer_->createContextMenu(explorer_->view()->visualRect(file).center());
+    QVERIFY(fileMenu != nullptr);
+    const QList<QAction*> fileActions = fileMenu->actions();
+    fileActions.first()->trigger();
+
+    QCOMPARE(requested.count(), 2);
+    QCOMPARE(QFileInfo(requested.at(1).at(0).toString()).canonicalFilePath(),
+             QFileInfo(dir_->path()).canonicalFilePath());
+    QCOMPARE(activated.count(), 0);
+}
+
+// new-file-access AC-2: a right click on a file does not open it.
+void TestExplorerWidget::rightClickDoesNotActivateAFile()
+{
+    explorer_->openFolder(dir_->path());
+    waitForRows();
+    explorer_->show();
+    QVERIFY(QTest::qWaitForWindowExposed(explorer_.get()));
+
+    const QModelIndex file = indexOfFile(QStringLiteral("b.md"));
+    QVERIFY(file.isValid());
+    QSignalSpy activated(explorer_.get(), &ExplorerWidget::fileActivated);
+    QTest::mouseClick(explorer_->view()->viewport(), Qt::RightButton, Qt::NoModifier,
+                      explorer_->view()->visualRect(file).center());
+    QCOMPARE(activated.count(), 0);
 }
 
 QTEST_MAIN(TestExplorerWidget)

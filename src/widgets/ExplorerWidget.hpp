@@ -8,8 +8,12 @@
 #include <QString>
 #include <QWidget>
 
+#include <memory>
+
 class QFileSystemModel;
+class QMenu;
 class QModelIndex;
+class QPoint;
 class QTreeView;
 
 namespace trimark::widgets {
@@ -56,13 +60,32 @@ public:
     [[nodiscard]] QFileSystemModel* fileSystemModel() const noexcept;
     [[nodiscard]] MarkdownFileFilterProxy* proxyModel() const noexcept;
 
+    /**
+     * @brief Target folder of a context-menu request at @p viewportPos.
+     *
+     * Returns the folder under the position, the folder of a file under it, or
+     * the opened root when no row is hit; empty when no folder is open.
+     */
+    [[nodiscard]] QString folderAt(const QPoint& viewportPos) const;
+
+    /**
+     * @brief Builds the explorer context menu for @p viewportPos.
+     *
+     * Contains the "New Markdown File…" entry, which emits
+     * newFileRequested(folder) with the folder captured at build time. Returns
+     * nullptr when no folder is open. The caller owns the menu.
+     */
+    [[nodiscard]] std::unique_ptr<QMenu> createContextMenu(const QPoint& viewportPos);
+
 Q_SIGNALS:
     void fileActivated(const QString& path);
+    void newFileRequested(const QString& folder);
 
 private:
     void activateIndex(const QModelIndex& proxyIndex);
     void selectPath(const QString& path);
     void resolvePendingSelection();
+    void showContextMenu(const QPoint& viewportPos);
 
     QFileSystemModel* model_;
     MarkdownFileFilterProxy* proxy_;
