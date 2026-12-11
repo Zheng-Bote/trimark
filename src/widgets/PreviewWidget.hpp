@@ -5,6 +5,7 @@
  */
 #pragma once
 
+#include "core/ColourScheme.hpp"
 #include "core/RenderPipeline.hpp"
 #include "core/Theme.hpp"
 #include "core/extensions/IPreviewAssetProvider.hpp"
@@ -14,6 +15,7 @@
 #include <QString>
 #include <QStringList>
 #include <QUrl>
+#include <QVariantMap>
 #include <QWebEngineProfile>
 #include <QWidget>
 
@@ -59,6 +61,14 @@ public:
 
     /** @brief Applies @p theme without reloading the page. */
     void applyTheme(core::Theme theme);
+
+    /**
+     * @brief Applies custom colours without re-rendering the document.
+     *
+     * An empty choice restores the theme colours. A partially set choice takes
+     * the missing colour from the current theme, then derives the whole palette.
+     */
+    void setCustomColours(const core::CustomColours& colours);
 
     /** @brief Sets the preview font size, applied without re-rendering. */
     void setFontSize(int pixels);
@@ -107,6 +117,8 @@ private:
     void ensureBridge();
     void createBridge();
     void publishBridgeState();
+    /** @brief Recomputes the page background and the published colour map. */
+    void publishColours();
 
     QWebEngineView* view_;
     QWebEngineProfile* profile_;
@@ -124,6 +136,10 @@ private:
     // bridge hands the page the current values again (bridge invariant).
     int fontSize_;
     bool showFrontmatter_;
+    core::CustomColours customColours_;
+    // Published to the page only as validated #rrggbb strings; empty means the
+    // theme colours and removes the custom class in preview.js.
+    QVariantMap colourMap_;
     // Newest scroll request; the page scrolls only for a sequence it has not
     // seen yet, so a re-created bridge does not scroll on its own.
     int scrollSeq_{0};

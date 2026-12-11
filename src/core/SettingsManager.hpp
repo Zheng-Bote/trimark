@@ -5,6 +5,7 @@
  */
 #pragma once
 
+#include "core/ColourScheme.hpp"
 #include "core/LayoutState.hpp"
 #include "core/Theme.hpp"
 
@@ -83,6 +84,15 @@ public:
     /** @brief Tab of the Explorer panel, default and fallback Files. */
     [[nodiscard]] SidePanelTab sidePanelTab() const;
     void setSidePanelTab(SidePanelTab tab);
+
+    /**
+     * @brief The stored custom colours of @p target.
+     *
+     * An unset colour stays unset; a stored value that is not a valid opaque
+     * `#RRGGBB` is ignored and counts as unset.
+     */
+    [[nodiscard]] CustomColours customColours(ColourTarget target) const;
+    void setCustomColours(ColourTarget target, const CustomColours& colours);
 
     /** @brief Flushes pending writes to the backend. */
     void sync();

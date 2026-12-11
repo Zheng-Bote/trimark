@@ -2,9 +2,10 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * TriMark preview page script. It reads the document body, styles, scripts,
- * font size, front matter visibility and scroll target once from the read-only
- * QWebChannel bridge ("trimark"), then follows their notify signals and keeps
- * the scroll position when the body is replaced or the font size changes.
+ * font size, front matter visibility, custom colours and scroll target once
+ * from the read-only QWebChannel bridge ("trimark"), then follows their notify
+ * signals and keeps the scroll position when the body is replaced or the font
+ * size changes.
  */
 (function () {
   "use strict";
@@ -24,6 +25,16 @@
   var lastFrontmatter = null;
   var fontSizeProperty = "--trimark-font-size";
   var hideFrontmatterClass = "trimark-hide-frontmatter";
+  var customColoursClass = "trimark-custom-colours";
+  var colourProperties = {
+    background: "--trimark-c-background",
+    text: "--trimark-c-text",
+    link: "--trimark-c-link",
+    codeBackground: "--trimark-c-code-bg",
+    codeText: "--trimark-c-code-text",
+    border: "--trimark-c-border",
+    muted: "--trimark-c-muted"
+  };
 
   function article() {
     return document.getElementById("content");
@@ -100,6 +111,47 @@
     }
     lastFrontmatter = visible;
     element.classList.toggle(hideFrontmatterClass, !visible);
+  }
+
+  function isValidHexColour(value) {
+    return typeof value === "string" && /^#[0-9a-f]{6}$/.test(value);
+  }
+
+  function clearCustomColours() {
+    var root = document.documentElement;
+    Object.keys(colourProperties).forEach(function (key) {
+      root.style.removeProperty(colourProperties[key]);
+    });
+    root.style.removeProperty("--trimark-c-scheme");
+    root.classList.remove(customColoursClass);
+  }
+
+  // Defence in depth: C++ sends only validated #rrggbb strings, but the page
+  // checks every value again. An invalid map is treated as empty, so the theme
+  // colours stay in place and no user text ever reaches CSS.
+  function applyCustomColours(colours) {
+    var root = document.documentElement;
+    if (!colours || typeof colours !== "object") {
+      clearCustomColours();
+      return;
+    }
+    var values = {};
+    var valid = Object.keys(colourProperties).every(function (key) {
+      if (!isValidHexColour(colours[key])) {
+        return false;
+      }
+      values[key] = colours[key];
+      return true;
+    });
+    if (!valid || (colours.scheme !== "light" && colours.scheme !== "dark")) {
+      clearCustomColours();
+      return;
+    }
+    Object.keys(colourProperties).forEach(function (key) {
+      root.style.setProperty(colourProperties[key], values[key]);
+    });
+    root.style.setProperty("--trimark-c-scheme", colours.scheme);
+    root.classList.add(customColoursClass);
   }
 
   // The id comes from C++ and is looked up with getElementById only, never as
@@ -199,6 +251,7 @@
       applyScripts(bridge.scripts);
       applyFontSize(bridge.fontSize);
       applyFrontmatter(bridge.showFrontmatter);
+      applyCustomColours(bridge.colours);
       lastScrollSeq =
         bridge.scrollTarget && typeof bridge.scrollTarget.seq === "number"
           ? bridge.scrollTarget.seq
@@ -217,6 +270,9 @@
       });
       bridge.showFrontmatterChanged.connect(function (show) {
         applyFrontmatter(show);
+      });
+      bridge.coloursChanged.connect(function (colours) {
+        applyCustomColours(colours);
       });
       bridge.scrollTargetChanged.connect(applyScrollTarget);
     });

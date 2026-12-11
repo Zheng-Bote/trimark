@@ -5,6 +5,8 @@
  */
 #include "widgets/SourceEditorWidget.hpp"
 
+#include <QApplication>
+#include <QColor>
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
 #include <QDropEvent>
@@ -68,14 +70,13 @@ SourceEditorWidget::SourceEditorWidget(QWidget* parent)
     layout->addWidget(editor_);
 
     setAcceptDrops(true);
+    editor_->installEventFilter(this);
     editor_->viewport()->installEventFilter(this);
 
     connect(editor_, &QPlainTextEdit::textChanged, this, [this] {
         Q_EMIT textEdited(editor_->toPlainText());
     });
 }
-
-SourceEditorWidget::~SourceEditorWidget() = default;
 
 void SourceEditorWidget::setText(const QString& text)
 {
@@ -119,9 +120,76 @@ bool SourceEditorWidget::isReadOnly() const
     return editor_->isReadOnly();
 }
 
+void SourceEditorWidget::setCustomColours(const core::CustomColours& colours)
+{
+    customColours_ = colours;
+    applyCustomColours();
+}
+
+void SourceEditorWidget::applyCustomColours()
+{
+    if (customColours_.isEmpty()) {
+        // A default palette clears the explicit palette, so the editor inherits
+        // again and follows later system palette changes on its own.
+        editor_->setPalette(QPalette());
+        return;
+    }
+
+    const QPalette inherited = inheritedPalette();
+    const QColor background = customColours_.background.value_or(inherited.color(QPalette::Base));
+    const QColor text = customColours_.text.value_or(inherited.color(QPalette::Text));
+    const core::EditorPalette palette = core::deriveEditorPalette(background, text);
+
+    // Only the four roles are set; everything else keeps coming from the
+    // inherited palette.
+    QPalette applied;
+    for (const QPalette::ColorGroup group : {QPalette::Active, QPalette::Inactive}) {
+        applied.setColor(group, QPalette::Base, palette.background);
+        applied.setColor(group, QPalette::Text, palette.text);
+        applied.setColor(group, QPalette::Highlight, palette.selectionBackground);
+        applied.setColor(group, QPalette::HighlightedText, palette.selectionText);
+    }
+    editor_->setPalette(applied);
+}
+
+void SourceEditorWidget::reapplyCustomColoursIfActive()
+{
+    // While custom colours are active the editor owns an explicit palette, so
+    // a system switch has to be applied here; a partially set choice takes the
+    // new default for its missing colour.
+    if (customColours_.isEmpty()) {
+        return;
+    }
+    applyCustomColours();
+}
+
+QPalette SourceEditorWidget::inheritedPalette() const
+{
+    // Asking the editor itself would return the custom colours. The class
+    // default is what the editor falls back to once no explicit palette is set.
+    return QApplication::palette(editor_);
+}
+
 QPlainTextEdit* SourceEditorWidget::editor() const noexcept
 {
     return editor_;
+}
+
+QPalette SourceEditorWidget::defaultPalette() const
+{
+    return inheritedPalette();
+}
+
+void SourceEditorWidget::changeEvent(QEvent* event)
+{
+    QWidget::changeEvent(event);
+    if (event->type() == QEvent::PaletteChange) {
+        // The wrapper has no explicit palette, so QApplication::setPalette (a
+        // system light/dark switch) reaches it as PaletteChange after the new
+        // palette has been propagated. The missing default of a partial choice
+        // is therefore up to date when it is re-applied.
+        reapplyCustomColoursIfActive();
+    }
 }
 
 void SourceEditorWidget::handleUrlDrop(const QList<QUrl>& urls)
@@ -131,7 +199,7 @@ void SourceEditorWidget::handleUrlDrop(const QList<QUrl>& urls)
 
 bool SourceEditorWidget::eventFilter(QObject* watched, QEvent* event)
 {
-    if (watched != editor_->viewport()) {
+    if (watched != editor_ && watched != editor_->viewport()) {
         return QWidget::eventFilter(watched, event);
     }
     switch (event->type()) {

@@ -21,7 +21,7 @@ direction: right
 app: "TriMark process (trusted)" {
   class: layer
   direction: down
-  bridge: "PreviewBridge\nread-only properties:\nhtml, styles, scripts,\nfontSize, showFrontmatter,\nscrollTarget" {class: internal}
+  bridge: "PreviewBridge\nread-only properties:\nhtml, styles, scripts,\nfontSize, showFrontmatter,\nscrollTarget, colours\n(validated #rrggbb + scheme)" {class: internal}
   scheme: "PreviewSchemeHandler\ntrimark://app = bundled assets\n(shell, preview.js/css, theme & page CSS)\ntrimark://doc = guarded files" {class: internal}
   respol: "ResourcePolicy\nimages only, inside the\ndocument's directory" {class: internal}
   page: "PreviewPage\nacceptNavigationRequest\n(in-page links -> scrollTarget)" {class: internal}
@@ -42,7 +42,7 @@ files: "Document directory\n(images)" {class: data}
 browser: "System browser" {class: external}
 remote: "Remote URLs" {class: external}
 
-web.content -> app.bridge: "reads via QWebChannel"
+web.content -> app.bridge: "reads via QWebChannel\n(preview.js re-validates colours)"
 web.content -> app.scheme: "requests trimark:// URLs"
 app.respol -> files: "reads permitted images"
 web.content -> app.page: "link clicks, new windows"

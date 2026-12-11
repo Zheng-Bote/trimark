@@ -8,6 +8,7 @@
 #include "widgets/PreviewWidget.hpp"
 
 #include "TestFiles.hpp"
+#include "core/ColourScheme.hpp"
 #include "core/RenderPipeline.hpp"
 #include "core/extensions/ExtensionRegistry.hpp"
 #include "extensions/FrontmatterExtension.hpp"
@@ -48,6 +49,11 @@
 #include <optional>
 #include <vector>
 
+using trimark::core::contrastRatio;
+using trimark::core::CustomColours;
+using trimark::core::derivePreviewPalette;
+using trimark::core::parseHexColour;
+using trimark::core::PreviewPalette;
 using trimark::core::RenderResult;
 using trimark::core::Theme;
 using trimark::ext::PreviewAsset;
@@ -225,6 +231,15 @@ public:
     return QStringLiteral("String(window.scrollY || 0)");
 }
 
+/** @brief CSS `rgb(r, g, b)` form of an opaque colour. */
+[[nodiscard]] QString rgbText(const QColor& colour)
+{
+    return QStringLiteral("rgb(%1, %2, %3)")
+        .arg(colour.red())
+        .arg(colour.green())
+        .arg(colour.blue());
+}
+
 } // namespace
 
 class TestPreviewWidget : public QObject {
@@ -257,6 +272,13 @@ private Q_SLOTS:
     void centresTheColumnWithTheConfiguredFontSize();
     void fontSizeChangesKeepTheScrollPositionWithoutRendering();
     void pageBackgroundFollowsTheTheme();
+    void customPreviewColoursApplyWithoutRendering();
+    void partialPreviewColoursFollowTheTheme();
+    void derivedPreviewColoursMatchThePublishedPalette();
+    void customColoursOverrideTheThemeOwnColours();
+    void resettingPreviewColoursRestoresTheTheme();
+    void invalidColourMapLeavesThemeColours();
+    void lightCustomColoursOnTheDarkThemeFollowTheCustomPalette();
     void cspStaysIdenticalAndTheNewBridgePropertiesAreReadOnly();
 
 private:
@@ -1089,8 +1111,381 @@ void TestPreviewWidget::pageBackgroundFollowsTheTheme()
                  QStringLiteral("rgb(209, 217, 224)"));
 }
 
-// preview-polish AC-6: the Content-Security-Policy is byte-identical and the
-// new bridge properties are read-only, with no setter exposed to the page.
+// custom-colours AC-2 AC-5 AC-10: setting the preview colours reaches the open
+// page without a new contentChanged, keeps the scroll position, paints the
+// whole page including scrollbar scheme, and publishes only #rrggbb strings.
+void TestPreviewWidget::customPreviewColoursApplyWithoutRendering()
+{
+    widget_->setAssetProviders({std::make_shared<trimark::extensions::GithubThemeAssets>()});
+    widget_->applyTheme(Theme::Light);
+    widget_->setContent(renderResult(longHtml(QStringLiteral("first"), 300)));
+    widget_->resize(900, 700);
+    widget_->show();
+
+    const auto computed = [this](const QString& selector, const QString& property) {
+        return evalJs(widget_->page(), styleScript(selector, property)).toString();
+    };
+    const auto backgroundColor = [&computed](const QString& selector) {
+        return computed(selector, QStringLiteral("background-color"));
+    };
+    QTRY_COMPARE_WITH_TIMEOUT(backgroundColor(QStringLiteral("html")),
+                              rgbText(QColor(Qt::white)), kShellTimeout);
+
+    // The body arrives through the channel handshake and its replaced layout
+    // settles over the next frames; wait for two frames before measuring.
+    static_cast<void>(evalJs(
+        widget_->page(),
+        QStringLiteral("window.__settled=0;requestAnimationFrame(function(){"
+                       "requestAnimationFrame(function(){window.__settled=1;});});0")));
+    QTRY_COMPARE(evalJs(widget_->page(), QStringLiteral("String(window.__settled)")).toString(),
+                 QStringLiteral("1"));
+    QTRY_VERIFY(evalJs(widget_->page(),
+                       QStringLiteral("window.scrollTo(0, 600); String(window.scrollY)"))
+                    .toInt()
+                > 0);
+    const double before = evalJs(widget_->page(), scrollRatioScript()).toDouble();
+    QVERIFY(before > 0.0);
+
+    const QColor background(0x00, 0x00, 0x00);
+    const QColor text(0x00, 0xff, 0x00);
+    CustomColours colours;
+    colours.background = background;
+    colours.text = text;
+
+    QSignalSpy contentSpy(widget_->bridge(), &PreviewBridge::contentChanged);
+    QSignalSpy coloursSpy(widget_->bridge(), &PreviewBridge::coloursChanged);
+    widget_->setCustomColours(colours);
+
+    QTRY_COMPARE(computed(QStringLiteral("#content"), QStringLiteral("color")), rgbText(text));
+    QTRY_COMPARE(backgroundColor(QStringLiteral("#content")), rgbText(background));
+    QTRY_COMPARE(backgroundColor(QStringLiteral("html")), rgbText(background));
+    QTRY_COMPARE(backgroundColor(QStringLiteral("body")), rgbText(background));
+    QTRY_COMPARE(computed(QStringLiteral(":root"), QStringLiteral("color-scheme")).trimmed(),
+                 QStringLiteral("dark"));
+    // Set by setBackgroundColor before the stylesheet applies: no white frame.
+    QCOMPARE(widget_->page()->backgroundColor(), background);
+
+    QCOMPARE(contentSpy.count(), 0);
+    QCOMPARE(coloursSpy.count(), 1);
+
+    const QVariantMap published = widget_->bridge()->property("colours").toMap();
+    QCOMPARE(published.value(QStringLiteral("background")).toString(),
+             QStringLiteral("#000000"));
+    QCOMPARE(published.value(QStringLiteral("text")).toString(), QStringLiteral("#00ff00"));
+    QCOMPARE(published.value(QStringLiteral("scheme")).toString(), QStringLiteral("dark"));
+    static const QRegularExpression kHexPattern(QStringLiteral("^#[0-9a-f]{6}$"));
+    for (auto entry = published.constBegin(); entry != published.constEnd(); ++entry) {
+        if (entry.key() == QStringLiteral("scheme")) {
+            continue;
+        }
+        QVERIFY2(kHexPattern.match(entry.value().toString()).hasMatch(), qPrintable(entry.key()));
+    }
+
+    const auto keepsRatio = [this, before]() {
+        const double after = evalJs(widget_->page(), scrollRatioScript()).toDouble();
+        return std::abs(after - before) <= 0.02;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(keepsRatio(), 10000);
+}
+
+// custom-colours AC-3: when only one colour is set, the other stays the current
+// theme default, also across a light/dark switch, while the custom colour wins.
+void TestPreviewWidget::partialPreviewColoursFollowTheTheme()
+{
+    const QColor background(0x00, 0x00, 0x00);
+    CustomColours colours;
+    colours.background = background;
+
+    widget_->applyTheme(Theme::Light);
+    widget_->setCustomColours(colours);
+    widget_->setContent(renderResult(QStringLiteral("<p>text</p>")));
+    widget_->resize(900, 700);
+    widget_->show();
+
+    const auto computed = [this](const QString& selector, const QString& property) {
+        return evalJs(widget_->page(), styleScript(selector, property)).toString();
+    };
+    QTRY_COMPARE(computed(QStringLiteral("#content"), QStringLiteral("color")),
+                 rgbText(QColor(0x1f, 0x23, 0x28)));
+    QTRY_COMPARE(computed(QStringLiteral("#content"), QStringLiteral("background-color")),
+                 rgbText(background));
+    QCOMPARE(widget_->bridge()->property("colours").toMap().value(QStringLiteral("scheme")).toString(),
+             QStringLiteral("dark"));
+
+    widget_->applyTheme(Theme::Dark);
+    QTRY_COMPARE(computed(QStringLiteral("#content"), QStringLiteral("color")),
+                 rgbText(QColor(0xf0, 0xf6, 0xfc)));
+    QTRY_COMPARE(computed(QStringLiteral("#content"), QStringLiteral("background-color")),
+                 rgbText(background));
+}
+
+// custom-colours AC-4: the colours the page computes for links, code, borders,
+// block quotes and headings equal the palette published by the bridge.
+void TestPreviewWidget::derivedPreviewColoursMatchThePublishedPalette()
+{
+    const QColor background(0x10, 0x20, 0x30);
+    const QColor text(0xe0, 0xe0, 0xe0);
+    CustomColours colours;
+    colours.background = background;
+    colours.text = text;
+
+    widget_->applyTheme(Theme::Dark);
+    widget_->setCustomColours(colours);
+    widget_->setContent(renderResult(QStringLiteral(
+        "<p><a href=\"#link\">link</a> <code>inline</code></p>"
+        "<pre><code>block</code></pre>"
+        "<table><thead><tr><th>head</th></tr></thead>"
+        "<tbody><tr><td>cell</td></tr></tbody></table>"
+        "<blockquote><p>quote</p></blockquote><h2>Heading</h2>")));
+    widget_->resize(900, 700);
+    widget_->show();
+
+    const PreviewPalette palette = derivePreviewPalette(background, text);
+    const auto computed = [this](const QString& selector, const QString& property) {
+        return evalJs(widget_->page(), styleScript(selector, property)).toString();
+    };
+
+    QTRY_COMPARE(computed(QStringLiteral("#content a"), QStringLiteral("color")),
+                 rgbText(palette.link));
+    QTRY_COMPARE(computed(QStringLiteral("#content a"), QStringLiteral("text-decoration-line")),
+                 QStringLiteral("underline"));
+    QTRY_COMPARE(computed(QStringLiteral("#content code"), QStringLiteral("background-color")),
+                 rgbText(palette.codeBackground));
+    QTRY_COMPARE(computed(QStringLiteral("#content code"), QStringLiteral("color")),
+                 rgbText(palette.codeText));
+    QTRY_COMPARE(computed(QStringLiteral("#content table th"),
+                          QStringLiteral("border-top-color")),
+                 rgbText(palette.border));
+    QTRY_COMPARE(computed(QStringLiteral("#content blockquote"), QStringLiteral("color")),
+                 rgbText(palette.muted));
+    QTRY_COMPARE(computed(QStringLiteral("#content h2"),
+                          QStringLiteral("border-bottom-color")),
+                 rgbText(palette.border));
+}
+
+// custom-colours AC-4 AC-3: the colours the theme sheets set themselves (table
+// rows and their zebra stripes, h6, kbd, footnote text) follow the custom
+// palette, even when the custom scheme is the opposite of the theme, and every
+// row keeps its text readable.
+void TestPreviewWidget::customColoursOverrideTheThemeOwnColours()
+{
+    const QColor background(0x00, 0x00, 0x00);
+    const QColor text(0x00, 0xff, 0x00);
+    CustomColours colours;
+    colours.background = background;
+    colours.text = text;
+
+    widget_->setAssetProviders({std::make_shared<trimark::extensions::GithubThemeAssets>()});
+    widget_->applyTheme(Theme::Light);
+    widget_->setCustomColours(colours);
+    widget_->setContent(renderResult(QStringLiteral(
+        "<h6>Level six</h6>"
+        "<table><tbody>"
+        "<tr><td>one</td></tr>"
+        "<tr><td>two</td></tr>"
+        "<tr><td>three</td></tr>"
+        "</tbody></table>"
+        "<p><kbd>Ctrl</kbd> plus a note<sup><a href=\"#fn1\" id=\"fnref1\">1</a></sup></p>"
+        "<section class=\"footnotes\" data-footnotes=\"true\"><ol>"
+        "<li id=\"fn1\"><p>footnote text <a href=\"#fnref1\">back</a></p></li>"
+        "</ol></section>")));
+    widget_->resize(900, 700);
+    widget_->show();
+
+    // The page must show exactly the palette the bridge publishes.
+    const QVariantMap published = widget_->bridge()->property("colours").toMap();
+    const auto publishedColour = [&published](const QString& key) {
+        return parseHexColour(published.value(key).toString()).value_or(QColor());
+    };
+    const QColor paletteBackground = publishedColour(QStringLiteral("background"));
+    const QColor paletteText = publishedColour(QStringLiteral("text"));
+    const QColor codeBackground = publishedColour(QStringLiteral("codeBackground"));
+    const QColor codeText = publishedColour(QStringLiteral("codeText"));
+    const QColor border = publishedColour(QStringLiteral("border"));
+    const QColor muted = publishedColour(QStringLiteral("muted"));
+    QVERIFY(paletteBackground.isValid());
+    QVERIFY(paletteText.isValid());
+    QVERIFY(codeBackground.isValid());
+    QVERIFY(codeText.isValid());
+    QVERIFY(border.isValid());
+    QVERIFY(muted.isValid());
+
+    const auto computed = [this](const QString& selector, const QString& property) {
+        return evalJs(widget_->page(), styleScript(selector, property)).toString();
+    };
+    const QString oddRow = QStringLiteral("#content table tbody tr:nth-child(1)");
+    const QString evenRow = QStringLiteral("#content table tbody tr:nth-child(2)");
+    const QString cell = QStringLiteral(" td");
+
+    QTRY_COMPARE(computed(oddRow, QStringLiteral("background-color")), rgbText(paletteBackground));
+    QTRY_COMPARE(computed(evenRow, QStringLiteral("background-color")), rgbText(codeBackground));
+    QTRY_COMPARE(computed(oddRow + cell, QStringLiteral("color")), rgbText(paletteText));
+    QTRY_COMPARE(computed(evenRow + cell, QStringLiteral("color")), rgbText(codeText));
+    QTRY_COMPARE(computed(QStringLiteral("#content h6"), QStringLiteral("color")),
+                 rgbText(muted));
+    QTRY_COMPARE(computed(QStringLiteral("#content kbd"), QStringLiteral("color")),
+                 rgbText(codeText));
+    QTRY_COMPARE(computed(QStringLiteral("#content kbd"), QStringLiteral("background-color")),
+                 rgbText(codeBackground));
+    QTRY_COMPARE(computed(QStringLiteral("#content kbd"), QStringLiteral("border-top-color")),
+                 rgbText(border));
+    QTRY_VERIFY(computed(QStringLiteral("#content kbd"), QStringLiteral("box-shadow"))
+                    .contains(rgbText(border)));
+    QTRY_COMPARE(computed(QStringLiteral("#content .footnotes"), QStringLiteral("color")),
+                 rgbText(muted));
+
+    // Both row kinds keep their text readable against their own background.
+    const auto parseRgb = [](const QString& value) {
+        static const QRegularExpression pattern(
+            QStringLiteral("^rgb\\((\\d+), (\\d+), (\\d+)\\)$"));
+        const QRegularExpressionMatch match = pattern.match(value.trimmed());
+        if (!match.hasMatch()) {
+            return QColor();
+        }
+        return QColor(match.captured(1).toInt(), match.captured(2).toInt(),
+                      match.captured(3).toInt());
+    };
+    for (const QString& row : {oddRow, evenRow}) {
+        const QColor rowBackground = parseRgb(computed(row, QStringLiteral("background-color")));
+        const QColor rowText = parseRgb(computed(row + cell, QStringLiteral("color")));
+        QVERIFY2(rowBackground.isValid(), qPrintable(row));
+        QVERIFY2(rowText.isValid(), qPrintable(row));
+        QVERIFY2(contrastRatio(rowText, rowBackground) >= 4.5, qPrintable(row));
+    }
+}
+
+// custom-colours AC-7: an empty choice removes the custom class and the page
+// returns to the theme colours, without re-rendering.
+void TestPreviewWidget::resettingPreviewColoursRestoresTheTheme()
+{
+    widget_->setAssetProviders({std::make_shared<trimark::extensions::GithubThemeAssets>()});
+    widget_->applyTheme(Theme::Light);
+    widget_->setContent(renderResult(QStringLiteral("<p>text</p>")));
+    widget_->resize(900, 700);
+    widget_->show();
+
+    CustomColours colours;
+    colours.background = QColor(0x00, 0x00, 0x00);
+    colours.text = QColor(0x00, 0xff, 0x00);
+    widget_->setCustomColours(colours);
+
+    const auto classScript =
+        QStringLiteral("document.documentElement.classList.contains('trimark-custom-colours')");
+    QTRY_VERIFY(evalJs(widget_->page(), classScript).toBool());
+
+    QSignalSpy contentSpy(widget_->bridge(), &PreviewBridge::contentChanged);
+    QSignalSpy coloursSpy(widget_->bridge(), &PreviewBridge::coloursChanged);
+    widget_->setCustomColours(CustomColours{});
+
+    QTRY_VERIFY(!evalJs(widget_->page(), classScript).toBool());
+    QTRY_COMPARE(evalJs(widget_->page(),
+                        styleScript(QStringLiteral("html"), QStringLiteral("background-color")))
+                     .toString(),
+                 rgbText(QColor(Qt::white)));
+    QTRY_COMPARE(evalJs(widget_->page(),
+                        styleScript(QStringLiteral(":root"), QStringLiteral("color-scheme")))
+                     .toString()
+                     .trimmed(),
+                 QStringLiteral("light"));
+    QCOMPARE(widget_->page()->backgroundColor(), QColor(0xff, 0xff, 0xff));
+    QVERIFY(widget_->bridge()->property("colours").toMap().isEmpty());
+    QCOMPARE(contentSpy.count(), 0);
+    QCOMPARE(coloursSpy.count(), 1);
+}
+
+// custom-colours AC-10: an invalid colour map is treated as empty by the page,
+// so a stored value such as `red;} body{display:none` never changes the CSS.
+void TestPreviewWidget::invalidColourMapLeavesThemeColours()
+{
+    widget_->setAssetProviders({std::make_shared<trimark::extensions::GithubThemeAssets>()});
+    widget_->applyTheme(Theme::Light);
+    widget_->setContent(renderResult(QStringLiteral("<p>text</p>")));
+    widget_->resize(900, 700);
+    widget_->show();
+
+    CustomColours colours;
+    colours.background = QColor(0x00, 0x00, 0x00);
+    colours.text = QColor(0x00, 0xff, 0x00);
+    widget_->setCustomColours(colours);
+
+    const auto classScript =
+        QStringLiteral("document.documentElement.classList.contains('trimark-custom-colours')");
+    QTRY_VERIFY(evalJs(widget_->page(), classScript).toBool());
+
+    // Keep the valid map, so the scheme check below runs against a map that is
+    // known to activate the class on its own.
+    const QVariantMap validMap = widget_->bridge()->property("colours").toMap();
+
+    QVariantMap invalid = validMap;
+    invalid.insert(QStringLiteral("background"), QStringLiteral("red;} body{display:none"));
+    widget_->bridge()->setColours(invalid);
+
+    QTRY_VERIFY(!evalJs(widget_->page(), classScript).toBool());
+    QTRY_COMPARE(evalJs(widget_->page(),
+                        styleScript(QStringLiteral("html"), QStringLiteral("background-color")))
+                     .toString(),
+                 rgbText(QColor(Qt::white)));
+
+    // Activate the valid map again, then change only the scheme: the whole map
+    // is rejected, so the class has to disappear although every colour is valid.
+    widget_->setCustomColours(colours);
+    QTRY_VERIFY(evalJs(widget_->page(), classScript).toBool());
+
+    QVariantMap invalidScheme = validMap;
+    invalidScheme.insert(QStringLiteral("scheme"), QStringLiteral("sepia"));
+    widget_->bridge()->setColours(invalidScheme);
+
+    QTRY_VERIFY(!evalJs(widget_->page(), classScript).toBool());
+}
+
+// custom-colours AC-3 AC-5: light custom colours on the dark GitHub theme also
+// override the colour-scheme and the footnote separator the theme sheets set
+// themselves, so scrollbars, form controls and footnotes inside the content
+// follow the custom palette.
+void TestPreviewWidget::lightCustomColoursOnTheDarkThemeFollowTheCustomPalette()
+{
+    const QColor background(0xff, 0xff, 0xff);
+    const QColor text(0x00, 0x00, 0x00);
+    CustomColours colours;
+    colours.background = background;
+    colours.text = text;
+
+    widget_->setAssetProviders({std::make_shared<trimark::extensions::GithubThemeAssets>()});
+    widget_->applyTheme(Theme::Dark);
+    widget_->setCustomColours(colours);
+    widget_->setContent(renderResult(QStringLiteral(
+        "<p>text<sup><a href=\"#fn1\" id=\"fnref1\">1</a></sup></p>"
+        "<section class=\"footnotes\" data-footnotes=\"true\"><ol>"
+        "<li id=\"fn1\"><p>footnote text <a href=\"#fnref1\">back</a></p></li>"
+        "</ol></section>")));
+    widget_->resize(900, 700);
+    widget_->show();
+
+    const QVariantMap published = widget_->bridge()->property("colours").toMap();
+    const QColor border =
+        parseHexColour(published.value(QStringLiteral("border")).toString()).value_or(QColor());
+    QVERIFY(border.isValid());
+    QCOMPARE(published.value(QStringLiteral("scheme")).toString(), QStringLiteral("light"));
+
+    const auto computed = [this](const QString& selector, const QString& property) {
+        return evalJs(widget_->page(), styleScript(selector, property)).toString();
+    };
+    QTRY_COMPARE(computed(QStringLiteral("#content"), QStringLiteral("background-color")),
+                 rgbText(background));
+    QTRY_COMPARE(computed(QStringLiteral("#content"), QStringLiteral("color")), rgbText(text));
+    // github-markdown-dark.css sets color-scheme on .markdown-body itself; the
+    // custom block has to override it, not only the one on <html>.
+    QTRY_COMPARE(computed(QStringLiteral("#content"), QStringLiteral("color-scheme")).trimmed(),
+                 QStringLiteral("light"));
+    // The dark sheet's footnote separator keeps its own grey unless overridden.
+    QTRY_COMPARE(computed(QStringLiteral("#content .footnotes"),
+                          QStringLiteral("border-top-color")),
+                 rgbText(border));
+}
+
+// preview-polish AC-6, custom-colours AC-10: the Content-Security-Policy is
+// byte-identical and the new bridge properties are read-only, with no setter
+// exposed to the page.
 void TestPreviewWidget::cspStaysIdenticalAndTheNewBridgePropertiesAreReadOnly()
 {
     QFile shell(QStringLiteral(":/preview/shell.html"));
@@ -1104,7 +1499,7 @@ void TestPreviewWidget::cspStaysIdenticalAndTheNewBridgePropertiesAreReadOnly()
 
     const QMetaObject* meta = widget_->bridge()->metaObject();
     for (const char* name :
-         {"html", "styles", "scripts", "fontSize", "showFrontmatter", "scrollTarget"}) {
+         {"html", "styles", "scripts", "fontSize", "showFrontmatter", "scrollTarget", "colours"}) {
         const int index = meta->indexOfProperty(name);
         QVERIFY2(index >= 0, name);
         const QMetaProperty property = meta->property(index);
@@ -1126,6 +1521,10 @@ void TestPreviewWidget::cspStaysIdenticalAndTheNewBridgePropertiesAreReadOnly()
     QCOMPARE(scrollTarget.typeName(), QByteArrayLiteral("QVariantMap"));
     QCOMPARE(scrollTarget.notifySignal().name(), QByteArrayLiteral("scrollTargetChanged"));
 
+    const QMetaProperty colours = meta->property(meta->indexOfProperty("colours"));
+    QCOMPARE(colours.typeName(), QByteArrayLiteral("QVariantMap"));
+    QCOMPARE(colours.notifySignal().name(), QByteArrayLiteral("coloursChanged"));
+
     QStringList signals;
     for (int index = meta->methodOffset(); index < meta->methodCount(); ++index) {
         const QMetaMethod method = meta->method(index);
@@ -1137,9 +1536,10 @@ void TestPreviewWidget::cspStaysIdenticalAndTheNewBridgePropertiesAreReadOnly()
         }
     }
     signals.sort();
-    QStringList expected{QStringLiteral("contentChanged"), QStringLiteral("fontSizeChanged"),
-                         QStringLiteral("scrollTargetChanged"), QStringLiteral("scriptsChanged"),
-                         QStringLiteral("showFrontmatterChanged"), QStringLiteral("stylesChanged")};
+    QStringList expected{QStringLiteral("coloursChanged"), QStringLiteral("contentChanged"),
+                         QStringLiteral("fontSizeChanged"), QStringLiteral("scrollTargetChanged"),
+                         QStringLiteral("scriptsChanged"), QStringLiteral("showFrontmatterChanged"),
+                         QStringLiteral("stylesChanged")};
     expected.sort();
     QCOMPARE(signals, expected);
 

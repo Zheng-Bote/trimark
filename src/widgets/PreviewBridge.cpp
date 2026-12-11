@@ -44,6 +44,11 @@ QVariantMap PreviewBridge::scrollTarget() const
     return scrollTarget_;
 }
 
+QVariantMap PreviewBridge::colours() const
+{
+    return colours_;
+}
+
 void PreviewBridge::setHtml(const QString& html)
 {
     if (html_ == html) {
@@ -87,6 +92,15 @@ void PreviewBridge::setShowFrontmatter(bool show)
     }
     showFrontmatter_ = show;
     Q_EMIT showFrontmatterChanged(showFrontmatter_);
+}
+
+void PreviewBridge::setColours(const QVariantMap& colours)
+{
+    if (colours_ == colours) {
+        return;
+    }
+    colours_ = colours;
+    Q_EMIT coloursChanged(colours_);
 }
 
 void PreviewBridge::setScrollTarget(int seq, const QString& anchorId)

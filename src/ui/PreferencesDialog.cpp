@@ -7,12 +7,16 @@
 
 #include "core/SettingsManager.hpp"
 
+#include <QColorDialog>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QIcon>
 #include <QLabel>
+#include <QPixmap>
+#include <QPushButton>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QVBoxLayout>
@@ -132,6 +136,13 @@ void PreferencesDialog::createUi(core::ThemePreference theme)
             [this] { Q_EMIT frontmatterDisplayChanged(frontmatterDisplay()); });
 
     form->addRow(previewGroup);
+
+    auto* coloursGroup = new QGroupBox(tr("Colours"), this);
+    coloursGroup->setObjectName(QStringLiteral("coloursGroup"));
+    auto* coloursLayout = new QVBoxLayout(coloursGroup);
+    createColourGroup(core::ColourTarget::Preview, coloursGroup, coloursLayout);
+    createColourGroup(core::ColourTarget::Editor, coloursGroup, coloursLayout);
+    form->addRow(coloursGroup);
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::close);
@@ -265,6 +276,143 @@ void PreferencesDialog::setFrontmatterDisplay(core::FrontmatterDisplay display)
     const QSignalBlocker blocker(frontmatterCombo_);
     const int index = frontmatterCombo_->findData(static_cast<int>(display));
     frontmatterCombo_->setCurrentIndex(index >= 0 ? index : 0);
+}
+
+std::size_t PreferencesDialog::groupIndex(core::ColourTarget target)
+{
+    return target == core::ColourTarget::Preview ? 0 : 1;
+}
+
+QString PreferencesDialog::groupTitle(core::ColourTarget target)
+{
+    return target == core::ColourTarget::Preview ? tr("Preview") : tr("Source editor");
+}
+
+void PreferencesDialog::createColourGroup(core::ColourTarget target, QGroupBox* parent,
+                                          QVBoxLayout* layout)
+{
+    const bool preview = target == core::ColourTarget::Preview;
+    ColourGroup& group = colourGroups_[groupIndex(target)];
+
+    auto* box = new QGroupBox(groupTitle(target), parent);
+    box->setObjectName(preview ? QStringLiteral("previewColoursGroup")
+                               : QStringLiteral("editorColoursGroup"));
+    auto* form = new QFormLayout(box);
+
+    group.backgroundButton = new QPushButton(box);
+    group.backgroundButton->setObjectName(
+        preview ? QStringLiteral("previewBackgroundButton")
+                : QStringLiteral("editorBackgroundButton"));
+    form->addRow(tr("Background:"), group.backgroundButton);
+
+    group.textButton = new QPushButton(box);
+    group.textButton->setObjectName(preview ? QStringLiteral("previewTextButton")
+                                            : QStringLiteral("editorTextButton"));
+    form->addRow(tr("Text:"), group.textButton);
+
+    group.resetButton = new QPushButton(tr("Reset"), box);
+    group.resetButton->setObjectName(
+        preview ? QStringLiteral("previewResetButton") : QStringLiteral("editorResetButton"));
+    form->addRow(QString(), group.resetButton);
+
+    group.hint = new QLabel(tr("Text and background are hard to read (contrast below 4.5:1)."),
+                            box);
+    group.hint->setObjectName(preview ? QStringLiteral("previewContrastHint")
+                                      : QStringLiteral("editorContrastHint"));
+    group.hint->setWordWrap(true);
+    group.hint->setVisible(false);
+    form->addRow(group.hint);
+
+    layout->addWidget(box);
+
+    connect(group.backgroundButton, &QPushButton::clicked, this,
+            [this, target] { chooseColour(target, true); });
+    connect(group.textButton, &QPushButton::clicked, this,
+            [this, target] { chooseColour(target, false); });
+    connect(group.resetButton, &QPushButton::clicked, this, [this, target] {
+        setCustomColours(target, core::CustomColours{});
+        Q_EMIT customColoursChanged(target, core::CustomColours{});
+    });
+
+    updateColourGroup(target);
+}
+
+void PreferencesDialog::setCustomColours(core::ColourTarget target,
+                                         const core::CustomColours& colours)
+{
+    colourGroups_[groupIndex(target)].colours = colours;
+    updateColourGroup(target);
+}
+
+core::CustomColours PreferencesDialog::customColours(core::ColourTarget target) const
+{
+    return colourGroups_[groupIndex(target)].colours;
+}
+
+void PreferencesDialog::setDefaultColours(core::ColourTarget target, const QColor& background,
+                                          const QColor& text)
+{
+    ColourGroup& group = colourGroups_[groupIndex(target)];
+    group.defaultBackground = background;
+    group.defaultText = text;
+    updateColourGroup(target);
+}
+
+void PreferencesDialog::chooseColour(core::ColourTarget target, bool background)
+{
+    ColourGroup& group = colourGroups_[groupIndex(target)];
+    const std::optional<QColor>& current =
+        background ? group.colours.background : group.colours.text;
+    const QColor fallback = background ? group.defaultBackground : group.defaultText;
+    const QColor initial = current.value_or(fallback);
+
+    QString title;
+    if (target == core::ColourTarget::Preview) {
+        title = background ? tr("Preview background") : tr("Preview text");
+    } else {
+        title = background ? tr("Source editor background") : tr("Source editor text");
+    }
+
+    const QColor chosen = QColorDialog::getColor(initial, this, title);
+    if (!chosen.isValid()) {
+        return;
+    }
+
+    core::CustomColours colours = group.colours;
+    if (background) {
+        colours.background = chosen;
+    } else {
+        colours.text = chosen;
+    }
+    setCustomColours(target, colours);
+    Q_EMIT customColoursChanged(target, colours);
+}
+
+void PreferencesDialog::updateColourGroup(core::ColourTarget target)
+{
+    ColourGroup& group = colourGroups_[groupIndex(target)];
+    updateColourButton(group.backgroundButton, group.colours.background);
+    updateColourButton(group.textButton, group.colours.text);
+
+    const QColor background = group.colours.background.value_or(group.defaultBackground);
+    const QColor text = group.colours.text.value_or(group.defaultText);
+    const bool known = background.isValid() && text.isValid();
+    group.hint->setVisible(known && core::contrastRatio(background, text) < 4.5);
+}
+
+void PreferencesDialog::updateColourButton(QPushButton* button,
+                                           const std::optional<QColor>& colour)
+{
+    if (!colour.has_value()) {
+        button->setIcon(QIcon());
+        button->setText(tr("Default"));
+        return;
+    }
+
+    QPixmap swatch(14, 14);
+    swatch.fill(*colour);
+    button->setIcon(QIcon(swatch));
+    button->setText(core::toHex(*colour));
 }
 
 } // namespace trimark::ui

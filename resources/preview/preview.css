@@ -48,3 +48,112 @@
 #content.markdown-body.trimark-hide-frontmatter .trimark-frontmatter {
   display: none;
 }
+
+/*
+ * Custom colours (feature custom-colours). The class on <html> is added by
+ * preview.js only for a fully validated colour map, so without it both GitHub
+ * themes stay exactly as before. The id specificity keeps these rules ahead of
+ * the later-appended github-markdown-css sheets.
+ */
+html.trimark-custom-colours {
+  color-scheme: var(--trimark-c-scheme, light);
+  background-color: var(--trimark-c-background);
+  /* The front matter block reads the muted colours through these properties. */
+  --trimark-fg-muted: var(--trimark-c-muted);
+  --trimark-border-muted: var(--trimark-c-border);
+}
+
+html.trimark-custom-colours body {
+  background-color: var(--trimark-c-background);
+}
+
+html.trimark-custom-colours #content.markdown-body {
+  background-color: var(--trimark-c-background);
+  color: var(--trimark-c-text);
+  /* github-markdown-css sets color-scheme on .markdown-body itself; without
+     this override scrollbars and form controls inside the content keep the
+     theme's scheme. */
+  color-scheme: var(--trimark-c-scheme, light);
+}
+
+html.trimark-custom-colours #content.markdown-body a {
+  color: var(--trimark-c-link);
+  text-decoration: underline;
+}
+
+html.trimark-custom-colours #content.markdown-body code,
+html.trimark-custom-colours #content.markdown-body tt,
+html.trimark-custom-colours #content.markdown-body pre,
+html.trimark-custom-colours #content.markdown-body .highlight pre {
+  background-color: var(--trimark-c-code-bg);
+  color: var(--trimark-c-code-text);
+}
+
+html.trimark-custom-colours #content.markdown-body table th,
+html.trimark-custom-colours #content.markdown-body table td,
+html.trimark-custom-colours #content.markdown-body table tr,
+html.trimark-custom-colours #content.markdown-body hr,
+html.trimark-custom-colours #content.markdown-body h1,
+html.trimark-custom-colours #content.markdown-body h2,
+html.trimark-custom-colours #content.markdown-body h3,
+html.trimark-custom-colours #content.markdown-body h4,
+html.trimark-custom-colours #content.markdown-body h5,
+html.trimark-custom-colours #content.markdown-body h6,
+html.trimark-custom-colours #content.markdown-body blockquote {
+  border-color: var(--trimark-c-border);
+}
+
+html.trimark-custom-colours #content.markdown-body hr {
+  background-color: var(--trimark-c-border);
+}
+
+html.trimark-custom-colours #content.markdown-body blockquote {
+  color: var(--trimark-c-muted);
+}
+
+/*
+ * The theme sheets set colours on these elements themselves instead of
+ * inheriting them, so the custom palette has to override them as well: a custom
+ * scheme opposite to the theme would otherwise keep the theme's table rows,
+ * heading and footnote colours.
+ */
+html.trimark-custom-colours #content.markdown-body table tr {
+  background-color: var(--trimark-c-background);
+}
+
+html.trimark-custom-colours #content.markdown-body table tr:nth-child(2n) {
+  background-color: var(--trimark-c-code-bg);
+  /* codeText is the colour that stays readable on codeBackground. */
+  color: var(--trimark-c-code-text);
+}
+
+html.trimark-custom-colours #content.markdown-body h6,
+html.trimark-custom-colours #content.markdown-body .footnotes {
+  color: var(--trimark-c-muted);
+}
+
+html.trimark-custom-colours #content.markdown-body .footnotes {
+  border-top-color: var(--trimark-c-border);
+}
+
+html.trimark-custom-colours #content.markdown-body .footnotes li:target {
+  color: var(--trimark-c-text);
+}
+
+html.trimark-custom-colours #content.markdown-body kbd {
+  background-color: var(--trimark-c-code-bg);
+  color: var(--trimark-c-code-text);
+  border-color: var(--trimark-c-border);
+  box-shadow: inset 0 -1px 0 var(--trimark-c-border);
+}
+
+/* GitHub's translucent highlight stays; its background and text follow the
+   custom palette so a mark stays readable when the schemes are opposite. */
+html.trimark-custom-colours #content.markdown-body mark {
+  background-color: var(--trimark-c-code-bg);
+  color: var(--trimark-c-code-text);
+}
+
+html.trimark-custom-colours #content.markdown-body ::placeholder {
+  color: var(--trimark-c-muted);
+}

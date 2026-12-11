@@ -5,7 +5,10 @@
  */
 #pragma once
 
+#include "core/ColourScheme.hpp"
+
 #include <QList>
+#include <QPalette>
 #include <QPlainTextEdit>
 #include <QString>
 #include <QUrl>
@@ -32,7 +35,6 @@ class SourceEditorWidget final : public QWidget {
 
 public:
     explicit SourceEditorWidget(QWidget* parent = nullptr);
-    ~SourceEditorWidget() override;
 
     /** @brief Replaces the editor content without emitting textEdited. */
     void setText(const QString& text);
@@ -50,6 +52,25 @@ public:
     void setReadOnly(bool readOnly);
     [[nodiscard]] bool isReadOnly() const;
 
+    /**
+     * @brief Applies custom colours to the editor.
+     *
+     * An empty choice clears the explicit palette, so the editor inherits the
+     * system palette again and keeps following later palette changes. A
+     * partially set choice takes the missing colour from the currently
+     * inherited palette, then derives the selection colours and sets Base,
+     * Text, Highlight and HighlightedText.
+     */
+    void setCustomColours(const core::CustomColours& colours);
+
+    /**
+     * @brief The palette the editor inherits, i.e. its current default.
+     *
+     * Derived on every call from the application palette, never captured, so a
+     * system light/dark switch is reflected without a reset in between.
+     */
+    [[nodiscard]] QPalette defaultPalette() const;
+
     [[nodiscard]] QPlainTextEdit* editor() const noexcept;
 
     /** @brief Forwards URLs dropped on the panel; emits urlsDropped. */
@@ -61,13 +82,21 @@ Q_SIGNALS:
     void urlsDropped(const QList<QUrl>& urls);
 
 protected:
+    void changeEvent(QEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dragMoveEvent(QDragMoveEvent* event) override;
     void dropEvent(QDropEvent* event) override;
 
 private:
+    void applyCustomColours();
+    /** @brief Re-applies an active choice after a system palette change. */
+    void reapplyCustomColoursIfActive();
+    /** @brief The palette the editor would inherit without custom colours. */
+    [[nodiscard]] QPalette inheritedPalette() const;
+
     QPlainTextEdit* editor_;
+    core::CustomColours customColours_;
 };
 
 } // namespace trimark::widgets

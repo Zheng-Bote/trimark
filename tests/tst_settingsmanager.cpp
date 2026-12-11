@@ -12,6 +12,8 @@
 
 #include <memory>
 
+using trimark::core::ColourTarget;
+using trimark::core::CustomColours;
 using trimark::core::LayoutMode;
 using trimark::core::LayoutState;
 using trimark::core::PanelId;
@@ -36,6 +38,9 @@ private Q_SLOTS:
     void invalidPreviewValuesFallBackToDefaults();
     void roundTripsTheSidePanelTab();
     void invalidSidePanelTabFallsBackToFiles();
+    void roundTripsCustomColours();
+    void invalidStoredCustomColoursCountAsUnset();
+    void resetRemovesBothKeysOfOneTargetOnly();
 
 private:
     std::unique_ptr<QTemporaryDir> dir_;
@@ -296,6 +301,84 @@ void TestSettingsManager::invalidSidePanelTabFallsBackToFiles()
     settings_->setValue(QStringLiteral("explorer/tab"), 42);
     settings_->sync();
     QCOMPARE(manager_->sidePanelTab(), trimark::core::SidePanelTab::Files);
+}
+
+// custom-colours AC-9: the four colours persist under `colours/*`, an unset
+// colour removes its key, and only new keys were added.
+void TestSettingsManager::roundTripsCustomColours()
+{
+    QVERIFY(manager_->customColours(ColourTarget::Preview).isEmpty());
+    QVERIFY(manager_->customColours(ColourTarget::Editor).isEmpty());
+
+    CustomColours preview;
+    preview.background = QColor(0x00, 0x00, 0x00);
+    preview.text = QColor(0x00, 0xff, 0x00);
+    CustomColours editor;
+    editor.text = QColor(0xab, 0xcd, 0xef);
+    manager_->setCustomColours(ColourTarget::Preview, preview);
+    manager_->setCustomColours(ColourTarget::Editor, editor);
+    manager_->sync();
+
+    QCOMPARE(settings_->value(QStringLiteral("colours/previewBackground")).toString(),
+             QStringLiteral("#000000"));
+    QCOMPARE(settings_->value(QStringLiteral("colours/previewText")).toString(),
+             QStringLiteral("#00ff00"));
+    QCOMPARE(settings_->value(QStringLiteral("colours/editorText")).toString(),
+             QStringLiteral("#abcdef"));
+    QVERIFY(!settings_->contains(QStringLiteral("colours/editorBackground")));
+
+    SettingsManager other(*settings_);
+    QVERIFY(other.customColours(ColourTarget::Preview) == preview);
+    const CustomColours restoredEditor = other.customColours(ColourTarget::Editor);
+    QVERIFY(!restoredEditor.background.has_value());
+    QVERIFY(restoredEditor.text.has_value());
+    QCOMPARE(restoredEditor.text->name(QColor::HexRgb), QStringLiteral("#abcdef"));
+    QCOMPARE(settings_->value(QStringLiteral("settings/version")).toInt(), 1);
+}
+
+// custom-colours AC-9: a stored value that is not an opaque `#RRGGBB` is
+// ignored and the panel falls back to its default.
+void TestSettingsManager::invalidStoredCustomColoursCountAsUnset()
+{
+    settings_->setValue(QStringLiteral("colours/previewBackground"),
+                        QStringLiteral("red;} body{display:none"));
+    settings_->setValue(QStringLiteral("colours/previewText"), QStringLiteral("#12345"));
+    settings_->setValue(QStringLiteral("colours/editorBackground"), QStringLiteral("#ggg000"));
+    settings_->setValue(QStringLiteral("colours/editorText"), QStringLiteral("#1234567"));
+    QVERIFY(manager_->customColours(ColourTarget::Preview).isEmpty());
+    QVERIFY(manager_->customColours(ColourTarget::Editor).isEmpty());
+
+    settings_->setValue(QStringLiteral("colours/editorText"), QStringLiteral("red"));
+    QVERIFY(manager_->customColours(ColourTarget::Editor).isEmpty());
+
+    settings_->setValue(QStringLiteral("colours/previewBackground"), 42);
+    QVERIFY(!manager_->customColours(ColourTarget::Preview).background.has_value());
+
+    settings_->setValue(QStringLiteral("colours/previewBackground"), QStringLiteral("#0A0B0C"));
+    QCOMPARE(manager_->customColours(ColourTarget::Preview).background->name(QColor::HexRgb),
+             QStringLiteral("#0a0b0c"));
+}
+
+// custom-colours AC-7: resetting one target removes both of its keys and leaves
+// the other panel's colours untouched.
+void TestSettingsManager::resetRemovesBothKeysOfOneTargetOnly()
+{
+    CustomColours preview;
+    preview.background = QColor(0x00, 0x00, 0x00);
+    preview.text = QColor(0x00, 0xff, 0x00);
+    CustomColours editor;
+    editor.background = QColor(0xff, 0xff, 0xff);
+    editor.text = QColor(0x00, 0x00, 0x00);
+    manager_->setCustomColours(ColourTarget::Preview, preview);
+    manager_->setCustomColours(ColourTarget::Editor, editor);
+
+    manager_->setCustomColours(ColourTarget::Preview, CustomColours{});
+    QVERIFY(!settings_->contains(QStringLiteral("colours/previewBackground")));
+    QVERIFY(!settings_->contains(QStringLiteral("colours/previewText")));
+    QVERIFY(settings_->contains(QStringLiteral("colours/editorBackground")));
+    QVERIFY(settings_->contains(QStringLiteral("colours/editorText")));
+    QVERIFY(manager_->customColours(ColourTarget::Preview).isEmpty());
+    QVERIFY(manager_->customColours(ColourTarget::Editor) == editor);
 }
 
 QTEST_MAIN(TestSettingsManager)

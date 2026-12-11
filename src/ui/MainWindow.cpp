@@ -6,6 +6,7 @@
 #include "ui/MainWindow.hpp"
 
 #include "core/AutoSaveController.hpp"
+#include "core/ColourScheme.hpp"
 #include "core/DocumentManager.hpp"
 #include "core/RenderScheduler.hpp"
 #include "core/SettingsManager.hpp"
@@ -35,6 +36,7 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QPalette>
 #include <QPointer>
 #include <QPushButton>
 #include <QSignalBlocker>
@@ -160,6 +162,9 @@ MainWindow::MainWindow(core::DocumentManager& documentManager,
     previewWidget_->setFontSize(settingsManager_.previewFontSize());
     previewWidget_->setShowFrontmatter(settingsManager_.frontmatterDisplay()
                                        == core::FrontmatterDisplay::Collapsed);
+    previewWidget_->setCustomColours(
+        settingsManager_.customColours(core::ColourTarget::Preview));
+    sourceEditor_->setCustomColours(settingsManager_.customColours(core::ColourTarget::Editor));
 
     connect(explorer_, &widgets::ExplorerWidget::fileActivated, this,
             [this](const QString& path) { requestOpenFile(path, false); });
@@ -1386,6 +1391,22 @@ PreferencesDialog* MainWindow::createPreferencesDialog()
                               settingsManager_.autoSaveDelayMs(), renderScheduler_.debounceInterval(),
                               settingsManager_.previewFontSize(),
                               settingsManager_.frontmatterDisplay(), this);
+    // Defaults let the dialog judge a partially set pair and show a missing
+    // colour as that panel's current default. They are read on every open, so a
+    // system palette switch is reflected, and the editor default is derived
+    // from the palette the editor inherits rather than a captured one.
+    const core::PreviewPalette previewDefaults =
+        core::defaultPreviewColours(themeManager_.theme());
+    dialog->setDefaultColours(core::ColourTarget::Preview, previewDefaults.background,
+                              previewDefaults.text);
+    const QPalette editorDefaults = sourceEditor_->defaultPalette();
+    dialog->setDefaultColours(core::ColourTarget::Editor,
+                              editorDefaults.color(QPalette::Base),
+                              editorDefaults.color(QPalette::Text));
+    dialog->setCustomColours(core::ColourTarget::Preview,
+                             settingsManager_.customColours(core::ColourTarget::Preview));
+    dialog->setCustomColours(core::ColourTarget::Editor,
+                             settingsManager_.customColours(core::ColourTarget::Editor));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     // Escape/reject hides the dialog without a close event, so WA_DeleteOnClose
     // alone would leak one instance per cancelled Preferences.
@@ -1403,9 +1424,14 @@ PreferencesDialog* MainWindow::createPreferencesDialog()
                 applyLayout(state);
             });
     connect(dialog, &PreferencesDialog::themePreferenceChanged, this,
-            [this](core::ThemePreference preference) {
+            [this, dialog](core::ThemePreference preference) {
                 themeManager_.setPreference(preference);
                 settingsManager_.setThemePreference(preference);
+                // A partially set preview pair is judged against the new theme.
+                const core::PreviewPalette defaults =
+                    core::defaultPreviewColours(themeManager_.theme());
+                dialog->setDefaultColours(core::ColourTarget::Preview, defaults.background,
+                                          defaults.text);
             });
     connect(dialog, &PreferencesDialog::autoSaveDelayChanged, this,
             [this](int milliseconds) {
@@ -1425,6 +1451,15 @@ PreferencesDialog* MainWindow::createPreferencesDialog()
             [this](core::FrontmatterDisplay display) {
                 settingsManager_.setFrontmatterDisplay(display);
                 previewWidget_->setShowFrontmatter(display == core::FrontmatterDisplay::Collapsed);
+            });
+    connect(dialog, &PreferencesDialog::customColoursChanged, this,
+            [this](core::ColourTarget target, const core::CustomColours& colours) {
+                settingsManager_.setCustomColours(target, colours);
+                if (target == core::ColourTarget::Preview) {
+                    previewWidget_->setCustomColours(colours);
+                } else {
+                    sourceEditor_->setCustomColours(colours);
+                }
             });
     return dialog;
 }

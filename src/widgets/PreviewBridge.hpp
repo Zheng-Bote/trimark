@@ -16,9 +16,10 @@ namespace trimark::widgets {
  * @brief C++ to JavaScript bridge of the preview page.
  *
  * The object is registered as "trimark" on the QWebChannel. It exposes the
- * current html, style and script state, the preview preferences and the scroll
- * target as read-only properties with notify signals, so preview.js can read
- * the full state after connecting and follow later changes. There are no
+ * current html, style and script state, the preview preferences, the custom
+ * colour map and the scroll target as read-only properties with notify signals,
+ * so preview.js can read the full state after connecting and follow later
+ * changes. There are no
  * invokable slots and no WRITE accessors, so no data flows from the page to C++
  * except navigation requests handled by PreviewPage.
  */
@@ -30,6 +31,7 @@ class PreviewBridge final : public QObject {
     Q_PROPERTY(int fontSize READ fontSize NOTIFY fontSizeChanged)
     Q_PROPERTY(bool showFrontmatter READ showFrontmatter NOTIFY showFrontmatterChanged)
     Q_PROPERTY(QVariantMap scrollTarget READ scrollTarget NOTIFY scrollTargetChanged)
+    Q_PROPERTY(QVariantMap colours READ colours NOTIFY coloursChanged)
 
 public:
     explicit PreviewBridge(QObject* parent = nullptr);
@@ -42,6 +44,8 @@ public:
     [[nodiscard]] bool showFrontmatter() const;
     /** @brief Current scroll target as { "seq": int, "anchor": QString }. */
     [[nodiscard]] QVariantMap scrollTarget() const;
+    /** @brief Custom colour map; empty means the theme colours. */
+    [[nodiscard]] QVariantMap colours() const;
 
     /** @brief Replaces the html and emits contentChanged if it changed. */
     void setHtml(const QString& html);
@@ -53,6 +57,8 @@ public:
     void setFontSize(int pixels);
     /** @brief Sets the front matter visibility and emits showFrontmatterChanged if it changed. */
     void setShowFrontmatter(bool show);
+    /** @brief Replaces the custom colour map and emits coloursChanged if it changed. */
+    void setColours(const QVariantMap& colours);
 
     /**
      * @brief Publishes a new scroll target and emits scrollTargetChanged.
@@ -71,6 +77,8 @@ Q_SIGNALS:
     void showFrontmatterChanged(bool show);
     /** @brief The read-only scrollTarget property changed. */
     void scrollTargetChanged(const QVariantMap& target);
+    /** @brief The read-only colours property changed. */
+    void coloursChanged(const QVariantMap& colours);
 
 private:
     QString html_;
@@ -79,6 +87,7 @@ private:
     int fontSize_{15};
     bool showFrontmatter_{true};
     QVariantMap scrollTarget_;
+    QVariantMap colours_;
 };
 
 } // namespace trimark::widgets

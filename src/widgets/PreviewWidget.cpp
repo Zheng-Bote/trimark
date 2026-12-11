@@ -59,15 +59,6 @@ void hardenSettings(QWebEngineSettings* settings)
     return mimeData != nullptr && mimeData->hasUrls();
 }
 
-/** @brief GitHub canvas colour of @p theme, matching trimark-page-*.css. */
-[[nodiscard]] QColor pageBackground(trimark::core::Theme theme)
-{
-    if (theme == trimark::core::Theme::Dark) {
-        return QColor(0x0d, 0x11, 0x17);
-    }
-    return QColor(0xff, 0xff, 0xff);
-}
-
 } // namespace
 
 namespace trimark::widgets {
@@ -144,11 +135,17 @@ void PreviewWidget::setAssetProviders(
 void PreviewWidget::applyTheme(core::Theme theme)
 {
     theme_ = theme;
-    // Set before the page or a stylesheet loads, so no white frame appears
-    // while loading and no white flash appears while switching.
-    page_->setBackgroundColor(pageBackground(theme));
+    // The custom palette depends on the theme for a partially set panel, so it
+    // is recomputed before the new stylesheets load.
+    publishColours();
     rebuildAssets();
     publishBridgeState();
+}
+
+void PreviewWidget::setCustomColours(const core::CustomColours& colours)
+{
+    customColours_ = colours;
+    publishColours();
 }
 
 void PreviewWidget::setFontSize(int pixels)
@@ -381,6 +378,7 @@ void PreviewWidget::createBridge()
     bridge->setScripts(scriptUrls_);
     bridge->setFontSize(fontSize_);
     bridge->setShowFrontmatter(showFrontmatter_);
+    bridge->setColours(colourMap_);
     bridge->setScrollTarget(scrollSeq_, scrollAnchor_);
 
     connect(bridge, &QObject::destroyed, this, [this] {
@@ -391,6 +389,37 @@ void PreviewWidget::createBridge()
         // same signal emission, so re-register on the next event-loop turn.
         QTimer::singleShot(0, this, [this] { ensureBridge(); });
     });
+}
+
+void PreviewWidget::publishColours()
+{
+    if (customColours_.isEmpty()) {
+        colourMap_.clear();
+        // Set before the page or a stylesheet loads, so no white frame appears
+        // while loading and no white flash appears while switching.
+        page_->setBackgroundColor(core::defaultPreviewColours(theme_).background);
+    } else {
+        const core::PreviewPalette defaults = core::defaultPreviewColours(theme_);
+        const QColor background = customColours_.background.value_or(defaults.background);
+        const QColor text = customColours_.text.value_or(defaults.text);
+        const core::PreviewPalette palette = core::derivePreviewPalette(background, text);
+
+        page_->setBackgroundColor(palette.background);
+        colourMap_.clear();
+        colourMap_.insert(QStringLiteral("background"), core::toHex(palette.background));
+        colourMap_.insert(QStringLiteral("text"), core::toHex(palette.text));
+        colourMap_.insert(QStringLiteral("link"), core::toHex(palette.link));
+        colourMap_.insert(QStringLiteral("codeBackground"), core::toHex(palette.codeBackground));
+        colourMap_.insert(QStringLiteral("codeText"), core::toHex(palette.codeText));
+        colourMap_.insert(QStringLiteral("border"), core::toHex(palette.border));
+        colourMap_.insert(QStringLiteral("muted"), core::toHex(palette.muted));
+        colourMap_.insert(QStringLiteral("scheme"), palette.scheme);
+    }
+
+    ensureBridge();
+    if (bridge_) {
+        bridge_->setColours(colourMap_);
+    }
 }
 
 void PreviewWidget::publishBridgeState()
