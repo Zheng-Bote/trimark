@@ -21,10 +21,10 @@ using trimark::ui::IconProvider;
 
 namespace {
 
-constexpr std::array<IconId, 9> kAllIcons{
-    IconId::OpenFolder,  IconId::ExplorerOnly, IconId::PreviewOnly, IconId::SourceOnly,
-    IconId::TwoPanel,    IconId::ThreePanel,   IconId::Swap,        IconId::Reload,
-    IconId::Settings,
+constexpr std::array<IconId, 10> kAllIcons{
+    IconId::NewFile,     IconId::OpenFolder,  IconId::ExplorerOnly, IconId::PreviewOnly,
+    IconId::SourceOnly,  IconId::TwoPanel,    IconId::ThreePanel,   IconId::Swap,
+    IconId::Reload,      IconId::Settings,
 };
 
 [[nodiscard]] int opaquePixelCount(const QImage& image)
@@ -116,6 +116,7 @@ private Q_SLOTS:
     void followsTheCurrentPalette();
     void disabledIconsUseTheDisabledColourAndAlpha();
     void mapsKnownIconNames();
+    void newFileIconIsBundledAndMapsItsName();
 };
 
 void TestIconProvider::init()
@@ -233,6 +234,23 @@ void TestIconProvider::mapsKnownIconNames()
     QCOMPARE(IconProvider::iconName(IconId::Reload), QStringLiteral("reload"));
 
     QVERIFY(!IconProvider::iconIdFromName(QStringLiteral("unknown-icon")).has_value());
+}
+
+// new-file-access AC-1: the toolbar's new-file icon is bundled, maps its
+// resource name and renders a non-null pixmap in the palette colour.
+void TestIconProvider::newFileIconIsBundledAndMapsItsName()
+{
+    const std::optional<IconId> newFile =
+        IconProvider::iconIdFromName(QStringLiteral("new-file"));
+    QVERIFY(newFile.has_value());
+    QCOMPARE(newFile.value_or(IconId::OpenFolder), IconId::NewFile);
+    QCOMPARE(IconProvider::iconName(IconId::NewFile), QStringLiteral("new-file"));
+
+    const QIcon icon = IconProvider::icon(IconId::NewFile);
+    QVERIFY(!icon.isNull());
+    const QImage image = icon.pixmap(QSize(32, 32)).toImage();
+    QVERIFY(!image.isNull());
+    QVERIFY(opaquePixelCount(image) > 0);
 }
 
 QTEST_MAIN(TestIconProvider)

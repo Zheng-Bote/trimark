@@ -183,7 +183,6 @@ private:
     void updateWindowTitle();
     [[nodiscard]] QAction* actionForMode(core::LayoutMode mode) const;
     void reloadCurrentDocument();
-    void createNewMarkdownFile();
     [[nodiscard]] QString newFileTargetFolder() const;
     [[nodiscard]] std::optional<QString> askNewFileName(const QString& folder,
                                                         const QString& error);
@@ -220,6 +219,11 @@ private:
     void discardAndClose();
     [[nodiscard]] bool isInsideRoot(const QString& path) const;
 
+private Q_SLOTS:
+    /** @brief File -> New Markdown File and the Explorer context menu. */
+    void createNewMarkdownFileIn(const QString& folder);
+
+private:
     core::DocumentManager& documentManager_;
     core::RenderScheduler& renderScheduler_;
     core::ThemeManager& themeManager_;
