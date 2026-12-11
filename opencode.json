@@ -1,18 +1,22 @@
 {
   "$schema": "https://opencode.ai/config.json",
+  "formatter": true,
+  "instructions": [
+    ".agents/coding-rules.md"
+  ],
   "mcp": {
     "servers": {
       "qt-documentation": {
         "type": "remote",
         "url": "https://qt-docs-mcp.qt.io/mcp"
-      },
-    },
+      }
+    }
   },
   "providers": {
     "ollama": {
       "settings": {
-        "headerTimeout": 1800000,
-      },
-    },
-  },
+        "headerTimeout": 1800000
+      }
+    }
+  }
 }
