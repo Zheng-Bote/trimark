@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- macOS DMG (`macos-dmg`, ADR 0004): `tools/package-macos-dmg.sh` builds
+  TriMark in Release from the current checkout (tests off; `--build-dir` and
+  `--skip-build` choose or reuse the build tree), stages the bundle in a
+  temporary folder and runs Qt's `macdeployqt` on the copy, so `TriMark.app`
+  carries the Qt frameworks, the plug-ins, the WebEngine resources and
+  translations and `QtWebEngineProcess.app`. Before signing, the script checks
+  every Mach-O file and stops with the offending file and reference when it
+  points outside the bundle and the system. The bundle is ad-hoc signed by
+  default; `--sign` with a Developer ID signs the nested code from the inside
+  out with the hardened runtime and a secure timestamp, and `--notarize`
+  submits and staples the DMG through a `notarytool` keychain profile without
+  storing credentials. The result is
+  `dist/TriMark-<version>-macos-<arch>.dmg` with `TriMark.app`, an
+  `/Applications` link, `LICENSE` and `THIRD_PARTY_NOTICES.md`, plus a
+  `.sha256` file; `hdiutil verify` checks the image and `dist/` is ignored by
+  git. `--help` describes every option and `--dry-run` prints the plan without
+  creating anything. New test: `tests/tools/test_package_macos_dmg.sh`
+  (registered with CTest on macOS) covers the options, the errors, the
+  self-containment check, the DMG name, the ignored `dist/` and the
+  documentation; the real ad-hoc run is shown in the pull request.
+
 ## [ [0.3.0] - 2026-12-11
 
 ### Added

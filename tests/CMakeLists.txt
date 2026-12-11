@@ -116,3 +116,13 @@ trimark_add_webengine_test(tst_mainwindow)
 trimark_add_app_test(tst_translations)
 target_compile_definitions(tst_translations
                            PRIVATE TRIMARK_I18N_DIR="${PROJECT_SOURCE_DIR}/i18n")
+
+# Shell tests of the release tooling (feature macos-dmg). They need neither Qt
+# nor a build, but the tools of tools/package-macos-dmg.sh exist only on macOS.
+if(APPLE)
+  add_test(NAME test_package_macos_dmg
+           COMMAND /bin/bash
+                   "${PROJECT_SOURCE_DIR}/tests/tools/test_package_macos_dmg.sh")
+  set_tests_properties(test_package_macos_dmg
+                       PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+endif()

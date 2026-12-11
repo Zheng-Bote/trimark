@@ -165,6 +165,37 @@ cmake -S . -B build \
 cmake --build build -j
 ```
 
+#### macOS Release DMG
+
+Build a self-contained, signed `TriMark-<version>-macos-<arch>.dmg` with
+`tools/package-macos-dmg.sh` (ADR 0004):
+
+```sh
+tools/package-macos-dmg.sh            # ad-hoc signed, output in dist/
+tools/package-macos-dmg.sh --dry-run  # print every step, change nothing
+```
+
+The script builds TriMark in Release without tests into
+`build-release-macos/`, stages the bundle in a temporary folder, deploys the Qt
+frameworks, plug-ins, WebEngine resources and translations and
+`QtWebEngineProcess.app` with `macdeployqt`, and refuses any Mach-O reference
+outside the bundle and the system. It signs the bundle ad-hoc and writes
+`dist/TriMark-<version>-macos-<arch>.dmg` with `TriMark.app`, a link to
+`/Applications`, `LICENSE` and `THIRD_PARTY_NOTICES.md`, plus a `.sha256` next
+to it; `hdiutil verify` checks the image and `dist/` is ignored by git. `--qt
+<prefix>` (or `QT_PREFIX`), `--build-dir`, `--output` and `--skip-build` adjust
+the run, and `shasum -c TriMark-<version>-macos-<arch>.dmg.sha256` checks a
+copy.
+
+An ad-hoc signed DMG is not trusted by Gatekeeper on another Mac: open the
+image, drag TriMark to Applications and start it with right click → Open, or
+remove the quarantine attribute with
+`xattr -d com.apple.quarantine /Applications/TriMark.app`. A release for other
+users signs with `--sign "Developer ID Application: …"` (nested code with the
+hardened runtime and a secure timestamp) and, with a `notarytool` keychain
+profile, notarizes and staples the image with `--notarize <profile>`.
+Certificates and credentials never enter the repository.
+
 ### Linux
 
 ```bash

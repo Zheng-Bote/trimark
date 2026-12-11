@@ -26,12 +26,12 @@ dev: "Build (CMake ≥ 3.28, C++23)" {
   qtsdk: "Qt 6 (≥ 6.10, dev 6.12)\n(installer / system)" {class: external}
 }
 
-pkg: "Packaging (v0.3.0)" {
+pkg: "Packaging (v0.3.0, macOS DMG unreleased)" {
   class: layer
   direction: down
   linux: "Linux AppImage\nbuild_appimage.sh (linuxdeploy +\nWayland/X11 AppRun hook)" {class: internal}
   win: "Windows 11 (MSVC x64)\nwindeployqt + setup.exe" {class: internal}
-  mac: "macOS (.app bundle)\ntrimark.icns (source build;\nrelease DMG planned)" {class: optional}
+  mac: "macOS: package-macos-dmg.sh\nRelease build + macdeployqt,\nsigned DMG (+ .sha256)" {class: internal}
 }
 
 machine: "User machine: Linux, macOS or Windows 11" {
