@@ -81,7 +81,7 @@ void TestColourScheme::parsesOnlyOpaqueSixDigitHex()
     QCOMPARE(green->alpha(), 255);
 
     for (const QString& invalid :
-         {QStringLiteral(""), QStringLiteral("red"), QStringLiteral("#12345"),
+         {QString(), QStringLiteral("red"), QStringLiteral("#12345"),
           QStringLiteral("#1234567"), QStringLiteral("#ggg000"), QStringLiteral("000000"),
           QStringLiteral("#00ff0"), QStringLiteral("red;} body{display:none"),
           QStringLiteral("#00ff00ff"), QStringLiteral(" #000000")}) {

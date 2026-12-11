@@ -1050,12 +1050,12 @@ void TestPreviewWidget::customPreviewColoursApplyWithoutRendering()
              QStringLiteral("#000000"));
     QCOMPARE(published.value(QStringLiteral("text")).toString(), QStringLiteral("#00ff00"));
     QCOMPARE(published.value(QStringLiteral("scheme")).toString(), QStringLiteral("dark"));
-    const QRegularExpression hex(QStringLiteral("^#[0-9a-f]{6}$"));
+    static const QRegularExpression kHexPattern(QStringLiteral("^#[0-9a-f]{6}$"));
     for (auto entry = published.constBegin(); entry != published.constEnd(); ++entry) {
         if (entry.key() == QStringLiteral("scheme")) {
             continue;
         }
-        QVERIFY2(hex.match(entry.value().toString()).hasMatch(), qPrintable(entry.key()));
+        QVERIFY2(kHexPattern.match(entry.value().toString()).hasMatch(), qPrintable(entry.key()));
     }
 
     const auto keepsRatio = [this, before]() {
