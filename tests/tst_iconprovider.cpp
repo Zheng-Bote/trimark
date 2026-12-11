@@ -4,13 +4,19 @@
  * @brief Tests for the bundled SVG icons and their palette-driven rendering.
  */
 #include "ui/IconProvider.hpp"
+#include "ui/UiResources.hpp"
 
 #include <QApplication>
 #include <QColor>
+#include <QDataStream>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QImage>
 #include <QPalette>
 #include <QPixmap>
 #include <QRect>
+#include <QSize>
 #include <QStyle>
 #include <QTest>
 
@@ -26,6 +32,9 @@ constexpr std::array<IconId, 10> kAllIcons{
     IconId::SourceOnly,  IconId::TwoPanel,    IconId::ThreePanel,   IconId::Swap,
     IconId::Reload,      IconId::Settings,
 };
+
+/** @brief Committed PNG sizes of the application icon (feature app-icon). */
+constexpr std::array<int, 7> kApplicationIconSizes{16, 32, 48, 64, 128, 256, 512};
 
 [[nodiscard]] int opaquePixelCount(const QImage& image)
 {
@@ -117,6 +126,11 @@ private Q_SLOTS:
     void disabledIconsUseTheDisabledColourAndAlpha();
     void mapsKnownIconNames();
     void newFileIconIsBundledAndMapsItsName();
+    void applicationIconBundlesEverySize();
+    void applicationIconOffersEverySize();
+    void svgMasterCarriesTheSpdxHeaderAndNoArrow();
+    void windowsIconCarriesTheRequiredSizes();
+    void macBundleCarriesTheIcon();
 };
 
 void TestIconProvider::init()
@@ -251,6 +265,115 @@ void TestIconProvider::newFileIconIsBundledAndMapsItsName()
     const QImage image = icon.pixmap(QSize(32, 32)).toImage();
     QVERIFY(!image.isNull());
     QVERIFY(opaquePixelCount(image) > 0);
+}
+
+// app-icon AC-1: the derived PNGs are committed and bundled as `:/app-icon/`
+// resources, each loading as an image of exactly its size, so a normal build
+// needs no icon tool.
+void TestIconProvider::applicationIconBundlesEverySize()
+{
+    trimark::ui::ensureUiResources();
+    for (const int size : kApplicationIconSizes) {
+        const QString path = QStringLiteral(":/app-icon/trimark-%1.png").arg(size);
+        QVERIFY2(QFile::exists(path), qPrintable(path));
+        const QImage image(path);
+        QVERIFY2(!image.isNull(), qPrintable(path));
+        QCOMPARE(image.size(), QSize(size, size));
+    }
+}
+
+// app-icon AC-1: the master keeps the project's SPDX header, needs no font and
+// contains no arrow; an arrow would need a third shape next to the "M" and "D".
+void TestIconProvider::svgMasterCarriesTheSpdxHeaderAndNoArrow()
+{
+    QFile file(QStringLiteral(TRIMARK_APP_ICON_DIR "/trimark.svg"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QString svg = QString::fromUtf8(file.readAll());
+
+    QVERIFY(svg.contains(QStringLiteral("SPDX-License-Identifier: Apache-2.0")));
+    QVERIFY(!svg.contains(QStringLiteral("<text")));
+    QVERIFY(!svg.contains(QStringLiteral("font-family")));
+    QCOMPARE(svg.count(QStringLiteral("<path")), 2);
+    QVERIFY(!svg.contains(QStringLiteral("<polygon")));
+    QVERIFY(!svg.contains(QStringLiteral("<polyline")));
+}
+
+// app-icon AC-3: the Windows resource icon lists 16, 32, 48 and 256 px in its
+// ICO directory (a width byte of 0 means 256).
+void TestIconProvider::windowsIconCarriesTheRequiredSizes()
+{
+    QFile file(QStringLiteral(TRIMARK_APP_ICON_DIR "/trimark.ico"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QDataStream stream(&file);
+    stream.setByteOrder(QDataStream::LittleEndian);
+
+    quint16 reserved = 0;
+    quint16 type = 0;
+    quint16 count = 0;
+    stream >> reserved >> type >> count;
+    QCOMPARE(reserved, quint16{0});
+    QCOMPARE(type, quint16{1});
+    QVERIFY(count >= 4);
+
+    QList<int> sizes;
+    for (quint16 index = 0; index < count; ++index) {
+        quint8 width = 0;
+        quint8 height = 0;
+        quint8 colourCount = 0;
+        quint8 reservedEntry = 0;
+        quint16 planes = 0;
+        quint16 bitCount = 0;
+        quint32 bytesInImage = 0;
+        quint32 offset = 0;
+        stream >> width >> height >> colourCount >> reservedEntry >> planes >> bitCount
+            >> bytesInImage >> offset;
+        QVERIFY(!stream.status());
+        // A width or height byte of 0 means 256; every icon is square.
+        QCOMPARE(width == 0 ? 256 : static_cast<int>(width),
+                 height == 0 ? 256 : static_cast<int>(height));
+        sizes.append(width == 0 ? 256 : static_cast<int>(width));
+    }
+
+    for (const int expected : {16, 32, 48, 256}) {
+        QVERIFY2(sizes.contains(expected), qPrintable(QString::number(expected)));
+    }
+}
+
+// app-icon AC-2: the built macOS bundle names trimark.icns in Info.plist and
+// carries the file in Contents/Resources, so Finder and the Dock show the icon.
+void TestIconProvider::macBundleCarriesTheIcon()
+{
+#if defined(Q_OS_MACOS)
+    const QDir contents{QStringLiteral(TRIMARK_BUNDLE_CONTENT_DIR)};
+    const QString plistPath = contents.filePath(QStringLiteral("Info.plist"));
+    if (!QFileInfo::exists(plistPath)) {
+        QSKIP("TriMark.app is not built in this build tree.");
+    }
+
+    QFile plist(plistPath);
+    QVERIFY(plist.open(QIODevice::ReadOnly));
+    // Both the XML and the binary plist format store key and value as bytes.
+    const QByteArray bytes = plist.readAll();
+    QVERIFY(bytes.contains("CFBundleIconFile"));
+    QVERIFY(bytes.contains("trimark.icns"));
+    QVERIFY(QFileInfo::exists(contents.filePath(QStringLiteral("Resources/trimark.icns"))));
+#else
+    QSKIP("The application bundle exists only on macOS.");
+#endif
+}
+
+// app-icon AC-4: the application icon offers 16 to 512 px, so title bars, task
+// bars and the Dock can pick a suited size.
+void TestIconProvider::applicationIconOffersEverySize()
+{
+    const QIcon icon = IconProvider::applicationIcon();
+    QVERIFY(!icon.isNull());
+    const QList<QSize> sizes = icon.availableSizes();
+    for (const int expected : kApplicationIconSizes) {
+        QVERIFY2(sizes.contains(QSize(expected, expected)),
+                 qPrintable(QString::number(expected)));
+    }
+    QCOMPARE(sizes.size(), static_cast<qsizetype>(kApplicationIconSizes.size()));
 }
 
 QTEST_MAIN(TestIconProvider)

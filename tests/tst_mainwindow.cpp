@@ -146,6 +146,7 @@ private Q_SLOTS:
     void swapAndResetRearrangeExistingPanels();
     void menusAndShortcutsFollowTheSpecification();
     void aboutDialogShowsVersionsAndNotices();
+    void applicationWindowIconIsAvailable();
     void extensionCommandsAppearInMenu();
     void preferencesApplyImmediately();
     void preferencesDialogIsDeletedOnEscape();
@@ -647,6 +648,20 @@ void TestMainWindow::aboutDialogShowsVersionsAndNotices()
     const QString notices = dialog.noticesText();
     QVERIFY(notices.contains(QStringLiteral("cmark-gfm")));
     QVERIFY(notices.contains(QStringLiteral("LGPLv3")));
+}
+
+// app-icon AC-4: the start-up path sets the application window icon from the
+// committed PNG sizes, so the window, the task bar and the About dialog have one.
+void TestMainWindow::applicationWindowIconIsAvailable()
+{
+    const QIcon icon = QApplication::windowIcon();
+    QVERIFY(!icon.isNull());
+    const QList<QSize> sizes = icon.availableSizes();
+    for (const int expected : {16, 32, 48, 64, 128, 256, 512}) {
+        QVERIFY2(sizes.contains(QSize(expected, expected)),
+                 qPrintable(QString::number(expected)));
+    }
+    QCOMPARE(application_->mainWindow()->windowIcon().availableSizes(), sizes);
 }
 
 // mvp-reader-3-layout AC-6: registered extension commands appear as actions and
