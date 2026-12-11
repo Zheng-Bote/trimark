@@ -14,6 +14,7 @@ namespace trimark::ui {
 
 /** @brief Icon identifiers used by the menus and the toolbar. */
 enum class IconId {
+    NewFile,
     OpenFolder,
     ExplorerOnly,
     PreviewOnly,

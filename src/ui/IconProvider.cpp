@@ -137,7 +137,8 @@ struct IconEntry {
     const char* name;
 };
 
-constexpr std::array<IconEntry, 9> kIcons{{
+constexpr std::array<IconEntry, 10> kIcons{{
+    {IconId::NewFile, "new-file"},
     {IconId::OpenFolder, "open-folder"},
     {IconId::ExplorerOnly, "panel-explorer"},
     {IconId::PreviewOnly, "panel-preview"},

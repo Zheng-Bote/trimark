@@ -64,6 +64,7 @@
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QTimer>
+#include <QToolBar>
 #include <QTreeView>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
@@ -163,10 +164,14 @@ private Q_SLOTS:
     void outlineActivationMovesPreviewAndSource();
 
     void newFileActionNeedsAnOpenFolder();
+    void newFileToolbarButtonComesFirst();
     void newFileTargetFolderFollowsTheExplorerSelection();
     void newFileAsksAgainAfterAnInvalidName();
     void newFileCreatesSelectsAndOpensTheFile();
     void newFileRefusesAnExistingName();
+    void newFileContextMenuCreatesInTheClickedFolder();
+    void newFileContextMenuCancelCreatesNothing();
+    void newFileContextMenuStaleFolderCreatesNothing();
     void statusBarShowsTheVersionPermanently();
 
     void saveAndSaveAsActionsFollowAvailability();
@@ -2884,6 +2889,26 @@ void TestMainWindow::newFileActionNeedsAnOpenFolder()
     QVERIFY(action->isEnabled());
 }
 
+// new-file-access AC-1: the main toolbar starts with the new-file action, which
+// carries a bundled icon and is enabled exactly while a folder is open.
+void TestMainWindow::newFileToolbarButtonComesFirst()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    auto* toolBar = window->findChild<QToolBar*>(QStringLiteral("mainToolBar"));
+    QVERIFY(toolBar != nullptr);
+    auto* action = window->findChild<QAction*>(QStringLiteral("newFileAction"));
+    QVERIFY(action != nullptr);
+
+    const QList<QAction*> toolbarActions = toolBar->actions();
+    QVERIFY(!toolbarActions.isEmpty());
+    QCOMPARE(toolbarActions.first(), action);
+    QVERIFY(!action->icon().isNull());
+    QVERIFY(!action->isEnabled());
+
+    window->openFolder(dir_->path());
+    QVERIFY(action->isEnabled());
+}
+
 // file-creation AC-1: the target folder is the selected folder, the folder of
 // the selected file, or the opened root when nothing is selected.
 void TestMainWindow::newFileTargetFolderFollowsTheExplorerSelection()
@@ -3030,6 +3055,100 @@ void TestMainWindow::newFileRefusesAnExistingName()
     QVERIFY(!errors.at(1).isEmpty());
     QVERIFY(errors.at(1).contains(QStringLiteral("note.md")));
     QCOMPARE(readBytes(markdown_), QByteArray("# Hello\n\nWorld\n"));
+    QVERIFY(application_->documentManager().currentPath().isEmpty());
+}
+
+// new-file-access AC-3: the context entry creates the file in the clicked
+// subfolder, opens it and selects it like a file-creation dialog does.
+void TestMainWindow::newFileContextMenuCreatesInTheClickedFolder()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    QTRY_VERIFY_WITH_TIMEOUT(indexOfFile(QStringLiteral("note.md")).isValid(), 20000);
+
+    int calls = 0;
+    window->setNewFileNameHandler(
+        [&calls](const QString&, const QString&) -> std::optional<QString> {
+            ++calls;
+            return calls == 1 ? std::optional<QString>(QStringLiteral("inside")) : std::nullopt;
+        });
+
+    const QModelIndex chapter = indexOfFile(QStringLiteral("chapter"));
+    QVERIFY(chapter.isValid());
+    const std::unique_ptr<QMenu> menu = window->explorer()->createContextMenu(
+        window->explorer()->view()->visualRect(chapter).center());
+    QVERIFY(menu != nullptr);
+    const QList<QAction*> actions = menu->actions();
+    actions.first()->trigger();
+
+    const QString fresh = dir_->path() + QStringLiteral("/chapter/inside.md");
+    QCOMPARE(calls, 1);
+    QVERIFY(QFileInfo(fresh).isFile());
+    QCOMPARE(QFileInfo(fresh).size(), 0);
+    QTRY_COMPARE_WITH_TIMEOUT(QFileInfo(application_->documentManager().currentPath()).canonicalFilePath(),
+                              QFileInfo(fresh).canonicalFilePath(), 20000);
+    QTRY_COMPARE_WITH_TIMEOUT(QFileInfo(window->explorer()->selectedPath()).canonicalFilePath(),
+                              QFileInfo(fresh).canonicalFilePath(), 20000);
+}
+
+// new-file-access AC-3: cancelling the name dialog of the context entry creates
+// nothing and opens nothing.
+void TestMainWindow::newFileContextMenuCancelCreatesNothing()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    QTRY_VERIFY_WITH_TIMEOUT(indexOfFile(QStringLiteral("note.md")).isValid(), 20000);
+
+    int calls = 0;
+    window->setNewFileNameHandler(
+        [&calls](const QString&, const QString&) -> std::optional<QString> {
+            ++calls;
+            return std::nullopt;
+        });
+
+    const QModelIndex chapter = indexOfFile(QStringLiteral("chapter"));
+    QVERIFY(chapter.isValid());
+    const std::unique_ptr<QMenu> menu = window->explorer()->createContextMenu(
+        window->explorer()->view()->visualRect(chapter).center());
+    QVERIFY(menu != nullptr);
+    const QList<QAction*> actions = menu->actions();
+    actions.first()->trigger();
+
+    QCOMPARE(calls, 1);
+    QVERIFY(!QFileInfo::exists(dir_->path() + QStringLiteral("/chapter/cancel.md")));
+    QVERIFY(application_->documentManager().currentPath().isEmpty());
+}
+
+// new-file-access AC-3: a folder captured before the root changed is stale and
+// neither asks for a name nor creates a file.
+void TestMainWindow::newFileContextMenuStaleFolderCreatesNothing()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    QTRY_VERIFY_WITH_TIMEOUT(indexOfFile(QStringLiteral("note.md")).isValid(), 20000);
+
+    const QModelIndex chapter = indexOfFile(QStringLiteral("chapter"));
+    QVERIFY(chapter.isValid());
+    const std::unique_ptr<QMenu> menu = window->explorer()->createContextMenu(
+        window->explorer()->view()->visualRect(chapter).center());
+    QVERIFY(menu != nullptr);
+
+    QTemporaryDir other;
+    QVERIFY(other.isValid());
+    window->openFolder(other.path());
+
+    int calls = 0;
+    window->setNewFileNameHandler(
+        [&calls](const QString&, const QString&) -> std::optional<QString> {
+            ++calls;
+            return QStringLiteral("stale");
+        });
+    const QList<QAction*> actions = menu->actions();
+    actions.first()->trigger();
+
+    QCOMPARE(calls, 0);
+    QVERIFY(!QFileInfo::exists(dir_->path() + QStringLiteral("/chapter/stale.md")));
+    QVERIFY(!QFileInfo::exists(other.path() + QStringLiteral("/stale.md")));
     QVERIFY(application_->documentManager().currentPath().isEmpty());
 }
 

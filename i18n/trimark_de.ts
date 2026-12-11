@@ -567,6 +567,14 @@ cmark-gfm %3</translation>
     </message>
 </context>
 <context>
+    <name>trimark::widgets::ExplorerWidget</name>
+    <message>
+        <location filename="../src/widgets/ExplorerWidget.cpp" line="178"/>
+        <source>New Markdown File…</source>
+        <translation>Neue Markdown-Datei…</translation>
+    </message>
+</context>
+<context>
     <name>trimark::widgets::SidePanelWidget</name>
     <message>
         <location filename="../src/widgets/SidePanelWidget.cpp" line="23"/>

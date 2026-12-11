@@ -8,11 +8,14 @@
 #include "widgets/MarkdownFileFilterProxy.hpp"
 
 #include <QAbstractItemModel>
+#include <QAction>
 #include <QDir>
 #include <QFileInfo>
 #include <QFileSystemModel>
 #include <QItemSelectionModel>
+#include <QMenu>
 #include <QModelIndex>
+#include <QPointer>
 #include <QScopedValueRollback>
 #include <QTreeView>
 #include <QVBoxLayout>
@@ -43,6 +46,7 @@ ExplorerWidget::ExplorerWidget(QWidget* parent)
     view_->hideColumn(2);
     view_->hideColumn(3);
     view_->sortByColumn(0, Qt::AscendingOrder);
+    view_->setContextMenuPolicy(Qt::CustomContextMenu);
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -74,6 +78,8 @@ ExplorerWidget::ExplorerWidget(QWidget* parent)
             [this](const QModelIndex&, int, int) { resolvePendingSelection(); });
     connect(proxy_, &QAbstractItemModel::modelReset, this,
             [this] { resolvePendingSelection(); });
+    connect(view_, &QTreeView::customContextMenuRequested, this,
+            &ExplorerWidget::showContextMenu);
 }
 
 ExplorerWidget::~ExplorerWidget() = default;
@@ -137,6 +143,61 @@ void ExplorerWidget::resolvePendingSelection()
     const QScopedValueRollback selecting(selectingProgrammatically_, true);
     view_->setCurrentIndex(proxyIndex);
     view_->scrollTo(proxyIndex);
+}
+
+QString ExplorerWidget::folderAt(const QPoint& viewportPos) const
+{
+    const QModelIndex root = view_->rootIndex();
+    if (!root.isValid()) {
+        return {};
+    }
+    const QModelIndex proxyIndex = view_->indexAt(viewportPos);
+    if (!proxyIndex.isValid()) {
+        const QModelIndex sourceRoot = proxy_->mapToSource(root);
+        return sourceRoot.isValid() ? model_->filePath(sourceRoot) : QString();
+    }
+    const QModelIndex sourceIndex = proxy_->mapToSource(proxyIndex);
+    if (!sourceIndex.isValid()) {
+        return {};
+    }
+    const QString path = model_->filePath(sourceIndex);
+    if (path.isEmpty()) {
+        return {};
+    }
+    return model_->isDir(sourceIndex) ? path : QFileInfo(path).absolutePath();
+}
+
+std::unique_ptr<QMenu> ExplorerWidget::createContextMenu(const QPoint& viewportPos)
+{
+    const QString folder = folderAt(viewportPos);
+    if (folder.isEmpty()) {
+        return nullptr;
+    }
+
+    auto menu = std::make_unique<QMenu>();
+    auto* action = menu->addAction(tr("New Markdown File…"));
+    action->setObjectName(QStringLiteral("explorerNewFileAction"));
+    // The widget may be gone while the menu is open; the context object of the
+    // connection removes it, and the guard keeps the lambda from using a gap.
+    const QPointer<ExplorerWidget> self(this);
+    connect(action, &QAction::triggered, this, [self, folder] {
+        if (!self.isNull()) {
+            Q_EMIT self->newFileRequested(folder);
+        }
+    });
+    return menu;
+}
+
+void ExplorerWidget::showContextMenu(const QPoint& viewportPos)
+{
+    // exec() runs a nested event loop; the window can close while it is open,
+    // so the widget is only touched through the guard afterwards.
+    const QPointer<ExplorerWidget> self(this);
+    const std::unique_ptr<QMenu> menu = createContextMenu(viewportPos);
+    if (self.isNull() || menu == nullptr) {
+        return;
+    }
+    menu->exec(view_->viewport()->mapToGlobal(viewportPos));
 }
 
 QTreeView* ExplorerWidget::view() const noexcept

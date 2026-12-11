@@ -108,16 +108,20 @@ invalid stored value falls back to the platform default).
 Also for the upcoming release (`file-creation`), File → "New Markdown File…"
 (Ctrl+N, Cmd+N on macOS; available while a folder is open) creates an empty
 Markdown file in the folder selected in the Explorer — or in the folder of the
-selected file, or in the opened root folder when nothing is selected. A dialog
-asks for the name and appends `.md` unless it already ends in `.md` or
-`.markdown`. Names that are empty, contain `/ \ : * ? " < > |` or control
-characters, are `.` or `..`, have an empty stem (`.md`) or are reserved device
-names on Windows (`CON`, `NUL`, `COM1` …) are refused with a message, and the
-dialog asks again; an existing file is never overwritten. The new file is then
-selected in the Explorer and opened like a click on it, so unsaved changes of the
-previous file are saved first as on every file switch. The status bar shows the
-running version ("TriMark <version>") permanently on the right; temporary
-messages appear on the left.
+selected file, or in the opened root folder when nothing is selected. The same
+command is the first button in the toolbar and the "New Markdown File…" entry of
+the Explorer's context menu: a right click creates the file in the clicked
+folder, the folder of a clicked file, or the opened root when the click hits no
+entry. On macOS the File menu is in the menu bar at the top of the screen, not in
+the TriMark window. A dialog asks for the name and appends `.md` unless it
+already ends in `.md` or `.markdown`. Names that are empty, contain
+`/ \ : * ? " < > |` or control characters, are `.` or `..`, have an empty stem
+(`.md`) or are reserved device names on Windows (`CON`, `NUL`, `COM1` …) are
+refused with a message, and the dialog asks again; an existing file is never
+overwritten. The new file is then selected in the Explorer and opened like a
+click on it, so unsaved changes of the previous file are saved first as on every
+file switch. The status bar shows the running version ("TriMark <version>")
+permanently on the right; temporary messages appear on the left.
 
 The user interface follows the system locale. German is fully translated
 (`i18n/trimark_de.ts`); English is the source language and the fallback for any

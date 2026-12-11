@@ -188,6 +188,8 @@ MainWindow::MainWindow(core::DocumentManager& documentManager,
 
     connect(explorer_, &widgets::ExplorerWidget::fileActivated, this,
             [this](const QString& path) { requestOpenFile(path, false); });
+    connect(explorer_, &widgets::ExplorerWidget::newFileRequested, this,
+            &MainWindow::createNewMarkdownFileIn);
     connect(sourceEditor_, &widgets::SourceEditorWidget::textEdited, this,
             &MainWindow::handleTextEdited);
     connect(sourceEditor_, &widgets::SourceEditorWidget::urlsDropped, this,
@@ -276,11 +278,13 @@ void MainWindow::createPanels()
 
 void MainWindow::createActions()
 {
-    newFileAction_ = new QAction(tr("&New Markdown File…"), this);
+    newFileAction_ =
+        new QAction(IconProvider::icon(IconId::NewFile), tr("&New Markdown File…"), this);
     newFileAction_->setObjectName(QStringLiteral("newFileAction"));
     newFileAction_->setShortcut(
         standardShortcut(QKeySequence::New, QKeySequence(QStringLiteral("Ctrl+N"))));
-    connect(newFileAction_, &QAction::triggered, this, &MainWindow::createNewMarkdownFile);
+    connect(newFileAction_, &QAction::triggered, this,
+            [this] { createNewMarkdownFileIn(newFileTargetFolder()); });
 
     openFolderAction_ = new QAction(IconProvider::icon(IconId::OpenFolder), tr("&Open Folder…"),
                                     this);
@@ -432,6 +436,7 @@ void MainWindow::createToolBar()
     toolBar->setObjectName(QStringLiteral("mainToolBar"));
     toolBar->setMovable(false);
 
+    toolBar->addAction(newFileAction_);
     toolBar->addAction(openFolderAction_);
     toolBar->addAction(saveAction_);
     toolBar->addSeparator();
@@ -954,13 +959,14 @@ void MainWindow::setRootFolder(const QString& path)
     updateRootActions();
 }
 
-void MainWindow::createNewMarkdownFile()
+void MainWindow::createNewMarkdownFileIn(const QString& folder)
 {
-    if (rootPath_.isEmpty()) {
+    if (rootPath_.isEmpty() || folder.isEmpty()) {
         return;
     }
-    const QString folder = newFileTargetFolder();
-    if (folder.isEmpty()) {
+    // A folder captured by the explorer context menu may have become stale
+    // while the menu was open: the root can have changed in the meantime.
+    if (!isInsideRoot(folder)) {
         return;
     }
 
@@ -1143,7 +1149,10 @@ bool MainWindow::isInsideRoot(const QString& path) const
         targetCanonical.isEmpty() ? targetInfo.absoluteFilePath() : targetCanonical;
     const QDir directory(root);
     const QString relative = directory.relativeFilePath(target);
-    return !relative.isEmpty() && QDir::isRelativePath(relative) && relative != QStringLiteral("..")
+    // An empty relative path means the target is the root itself, which is
+    // inside it too (used for a new file in the opened root folder).
+    return (relative.isEmpty() || QDir::isRelativePath(relative))
+           && relative != QStringLiteral("..")
            && !relative.startsWith(QStringLiteral("../"));
 }
 
