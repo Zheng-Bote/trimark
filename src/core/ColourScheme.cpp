@@ -100,6 +100,10 @@ QColor mix(const QColor& first, const QColor& second, double amount)
 
 QColor ensureContrast(QColor candidate, const QColor& against, double minimum)
 {
+    // The palette reaches the page and the editor as 8-bit `#rrggbb`, and Qt
+    // draws in 8-bit sRGB. Measure exactly those bytes: a higher-precision
+    // intermediate can pass the check and then round below the minimum.
+    candidate = QColor(candidate.red(), candidate.green(), candidate.blue());
     if (contrastRatio(candidate, against) >= minimum) {
         return candidate;
     }
@@ -121,7 +125,7 @@ QColor ensureContrast(QColor candidate, const QColor& against, double minimum)
         const int nextLightness =
             lightness + qRound((targetLightness - lightness) * fraction);
         QColor adjusted = QColor::fromHsl(hue, saturation, nextLightness, 255);
-        adjusted.setAlpha(255);
+        adjusted = QColor(adjusted.red(), adjusted.green(), adjusted.blue());
         if (contrastRatio(adjusted, against) >= minimum) {
             return adjusted;
         }

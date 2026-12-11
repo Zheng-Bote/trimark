@@ -166,37 +166,56 @@ void TestColourScheme::defaultsFollowTheTheme()
 
 // custom-colours AC-4: for every pair of user colours whose own contrast is at
 // least 4.5:1, every derived text colour keeps 4.5:1 against what it is drawn
-// on and the border keeps 1.5:1 against the background.
+// on and the border keeps 1.5:1 against the background. The palette reaches the
+// page as lower-case `#rrggbb`, so every check runs on the colour after the
+// toHex/parseHexColour round trip.
 void TestColourScheme::derivedPreviewColoursMeetContrastOnTheGrid()
 {
+    const auto published = [](const QColor& colour) {
+        return parseHexColour(toHex(colour)).value_or(QColor());
+    };
+
     int testedPairs = 0;
+    const auto checkPair = [&published, &testedPairs](const QColor& background,
+                                                      const QColor& text) {
+        ++testedPairs;
+        const PreviewPalette palette = derivePreviewPalette(background, text);
+        QCOMPARE(palette.background, background);
+        QCOMPARE(palette.text, text);
+        QCOMPARE(palette.scheme,
+                 isDark(background) ? QStringLiteral("dark") : QStringLiteral("light"));
+
+        const QColor pageBackground = published(palette.background);
+        QVERIFY2(contrastRatio(published(palette.link), pageBackground) >= 4.5,
+                 qPrintable(toHex(background) + QStringLiteral(" / ")
+                            + toHex(palette.link)));
+        QVERIFY2(contrastRatio(published(palette.codeText), published(palette.codeBackground))
+                     >= 4.5,
+                 qPrintable(toHex(palette.codeBackground) + QStringLiteral(" / ")
+                            + toHex(palette.codeText)));
+        QVERIFY2(contrastRatio(published(palette.muted), pageBackground) >= 4.5,
+                 qPrintable(toHex(background) + QStringLiteral(" / ")
+                            + toHex(palette.muted)));
+        QVERIFY2(contrastRatio(published(palette.border), pageBackground) >= 1.5,
+                 qPrintable(toHex(background) + QStringLiteral(" / ")
+                            + toHex(palette.border)));
+    };
+
     for (const QColor& background : colourGrid()) {
         for (const QColor& text : colourGrid()) {
-            if (contrastRatio(background, text) < 4.5) {
-                continue;
+            if (contrastRatio(background, text) >= 4.5) {
+                checkPair(background, text);
             }
-            ++testedPairs;
-
-            const PreviewPalette palette = derivePreviewPalette(background, text);
-            QCOMPARE(palette.background, background);
-            QCOMPARE(palette.text, text);
-            QCOMPARE(palette.scheme,
-                     isDark(background) ? QStringLiteral("dark") : QStringLiteral("light"));
-
-            QVERIFY2(contrastRatio(palette.link, palette.background) >= 4.5,
-                     qPrintable(toHex(background) + QStringLiteral(" / ")
-                                + toHex(palette.link)));
-            QVERIFY2(contrastRatio(palette.codeText, palette.codeBackground) >= 4.5,
-                     qPrintable(toHex(palette.codeBackground) + QStringLiteral(" / ")
-                                + toHex(palette.codeText)));
-            QVERIFY2(contrastRatio(palette.muted, palette.background) >= 4.5,
-                     qPrintable(toHex(background) + QStringLiteral(" / ")
-                                + toHex(palette.muted)));
-            QVERIFY2(contrastRatio(palette.border, palette.background) >= 1.5,
-                     qPrintable(toHex(background) + QStringLiteral(" / ")
-                                + toHex(palette.border)));
         }
     }
+
+    // These pairs only fell below the minimum after the 8-bit rounding in
+    // ensureContrast, so they stay as explicit rows.
+    checkPair(QColor(QStringLiteral("#e0e0e0")), QColor(QStringLiteral("#000000")));
+    checkPair(QColor(QStringLiteral("#0d1117")), QColor(QStringLiteral("#4493f8")));
+    checkPair(QColor(QStringLiteral("#336699")), QColor(QStringLiteral("#ffffff")));
+    checkPair(QColor(QStringLiteral("#0d1117")), QColor(QStringLiteral("#888888")));
+
     QVERIFY(testedPairs > 50);
 }
 
