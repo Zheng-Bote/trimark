@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Windows resource script of the TriMark executable (feature app-icon). The
+// icon comes from resources/app-icon/trimark.ico, which
+// tools/render-app-icon.sh regenerates from trimark.svg.
+IDI_ICON1 ICON "trimark.ico"
