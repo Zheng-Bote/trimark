@@ -36,7 +36,7 @@ namespace {
     LayoutState layout;
     layout.order = {PanelId::Source, PanelId::Explorer, PanelId::Preview};
     return std::make_unique<PreferencesDialog>(layout, ThemePreference::Dark, 2500, 420, 17,
-                                               FrontmatterDisplay::Hidden);
+                                               FrontmatterDisplay::Hidden, 13);
 }
 
 } // namespace
@@ -50,6 +50,7 @@ private Q_SLOTS:
     void themeChangesAreReported();
     void delaysAreRangeLimitedAndReported();
     void previewGroupIsRangeLimitedAndReported();
+    void editorFontSizeIsRangeLimitedAndReported();
     void colourGroupsShowDefaultsAndChosenColours();
     void contrastHintFollowsTheEffectivePair();
     void resetReportsAnEmptyChoiceForItsTargetOnly();
@@ -67,6 +68,7 @@ void TestPreferencesDialog::showsInitialValues()
     QCOMPARE(dialog->previewDebounceMs(), 420);
     QCOMPARE(dialog->previewFontSize(), 17);
     QCOMPARE(dialog->frontmatterDisplay(), FrontmatterDisplay::Hidden);
+    QCOMPARE(dialog->editorFontSize(), 13);
 }
 
 // mvp-reader-3-layout AC-7: picking an already used panel swaps the positions
@@ -169,6 +171,34 @@ void TestPreferencesDialog::previewGroupIsRangeLimitedAndReported()
     QCOMPARE(dialog->frontmatterDisplay(), FrontmatterDisplay::Collapsed);
     QCOMPARE(frontSpy.count(), 1);
     QCOMPARE(frontSpy.at(0).at(0).value<FrontmatterDisplay>(), FrontmatterDisplay::Collapsed);
+}
+
+// appearance AC-5: the "Source editor" group offers a point size between 8 and
+// 32, starts with the effective size and reports a change immediately.
+void TestPreferencesDialog::editorFontSizeIsRangeLimitedAndReported()
+{
+    const auto dialog = makeDialog();
+    auto* group = dialog->findChild<QGroupBox*>(QStringLiteral("sourceEditorGroup"));
+    auto* fontSize = dialog->findChild<QSpinBox*>(QStringLiteral("editorFontSizeSpin"));
+    QVERIFY(group != nullptr);
+    QVERIFY(fontSize != nullptr);
+    QCOMPARE(group->title(), QStringLiteral("Source editor"));
+
+    QCOMPARE(fontSize->minimum(), trimark::core::SettingsManager::kEditorFontSizeMin);
+    QCOMPARE(fontSize->maximum(), trimark::core::SettingsManager::kEditorFontSizeMax);
+    QCOMPARE(fontSize->value(), 13);
+    QVERIFY(fontSize->suffix().contains(QStringLiteral("pt")));
+
+    QSignalSpy spy(dialog.get(), &PreferencesDialog::editorFontSizeChanged);
+    fontSize->setValue(99);
+    QCOMPARE(fontSize->value(), trimark::core::SettingsManager::kEditorFontSizeMax);
+    QCOMPARE(dialog->editorFontSize(), trimark::core::SettingsManager::kEditorFontSizeMax);
+    QCOMPARE(spy.count(), 1);
+    QCOMPARE(spy.at(0).at(0).toInt(), trimark::core::SettingsManager::kEditorFontSizeMax);
+
+    dialog->setEditorFontSize(11);
+    QCOMPARE(dialog->editorFontSize(), 11);
+    QCOMPARE(spy.count(), 1);
 }
 
 // custom-colours AC-1: the "Colours" group has a "Preview" and a "Source editor"

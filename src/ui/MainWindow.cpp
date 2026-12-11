@@ -13,6 +13,7 @@
 #include "core/ThemeManager.hpp"
 #include "core/extensions/ExtensionRegistry.hpp"
 #include "ui/AboutDialog.hpp"
+#include "ui/ApplicationAppearance.hpp"
 #include "ui/IconProvider.hpp"
 #include "ui/LayoutManager.hpp"
 #include "ui/PreferencesDialog.hpp"
@@ -148,6 +149,9 @@ MainWindow::MainWindow(core::DocumentManager& documentManager,
     , aboutAction_(nullptr)
     , extensionsMenu_(nullptr)
 {
+    // The whole application follows the stored theme preference before the
+    // panels exist, so they inherit the final palette and no restart is needed.
+    applyColourScheme(themeManager_.preference());
     createPanels();
     createActions();
     createMenus();
@@ -165,6 +169,7 @@ MainWindow::MainWindow(core::DocumentManager& documentManager,
     previewWidget_->setCustomColours(
         settingsManager_.customColours(core::ColourTarget::Preview));
     sourceEditor_->setCustomColours(settingsManager_.customColours(core::ColourTarget::Editor));
+    sourceEditor_->setFontSize(settingsManager_.editorFontSize());
 
     connect(explorer_, &widgets::ExplorerWidget::fileActivated, this,
             [this](const QString& path) { requestOpenFile(path, false); });
@@ -1390,7 +1395,8 @@ PreferencesDialog* MainWindow::createPreferencesDialog()
         new PreferencesDialog(layoutState(), themeManager_.preference(),
                               settingsManager_.autoSaveDelayMs(), renderScheduler_.debounceInterval(),
                               settingsManager_.previewFontSize(),
-                              settingsManager_.frontmatterDisplay(), this);
+                              settingsManager_.frontmatterDisplay(), sourceEditor_->fontSize(),
+                              this);
     // Defaults let the dialog judge a partially set pair and show a missing
     // colour as that panel's current default. They are read on every open, so a
     // system palette switch is reflected, and the editor default is derived
@@ -1425,6 +1431,9 @@ PreferencesDialog* MainWindow::createPreferencesDialog()
             });
     connect(dialog, &PreferencesDialog::themePreferenceChanged, this,
             [this, dialog](core::ThemePreference preference) {
+                // The colour scheme goes first, so preview and widgets switch in
+                // the same event-loop turn.
+                applyColourScheme(preference);
                 themeManager_.setPreference(preference);
                 settingsManager_.setThemePreference(preference);
                 // A partially set preview pair is judged against the new theme.
@@ -1446,6 +1455,10 @@ PreferencesDialog* MainWindow::createPreferencesDialog()
     connect(dialog, &PreferencesDialog::previewFontSizeChanged, this, [this](int pixels) {
         settingsManager_.setPreviewFontSize(pixels);
         previewWidget_->setFontSize(settingsManager_.previewFontSize());
+    });
+    connect(dialog, &PreferencesDialog::editorFontSizeChanged, this, [this](int points) {
+        settingsManager_.setEditorFontSize(points);
+        sourceEditor_->setFontSize(settingsManager_.editorFontSize());
     });
     connect(dialog, &PreferencesDialog::frontmatterDisplayChanged, this,
             [this](core::FrontmatterDisplay display) {

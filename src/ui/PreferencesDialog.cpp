@@ -49,7 +49,7 @@ PreferencesDialog::PreferencesDialog(core::LayoutState layout, core::ThemePrefer
                                      int autoSaveDelayMs, int previewDebounceMs,
                                      int previewFontSize,
                                      core::FrontmatterDisplay frontmatterDisplay,
-                                     QWidget* parent)
+                                     int editorFontSize, QWidget* parent)
     : QDialog(parent)
 {
     createUi(theme);
@@ -59,6 +59,7 @@ PreferencesDialog::PreferencesDialog(core::LayoutState layout, core::ThemePrefer
     setPreviewDebounceMs(previewDebounceMs);
     setPreviewFontSize(previewFontSize);
     setFrontmatterDisplay(frontmatterDisplay);
+    setEditorFontSize(editorFontSize);
 }
 
 PreferencesDialog::~PreferencesDialog() = default;
@@ -136,6 +137,22 @@ void PreferencesDialog::createUi(core::ThemePreference theme)
             [this] { Q_EMIT frontmatterDisplayChanged(frontmatterDisplay()); });
 
     form->addRow(previewGroup);
+
+    auto* editorGroup = new QGroupBox(tr("Source editor"), this);
+    editorGroup->setObjectName(QStringLiteral("sourceEditorGroup"));
+    auto* editorForm = new QFormLayout(editorGroup);
+
+    editorFontSizeSpin_ = new QSpinBox(editorGroup);
+    editorFontSizeSpin_->setObjectName(QStringLiteral("editorFontSizeSpin"));
+    editorFontSizeSpin_->setRange(core::SettingsManager::kEditorFontSizeMin,
+                                  core::SettingsManager::kEditorFontSizeMax);
+    editorFontSizeSpin_->setSingleStep(1);
+    editorFontSizeSpin_->setSuffix(tr(" pt"));
+    editorForm->addRow(tr("Font size:"), editorFontSizeSpin_);
+    connect(editorFontSizeSpin_, &QSpinBox::valueChanged, this,
+            [this](int value) { Q_EMIT editorFontSizeChanged(value); });
+
+    form->addRow(editorGroup);
 
     auto* coloursGroup = new QGroupBox(tr("Colours"), this);
     coloursGroup->setObjectName(QStringLiteral("coloursGroup"));
@@ -276,6 +293,17 @@ void PreferencesDialog::setFrontmatterDisplay(core::FrontmatterDisplay display)
     const QSignalBlocker blocker(frontmatterCombo_);
     const int index = frontmatterCombo_->findData(static_cast<int>(display));
     frontmatterCombo_->setCurrentIndex(index >= 0 ? index : 0);
+}
+
+int PreferencesDialog::editorFontSize() const
+{
+    return editorFontSizeSpin_->value();
+}
+
+void PreferencesDialog::setEditorFontSize(int points)
+{
+    const QSignalBlocker blocker(editorFontSizeSpin_);
+    editorFontSizeSpin_->setValue(points);
 }
 
 std::size_t PreferencesDialog::groupIndex(core::ColourTarget target)

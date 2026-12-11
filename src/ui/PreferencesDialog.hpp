@@ -34,9 +34,9 @@ namespace trimark::ui {
  * MainWindow applies and persists it. Panel order is edited with three combo
  * boxes that only allow permutations; picking a panel that is already used
  * swaps the two positions. The "Preview" group holds the base font size and
- * the front matter display. The "Colours" group holds one background and text
- * picker plus a reset button per panel, and shows a contrast hint when the
- * effective pair is hard to read.
+ * the front matter display; the "Source editor" group holds its font size. The
+ * "Colours" group holds one background and text picker plus a reset button per
+ * panel, and shows a contrast hint when the effective pair is hard to read.
  */
 class PreferencesDialog final : public QDialog {
     Q_OBJECT
@@ -44,7 +44,8 @@ class PreferencesDialog final : public QDialog {
 public:
     PreferencesDialog(core::LayoutState layout, core::ThemePreference theme,
                       int autoSaveDelayMs, int previewDebounceMs, int previewFontSize,
-                      core::FrontmatterDisplay frontmatterDisplay, QWidget* parent = nullptr);
+                      core::FrontmatterDisplay frontmatterDisplay, int editorFontSize,
+                      QWidget* parent = nullptr);
     ~PreferencesDialog() override;
 
     /** @brief Current panel order, always a permutation. */
@@ -65,6 +66,9 @@ public:
 
     [[nodiscard]] core::FrontmatterDisplay frontmatterDisplay() const;
     void setFrontmatterDisplay(core::FrontmatterDisplay display);
+
+    [[nodiscard]] int editorFontSize() const;
+    void setEditorFontSize(int points);
 
     /** @brief Shows a stored choice without reporting it. */
     void setCustomColours(core::ColourTarget target, const core::CustomColours& colours);
@@ -87,6 +91,7 @@ Q_SIGNALS:
     void previewDebounceChanged(int milliseconds);
     void previewFontSizeChanged(int pixels);
     void frontmatterDisplayChanged(trimark::core::FrontmatterDisplay display);
+    void editorFontSizeChanged(int points);
     /** @brief A picker or reset changed the custom colours of @p target. */
     void customColoursChanged(trimark::core::ColourTarget target,
                               trimark::core::CustomColours colours);
@@ -122,6 +127,7 @@ private:
     QSpinBox* autoSaveSpin_{};
     QSpinBox* debounceSpin_{};
     QSpinBox* fontSizeSpin_{};
+    QSpinBox* editorFontSizeSpin_{};
     QComboBox* frontmatterCombo_{};
     std::array<ColourGroup, 2> colourGroups_{};
     bool updating_{false};
