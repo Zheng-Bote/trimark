@@ -106,3 +106,44 @@ html.trimark-custom-colours #content.markdown-body hr {
 html.trimark-custom-colours #content.markdown-body blockquote {
   color: var(--trimark-c-muted);
 }
+
+/*
+ * The theme sheets set colours on these elements themselves instead of
+ * inheriting them, so the custom palette has to override them as well: a custom
+ * scheme opposite to the theme would otherwise keep the theme's table rows,
+ * heading and footnote colours.
+ */
+html.trimark-custom-colours #content.markdown-body table tr {
+  background-color: var(--trimark-c-background);
+}
+
+html.trimark-custom-colours #content.markdown-body table tr:nth-child(2n) {
+  background-color: var(--trimark-c-code-bg);
+  /* codeText is the colour that stays readable on codeBackground. */
+  color: var(--trimark-c-code-text);
+}
+
+html.trimark-custom-colours #content.markdown-body h6,
+html.trimark-custom-colours #content.markdown-body .footnotes {
+  color: var(--trimark-c-muted);
+}
+
+html.trimark-custom-colours #content.markdown-body .footnotes li:target {
+  color: var(--trimark-c-text);
+}
+
+html.trimark-custom-colours #content.markdown-body kbd {
+  background-color: var(--trimark-c-code-bg);
+  color: var(--trimark-c-code-text);
+  border-color: var(--trimark-c-border);
+  box-shadow: inset 0 -1px 0 var(--trimark-c-border);
+}
+
+/* GitHub's translucent highlight stays; only its text colour follows. */
+html.trimark-custom-colours #content.markdown-body mark {
+  color: var(--trimark-c-text);
+}
+
+html.trimark-custom-colours #content.markdown-body ::placeholder {
+  color: var(--trimark-c-muted);
+}

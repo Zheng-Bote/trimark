@@ -49,8 +49,10 @@
 #include <optional>
 #include <vector>
 
+using trimark::core::contrastRatio;
 using trimark::core::CustomColours;
 using trimark::core::derivePreviewPalette;
+using trimark::core::parseHexColour;
 using trimark::core::PreviewPalette;
 using trimark::core::RenderResult;
 using trimark::core::Theme;
@@ -273,6 +275,7 @@ private Q_SLOTS:
     void customPreviewColoursApplyWithoutRendering();
     void partialPreviewColoursFollowTheTheme();
     void derivedPreviewColoursMatchThePublishedPalette();
+    void customColoursOverrideTheThemeOwnColours();
     void resettingPreviewColoursRestoresTheTheme();
     void invalidColourMapLeavesThemeColours();
     void cspStaysIdenticalAndTheNewBridgePropertiesAreReadOnly();
@@ -1257,6 +1260,97 @@ void TestPreviewWidget::derivedPreviewColoursMatchThePublishedPalette()
     QTRY_COMPARE(computed(QStringLiteral("#content h2"),
                           QStringLiteral("border-bottom-color")),
                  rgbText(palette.border));
+}
+
+// custom-colours AC-4 AC-3: the colours the theme sheets set themselves (table
+// rows and their zebra stripes, h6, kbd, footnote text) follow the custom
+// palette, even when the custom scheme is the opposite of the theme, and every
+// row keeps its text readable.
+void TestPreviewWidget::customColoursOverrideTheThemeOwnColours()
+{
+    const QColor background(0x00, 0x00, 0x00);
+    const QColor text(0x00, 0xff, 0x00);
+    CustomColours colours;
+    colours.background = background;
+    colours.text = text;
+
+    widget_->setAssetProviders({std::make_shared<trimark::extensions::GithubThemeAssets>()});
+    widget_->applyTheme(Theme::Light);
+    widget_->setCustomColours(colours);
+    widget_->setContent(renderResult(QStringLiteral(
+        "<h6>Level six</h6>"
+        "<table><tbody>"
+        "<tr><td>one</td></tr>"
+        "<tr><td>two</td></tr>"
+        "<tr><td>three</td></tr>"
+        "</tbody></table>"
+        "<p><kbd>Ctrl</kbd> plus a note<sup><a href=\"#fn1\" id=\"fnref1\">1</a></sup></p>"
+        "<section class=\"footnotes\" data-footnotes=\"true\"><ol>"
+        "<li id=\"fn1\"><p>footnote text <a href=\"#fnref1\">back</a></p></li>"
+        "</ol></section>")));
+    widget_->resize(900, 700);
+    widget_->show();
+
+    // The page must show exactly the palette the bridge publishes.
+    const QVariantMap published = widget_->bridge()->property("colours").toMap();
+    const auto publishedColour = [&published](const QString& key) {
+        return parseHexColour(published.value(key).toString()).value_or(QColor());
+    };
+    const QColor paletteBackground = publishedColour(QStringLiteral("background"));
+    const QColor paletteText = publishedColour(QStringLiteral("text"));
+    const QColor codeBackground = publishedColour(QStringLiteral("codeBackground"));
+    const QColor codeText = publishedColour(QStringLiteral("codeText"));
+    const QColor border = publishedColour(QStringLiteral("border"));
+    const QColor muted = publishedColour(QStringLiteral("muted"));
+    QVERIFY(paletteBackground.isValid());
+    QVERIFY(paletteText.isValid());
+    QVERIFY(codeBackground.isValid());
+    QVERIFY(codeText.isValid());
+    QVERIFY(border.isValid());
+    QVERIFY(muted.isValid());
+
+    const auto computed = [this](const QString& selector, const QString& property) {
+        return evalJs(widget_->page(), styleScript(selector, property)).toString();
+    };
+    const QString oddRow = QStringLiteral("#content table tbody tr:nth-child(1)");
+    const QString evenRow = QStringLiteral("#content table tbody tr:nth-child(2)");
+    const QString cell = QStringLiteral(" td");
+
+    QTRY_COMPARE(computed(oddRow, QStringLiteral("background-color")), rgbText(paletteBackground));
+    QTRY_COMPARE(computed(evenRow, QStringLiteral("background-color")), rgbText(codeBackground));
+    QTRY_COMPARE(computed(oddRow + cell, QStringLiteral("color")), rgbText(paletteText));
+    QTRY_COMPARE(computed(evenRow + cell, QStringLiteral("color")), rgbText(codeText));
+    QTRY_COMPARE(computed(QStringLiteral("#content h6"), QStringLiteral("color")),
+                 rgbText(muted));
+    QTRY_COMPARE(computed(QStringLiteral("#content kbd"), QStringLiteral("color")),
+                 rgbText(codeText));
+    QTRY_COMPARE(computed(QStringLiteral("#content kbd"), QStringLiteral("background-color")),
+                 rgbText(codeBackground));
+    QTRY_COMPARE(computed(QStringLiteral("#content kbd"), QStringLiteral("border-top-color")),
+                 rgbText(border));
+    QTRY_VERIFY(computed(QStringLiteral("#content kbd"), QStringLiteral("box-shadow"))
+                    .contains(rgbText(border)));
+    QTRY_COMPARE(computed(QStringLiteral("#content .footnotes"), QStringLiteral("color")),
+                 rgbText(muted));
+
+    // Both row kinds keep their text readable against their own background.
+    const auto parseRgb = [](const QString& value) {
+        static const QRegularExpression pattern(
+            QStringLiteral("^rgb\\((\\d+), (\\d+), (\\d+)\\)$"));
+        const QRegularExpressionMatch match = pattern.match(value.trimmed());
+        if (!match.hasMatch()) {
+            return QColor();
+        }
+        return QColor(match.captured(1).toInt(), match.captured(2).toInt(),
+                      match.captured(3).toInt());
+    };
+    for (const QString& row : {oddRow, evenRow}) {
+        const QColor rowBackground = parseRgb(computed(row, QStringLiteral("background-color")));
+        const QColor rowText = parseRgb(computed(row + cell, QStringLiteral("color")));
+        QVERIFY2(rowBackground.isValid(), qPrintable(row));
+        QVERIFY2(rowText.isValid(), qPrintable(row));
+        QVERIFY2(contrastRatio(rowText, rowBackground) >= 4.5, qPrintable(row));
+    }
 }
 
 // custom-colours AC-7: an empty choice removes the custom class and the page
