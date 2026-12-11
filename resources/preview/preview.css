@@ -70,6 +70,10 @@ html.trimark-custom-colours body {
 html.trimark-custom-colours #content.markdown-body {
   background-color: var(--trimark-c-background);
   color: var(--trimark-c-text);
+  /* github-markdown-css sets color-scheme on .markdown-body itself; without
+     this override scrollbars and form controls inside the content keep the
+     theme's scheme. */
+  color-scheme: var(--trimark-c-scheme, light);
 }
 
 html.trimark-custom-colours #content.markdown-body a {
@@ -128,6 +132,10 @@ html.trimark-custom-colours #content.markdown-body .footnotes {
   color: var(--trimark-c-muted);
 }
 
+html.trimark-custom-colours #content.markdown-body .footnotes {
+  border-top-color: var(--trimark-c-border);
+}
+
 html.trimark-custom-colours #content.markdown-body .footnotes li:target {
   color: var(--trimark-c-text);
 }
@@ -139,9 +147,11 @@ html.trimark-custom-colours #content.markdown-body kbd {
   box-shadow: inset 0 -1px 0 var(--trimark-c-border);
 }
 
-/* GitHub's translucent highlight stays; only its text colour follows. */
+/* GitHub's translucent highlight stays; its background and text follow the
+   custom palette so a mark stays readable when the schemes are opposite. */
 html.trimark-custom-colours #content.markdown-body mark {
-  color: var(--trimark-c-text);
+  background-color: var(--trimark-c-code-bg);
+  color: var(--trimark-c-code-text);
 }
 
 html.trimark-custom-colours #content.markdown-body ::placeholder {

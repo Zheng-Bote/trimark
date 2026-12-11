@@ -278,6 +278,7 @@ private Q_SLOTS:
     void customColoursOverrideTheThemeOwnColours();
     void resettingPreviewColoursRestoresTheTheme();
     void invalidColourMapLeavesThemeColours();
+    void lightCustomColoursOnTheDarkThemeFollowTheCustomPalette();
     void cspStaysIdenticalAndTheNewBridgePropertiesAreReadOnly();
 
 private:
@@ -1411,7 +1412,11 @@ void TestPreviewWidget::invalidColourMapLeavesThemeColours()
         QStringLiteral("document.documentElement.classList.contains('trimark-custom-colours')");
     QTRY_VERIFY(evalJs(widget_->page(), classScript).toBool());
 
-    QVariantMap invalid = widget_->bridge()->property("colours").toMap();
+    // Keep the valid map, so the scheme check below runs against a map that is
+    // known to activate the class on its own.
+    const QVariantMap validMap = widget_->bridge()->property("colours").toMap();
+
+    QVariantMap invalid = validMap;
     invalid.insert(QStringLiteral("background"), QStringLiteral("red;} body{display:none"));
     widget_->bridge()->setColours(invalid);
 
@@ -1421,15 +1426,66 @@ void TestPreviewWidget::invalidColourMapLeavesThemeColours()
                      .toString(),
                  rgbText(QColor(Qt::white)));
 
-    // A valid hex map with an unknown scheme is rejected as a whole as well.
-    QVariantMap invalidScheme = widget_->bridge()->property("colours").toMap();
+    // Activate the valid map again, then change only the scheme: the whole map
+    // is rejected, so the class has to disappear although every colour is valid.
+    widget_->setCustomColours(colours);
+    QTRY_VERIFY(evalJs(widget_->page(), classScript).toBool());
+
+    QVariantMap invalidScheme = validMap;
     invalidScheme.insert(QStringLiteral("scheme"), QStringLiteral("sepia"));
     widget_->bridge()->setColours(invalidScheme);
-    QVERIFY(!evalJs(widget_->page(), classScript).toBool());
+
+    QTRY_VERIFY(!evalJs(widget_->page(), classScript).toBool());
 }
 
-// preview-polish AC-6: the Content-Security-Policy is byte-identical and the
-// new bridge properties are read-only, with no setter exposed to the page.
+// custom-colours AC-3 AC-5: light custom colours on the dark GitHub theme also
+// override the colour-scheme and the footnote separator the theme sheets set
+// themselves, so scrollbars, form controls and footnotes inside the content
+// follow the custom palette.
+void TestPreviewWidget::lightCustomColoursOnTheDarkThemeFollowTheCustomPalette()
+{
+    const QColor background(0xff, 0xff, 0xff);
+    const QColor text(0x00, 0x00, 0x00);
+    CustomColours colours;
+    colours.background = background;
+    colours.text = text;
+
+    widget_->setAssetProviders({std::make_shared<trimark::extensions::GithubThemeAssets>()});
+    widget_->applyTheme(Theme::Dark);
+    widget_->setCustomColours(colours);
+    widget_->setContent(renderResult(QStringLiteral(
+        "<p>text<sup><a href=\"#fn1\" id=\"fnref1\">1</a></sup></p>"
+        "<section class=\"footnotes\" data-footnotes=\"true\"><ol>"
+        "<li id=\"fn1\"><p>footnote text <a href=\"#fnref1\">back</a></p></li>"
+        "</ol></section>")));
+    widget_->resize(900, 700);
+    widget_->show();
+
+    const QVariantMap published = widget_->bridge()->property("colours").toMap();
+    const QColor border =
+        parseHexColour(published.value(QStringLiteral("border")).toString()).value_or(QColor());
+    QVERIFY(border.isValid());
+    QCOMPARE(published.value(QStringLiteral("scheme")).toString(), QStringLiteral("light"));
+
+    const auto computed = [this](const QString& selector, const QString& property) {
+        return evalJs(widget_->page(), styleScript(selector, property)).toString();
+    };
+    QTRY_COMPARE(computed(QStringLiteral("#content"), QStringLiteral("background-color")),
+                 rgbText(background));
+    QTRY_COMPARE(computed(QStringLiteral("#content"), QStringLiteral("color")), rgbText(text));
+    // github-markdown-dark.css sets color-scheme on .markdown-body itself; the
+    // custom block has to override it, not only the one on <html>.
+    QTRY_COMPARE(computed(QStringLiteral("#content"), QStringLiteral("color-scheme")).trimmed(),
+                 QStringLiteral("light"));
+    // The dark sheet's footnote separator keeps its own grey unless overridden.
+    QTRY_COMPARE(computed(QStringLiteral("#content .footnotes"),
+                          QStringLiteral("border-top-color")),
+                 rgbText(border));
+}
+
+// preview-polish AC-6, custom-colours AC-10: the Content-Security-Policy is
+// byte-identical and the new bridge properties are read-only, with no setter
+// exposed to the page.
 void TestPreviewWidget::cspStaysIdenticalAndTheNewBridgePropertiesAreReadOnly()
 {
     QFile shell(QStringLiteral(":/preview/shell.html"));
