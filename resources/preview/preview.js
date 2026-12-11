@@ -21,6 +21,7 @@
   // stylesheets would drop the scroll position.
   var lastHtml = null;
   var lastFontSize = null;
+  var lastFrontmatter = null;
   var fontSizeProperty = "--trimark-font-size";
   var hideFrontmatterClass = "trimark-hide-frontmatter";
 
@@ -88,7 +89,14 @@
     if (!element) {
       return;
     }
-    element.classList.toggle(hideFrontmatterClass, show === false);
+    var visible = show !== false;
+    if (visible === lastFrontmatter) {
+      return;
+    }
+    lastFrontmatter = visible;
+    var ratio = scrollRatio();
+    element.classList.toggle(hideFrontmatterClass, !visible);
+    restoreScrollRatio(ratio);
   }
 
   // The id comes from C++ and is looked up with getElementById only, never as

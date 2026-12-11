@@ -252,6 +252,8 @@ private Q_SLOTS:
     void dropsOnTheFocusProxyAreForwarded();
     void rendersFrontmatterAsACollapsedBlock();
     void frontmatterVisibilityTogglesWithoutRendering();
+    void frontmatterToggleKeepsTheScrollPosition();
+    void unchangedFrontmatterLeavesTheScrollPositionAlone();
     void centresTheColumnWithTheConfiguredFontSize();
     void fontSizeChangesKeepTheScrollPositionWithoutRendering();
     void pageBackgroundFollowsTheTheme();
@@ -806,6 +808,107 @@ void TestPreviewWidget::frontmatterVisibilityTogglesWithoutRendering()
     widget_->setShowFrontmatter(true);
     QTRY_COMPARE(evalJs(widget_->page(), displayScript).toString(), QStringLiteral("block"));
     QCOMPARE(contentSpy.count(), 0);
+}
+
+// preview-polish AC-2: switching the front matter display of a scrolled
+// document keeps the relative scroll position and causes no new contentChanged.
+void TestPreviewWidget::frontmatterToggleKeepsTheScrollPosition()
+{
+    QString markdown = frontmatterMarkdown();
+    for (int index = 0; index < 16; ++index) {
+        markdown += QStringLiteral("\nline %1\n").arg(index);
+    }
+    widget_->setContent(renderFrontmatter(markdown, markdown_, dir_->path()));
+    // A short panel keeps the removed front matter block a sizeable part of the
+    // document height, so a lost scroll ratio is visible.
+    widget_->resize(900, 300);
+    widget_->show();
+
+    const QString displayScript =
+        styleScript(QStringLiteral("details.trimark-frontmatter"), QStringLiteral("display"));
+    QTRY_COMPARE(evalJs(widget_->page(), displayScript).toString(), QStringLiteral("block"));
+
+    // The body arrives through the channel handshake and its replaced layout
+    // settles over the next frames; wait for two frames before measuring.
+    static_cast<void>(evalJs(
+        widget_->page(),
+        QStringLiteral("window.__settled=0;requestAnimationFrame(function(){"
+                       "requestAnimationFrame(function(){window.__settled=1;});});0")));
+    QTRY_COMPARE(evalJs(widget_->page(), QStringLiteral("String(window.__settled)")).toString(),
+                 QStringLiteral("1"));
+
+    // Chromium's scroll anchoring would hide the effect by moving the scroll
+    // position itself, so it is turned off for this measurement.
+    const QString scrollScript = QStringLiteral(
+        "document.documentElement.style.setProperty(\"overflow-anchor\", \"none\");"
+        "window.scrollTo(0, Math.round(document.documentElement.scrollHeight * 0.5));"
+        "String(window.scrollY)");
+    QTRY_VERIFY(evalJs(widget_->page(), scrollScript).toInt() > 0);
+    const double before = evalJs(widget_->page(), scrollRatioScript()).toDouble();
+    QVERIFY(before > 0.0);
+
+    QSignalSpy contentSpy(widget_->bridge(), &PreviewBridge::contentChanged);
+
+    widget_->setShowFrontmatter(false);
+    QTRY_COMPARE(evalJs(widget_->page(), displayScript).toString(), QStringLiteral("none"));
+    QCOMPARE(contentSpy.count(), 0);
+
+    const auto keepsRatio = [this, before]() {
+        const double after = evalJs(widget_->page(), scrollRatioScript()).toDouble();
+        return std::abs(after - before) <= 0.02;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(keepsRatio(), 10000);
+
+    widget_->setShowFrontmatter(true);
+    QTRY_COMPARE(evalJs(widget_->page(), displayScript).toString(), QStringLiteral("block"));
+    QCOMPARE(contentSpy.count(), 0);
+    QTRY_VERIFY_WITH_TIMEOUT(keepsRatio(), 10000);
+}
+
+// preview-polish AC-2: a front matter update that does not change the
+// visibility — the same value again or a document without front matter —
+// leaves the scroll position unchanged.
+void TestPreviewWidget::unchangedFrontmatterLeavesTheScrollPositionAlone()
+{
+    widget_->setContent(renderResult(longHtml(QStringLiteral("first"), 300)));
+    widget_->resize(900, 700);
+    widget_->show();
+    QTRY_COMPARE_WITH_TIMEOUT(evalJs(widget_->page(), markerScript()).toString(),
+                              QStringLiteral("first"), kShellTimeout);
+
+    // The body arrives through the channel handshake and its replaced layout
+    // settles over the next frames; wait for two frames before measuring.
+    static_cast<void>(evalJs(
+        widget_->page(),
+        QStringLiteral("window.__settled=0;requestAnimationFrame(function(){"
+                       "requestAnimationFrame(function(){window.__settled=1;});});0")));
+    QTRY_COMPARE(evalJs(widget_->page(), QStringLiteral("String(window.__settled)")).toString(),
+                 QStringLiteral("1"));
+
+    QTRY_VERIFY(evalJs(widget_->page(),
+                       QStringLiteral("window.scrollTo(0, 600); String(window.scrollY)"))
+                    .toInt()
+                > 0);
+    const double before = evalJs(widget_->page(), scrollRatioScript()).toDouble();
+    QVERIFY(before > 0.0);
+
+    QSignalSpy contentSpy(widget_->bridge(), &PreviewBridge::contentChanged);
+    QSignalSpy showSpy(widget_->bridge(), &PreviewBridge::showFrontmatterChanged);
+
+    // The bridge drops a repeated value, so the page never sees it.
+    widget_->setShowFrontmatter(true);
+    QCOMPARE(showSpy.count(), 0);
+
+    // This document has no front matter: hiding the block changes no height.
+    widget_->setShowFrontmatter(false);
+    QCOMPARE(showSpy.count(), 1);
+    QCOMPARE(contentSpy.count(), 0);
+
+    const auto keepsRatio = [this, before]() {
+        const double after = evalJs(widget_->page(), scrollRatioScript()).toDouble();
+        return std::abs(after - before) <= 0.02;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(keepsRatio(), 10000);
 }
 
 // preview-polish AC-4: with the GitHub theme sheets loaded the content still
