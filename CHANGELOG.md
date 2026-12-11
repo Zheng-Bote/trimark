@@ -35,6 +35,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   preview font size, and persists under `editor/fontSizePt`; an unset or invalid
   stored value uses the platform's fixed-width font size again. The setting is
   applied when the window starts and on every change.
+- New file (`file-creation`): File → "New Markdown File…" (Ctrl+N, Cmd+N on
+  macOS) asks for a name and creates an empty Markdown file in the folder
+  selected in the Explorer — the folder itself, the folder of the selected file,
+  or the opened root when nothing is selected. ".md" is appended unless the name
+  already ends in ".md" or ".markdown" (case-insensitive). Empty names, path
+  separators, `.`/`..`, the characters `: * ? " < > |` and control characters are
+  refused with a message, and the dialog can be retried or cancelled. An
+  existing file is never overwritten (`QIODevice::NewOnly`), and a file-system
+  error is reported with the system's message. Afterwards the file is selected
+  in the Explorer and opened exactly like an Explorer click, so unsaved changes
+  of the previous document are handled as on every file switch. The status bar
+  shows "TriMark <version>" permanently, next to temporary messages. New tests:
+  `tst_filecreation` and `tst_explorerwidget`, plus new cases in the main window
+  and translation suites.
 
 ### Changed
 

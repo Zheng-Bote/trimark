@@ -12,8 +12,8 @@ One issue, one branch `feat/file-creation`, one pull request. The PR builds with
 
 ## Tasks
 
-- [ ] AC-2 AC-3 `core/FileCreation` (name rules, `createEmptyFile` with `NewOnly`); `tst_filecreation`.
-- [ ] AC-1 `ExplorerWidget::selectedPath`; test.
-- [ ] AC-1 AC-2 AC-3 AC-4 Action, handler loop, open and select in `MainWindow`; `tst_mainwindow`.
-- [ ] AC-5 Permanent version label in the status bar; `tst_mainwindow`.
-- [ ] AC-6 German translations; CHANGELOG.
+- [x] AC-2 AC-3 `core/FileCreation` (name rules, `createEmptyFile` with `NewOnly`); `tst_filecreation`.
+- [x] AC-1 `ExplorerWidget::selectedPath`; test.
+- [x] AC-1 AC-2 AC-3 AC-4 Action, handler loop, open and select in `MainWindow`; `tst_mainwindow`.
+- [x] AC-5 Permanent version label in the status bar; `tst_mainwindow`.
+- [x] AC-6 German translations; CHANGELOG.

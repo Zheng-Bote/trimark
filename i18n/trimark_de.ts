@@ -112,250 +112,300 @@ cmark-gfm %3</translation>
 <context>
     <name>trimark::ui::MainWindow</name>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="263"/>
+        <location filename="../src/ui/MainWindow.cpp" line="279"/>
+        <source>&amp;New Markdown File…</source>
+        <translation>Neue &amp;Markdown-Datei…</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/MainWindow.cpp" line="285"/>
         <source>&amp;Open Folder…</source>
         <translation>Ordner &amp;öffnen…</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="270"/>
+        <location filename="../src/ui/MainWindow.cpp" line="292"/>
         <source>&amp;Save</source>
         <translation>&amp;Speichern</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="276"/>
+        <location filename="../src/ui/MainWindow.cpp" line="298"/>
         <source>Save &amp;As…</source>
         <translation>Speichern &amp;unter…</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="282"/>
+        <location filename="../src/ui/MainWindow.cpp" line="304"/>
         <source>&amp;Reload</source>
         <translation>&amp;Neu laden</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="287"/>
+        <location filename="../src/ui/MainWindow.cpp" line="309"/>
         <source>E&amp;xit</source>
         <translation>&amp;Beenden</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="307"/>
+        <location filename="../src/ui/MainWindow.cpp" line="329"/>
         <source>&amp;Explorer only</source>
         <translation>Nur &amp;Explorer</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="310"/>
+        <location filename="../src/ui/MainWindow.cpp" line="332"/>
         <source>&amp;Preview only</source>
         <translation>Nur &amp;Vorschau</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="313"/>
+        <location filename="../src/ui/MainWindow.cpp" line="335"/>
         <source>&amp;Source only</source>
         <translation>Nur &amp;Quelltext</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="316"/>
+        <location filename="../src/ui/MainWindow.cpp" line="338"/>
         <source>&amp;Two Panel</source>
         <translation>&amp;Zwei Bereiche</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="319"/>
+        <location filename="../src/ui/MainWindow.cpp" line="341"/>
         <source>T&amp;hree Panel</source>
         <translation>D&amp;rei Bereiche</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="322"/>
+        <location filename="../src/ui/MainWindow.cpp" line="344"/>
         <source>&amp;Swap Preview and Source</source>
         <translation>Vorschau und Quelltext &amp;tauschen</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="328"/>
+        <location filename="../src/ui/MainWindow.cpp" line="350"/>
         <source>&amp;Reset Layout</source>
         <translation>&amp;Layout zurücksetzen</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="335"/>
+        <location filename="../src/ui/MainWindow.cpp" line="357"/>
         <source>&amp;Files</source>
         <translation>&amp;Dateien</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="343"/>
+        <location filename="../src/ui/MainWindow.cpp" line="365"/>
         <source>&amp;Contents</source>
         <translation>&amp;Inhalt</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="351"/>
+        <location filename="../src/ui/MainWindow.cpp" line="373"/>
         <source>&amp;Preferences…</source>
         <translation>&amp;Einstellungen…</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="359"/>
+        <location filename="../src/ui/MainWindow.cpp" line="381"/>
         <source>&amp;About TriMark</source>
         <translation>Ü&amp;ber TriMark</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="370"/>
+        <location filename="../src/ui/MainWindow.cpp" line="392"/>
         <source>&amp;File</source>
         <translation>&amp;Datei</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="380"/>
+        <location filename="../src/ui/MainWindow.cpp" line="403"/>
         <source>&amp;View</source>
         <translation>&amp;Ansicht</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="382"/>
+        <location filename="../src/ui/MainWindow.cpp" line="405"/>
         <source>&amp;Single Panel</source>
         <translation>&amp;Einzelner Bereich</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="397"/>
+        <location filename="../src/ui/MainWindow.cpp" line="420"/>
         <source>&amp;Settings</source>
         <translation>&amp;Einstellungen</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="401"/>
+        <location filename="../src/ui/MainWindow.cpp" line="424"/>
         <source>&amp;Help</source>
         <translation>&amp;Hilfe</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="408"/>
+        <location filename="../src/ui/MainWindow.cpp" line="431"/>
         <source>Main</source>
         <translation>Hauptleiste</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="434"/>
+        <location filename="../src/ui/MainWindow.cpp" line="457"/>
         <source>E&amp;xtensions</source>
         <translation>E&amp;rweiterungen</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="571"/>
+        <location filename="../src/ui/MainWindow.cpp" line="482"/>
+        <source>TriMark %1</source>
+        <translation>TriMark %1</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/MainWindow.cpp" line="609"/>
         <source>Unsaved changes</source>
         <translation>Ungespeicherte Änderungen</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="600"/>
+        <location filename="../src/ui/MainWindow.cpp" line="638"/>
         <source>File changed on disk</source>
         <translation>Datei auf dem Datenträger geändert</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="601"/>
+        <location filename="../src/ui/MainWindow.cpp" line="639"/>
         <source>%1 was changed on disk. Reloading discards your unsaved changes; keeping your version overwrites the file on disk.</source>
         <translation>%1 wurde auf dem Datenträger geändert. Neu laden verwirft Ihre ungespeicherten Änderungen; „Meine Version behalten“ überschreibt die Datei auf dem Datenträger.</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="605"/>
+        <location filename="../src/ui/MainWindow.cpp" line="643"/>
         <source>Reload from disk</source>
         <translation>Vom Datenträger neu laden</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="608"/>
+        <location filename="../src/ui/MainWindow.cpp" line="646"/>
         <source>Keep my version</source>
         <translation>Meine Version behalten</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="665"/>
+        <location filename="../src/ui/MainWindow.cpp" line="703"/>
         <source>Saving failed</source>
         <translation>Speichern fehlgeschlagen</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="666"/>
+        <location filename="../src/ui/MainWindow.cpp" line="704"/>
         <source>%1 could not be saved.</source>
         <translation>%1 konnte nicht gespeichert werden.</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="668"/>
+        <location filename="../src/ui/MainWindow.cpp" line="706"/>
         <source>Save As…</source>
         <translation>Speichern unter…</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="670"/>
+        <location filename="../src/ui/MainWindow.cpp" line="708"/>
         <source>Discard changes</source>
         <translation>Änderungen verwerfen</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="703"/>
+        <location filename="../src/ui/MainWindow.cpp" line="741"/>
         <source>Save As</source>
         <translation>Speichern unter</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="704"/>
+        <location filename="../src/ui/MainWindow.cpp" line="742"/>
         <source>Markdown files (*.md *.markdown *.mdown);;All files (*)</source>
         <translation>Markdown-Dateien (*.md *.markdown *.mdown);;Alle Dateien (*)</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="739"/>
-        <location filename="../src/ui/MainWindow.cpp" line="746"/>
+        <location filename="../src/ui/MainWindow.cpp" line="777"/>
+        <location filename="../src/ui/MainWindow.cpp" line="784"/>
         <source>Replace %1?</source>
         <translation>%1 ersetzen?</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="741"/>
-        <location filename="../src/ui/MainWindow.cpp" line="748"/>
+        <location filename="../src/ui/MainWindow.cpp" line="779"/>
+        <location filename="../src/ui/MainWindow.cpp" line="786"/>
         <source>Replace</source>
         <translation>Ersetzen</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="745"/>
+        <location filename="../src/ui/MainWindow.cpp" line="783"/>
         <source>Replace file</source>
         <translation>Datei ersetzen</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="781"/>
+        <location filename="../src/ui/MainWindow.cpp" line="819"/>
         <source>Discard unsaved changes and reload?</source>
         <translation>Ungespeicherte Änderungen verwerfen und neu laden?</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="781"/>
+        <location filename="../src/ui/MainWindow.cpp" line="819"/>
         <source>Reload</source>
         <translation>Neu laden</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="883"/>
+        <location filename="../src/ui/MainWindow.cpp" line="921"/>
         <source>Drop exactly one Markdown file.</source>
         <translation>Genau eine Markdown-Datei ablegen.</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="888"/>
-        <location filename="../src/ui/MainWindow.cpp" line="893"/>
+        <location filename="../src/ui/MainWindow.cpp" line="926"/>
+        <location filename="../src/ui/MainWindow.cpp" line="931"/>
         <source>Only a local Markdown file can be opened.</source>
         <translation>Es kann nur eine lokale Markdown-Datei geöffnet werden.</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="908"/>
+        <location filename="../src/ui/MainWindow.cpp" line="946"/>
         <source>Not a folder: %1</source>
         <translation>Kein Ordner: %1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1043"/>
+        <location filename="../src/ui/MainWindow.cpp" line="990"/>
+        <source>%1 already exists. Choose another name.</source>
+        <translation>%1 existiert bereits. Bitte einen anderen Namen wählen.</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/MainWindow.cpp" line="1018"/>
+        <source>Name of the new file in %1:</source>
+        <translation>Name der neuen Datei in %1:</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/MainWindow.cpp" line="1031"/>
+        <source>New Markdown File</source>
+        <translation>Neue Markdown-Datei</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/MainWindow.cpp" line="1056"/>
+        <source>Enter a file name.</source>
+        <translation>Bitte einen Dateinamen eingeben.</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/MainWindow.cpp" line="1058"/>
+        <source>The name must not contain / \ : * ? &quot; &lt; &gt; | or control characters, and must not be &quot;.&quot; or &quot;..&quot;.</source>
+        <translation>Der Name darf kein / \ : * ? &quot; &lt; &gt; | und keine Steuerzeichen enthalten und nicht &quot;.&quot; oder &quot;..&quot; sein.</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/MainWindow.cpp" line="1061"/>
+        <source>The file would be created outside the opened folder.</source>
+        <translation>Die Datei würde außerhalb des geöffneten Ordners angelegt.</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/MainWindow.cpp" line="1063"/>
+        <source>The file already exists.</source>
+        <translation>Die Datei existiert bereits.</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/MainWindow.cpp" line="1065"/>
+        <source>The file could not be created.</source>
+        <translation>Die Datei konnte nicht angelegt werden.</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/MainWindow.cpp" line="1195"/>
         <source>Saved %1</source>
         <translation>%1 gespeichert</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1234"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1386"/>
         <source>Auto save is paused: the file changed on disk. File → Save offers the conflict dialog again.</source>
         <translation>Automatisches Speichern ist pausiert: Die Datei wurde auf dem Datenträger geändert. Datei → Speichern bietet den Konfliktdialog erneut an.</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1316"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1468"/>
         <source>The file was deleted on disk. The content is kept; Save writes it again.</source>
         <translation>Die Datei wurde auf dem Datenträger gelöscht. Der Inhalt bleibt erhalten; Speichern schreibt sie erneut.</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1345"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1506"/>
         <source>TriMark</source>
         <translation>TriMark</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1348"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1509"/>
         <source>%1[*] — TriMark</source>
         <translation>%1[*] — TriMark</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1374"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1535"/>
         <source>Loaded %1</source>
         <translation>%1 geladen</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1523"/>
+        <location filename="../src/ui/MainWindow.cpp" line="1712"/>
         <source>Open Folder</source>
         <translation>Ordner öffnen</translation>
     </message>
