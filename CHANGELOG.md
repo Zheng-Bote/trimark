@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Custom colours (`custom-colours`): the Preferences dialog has a "Colours"
+  group with separate "Preview" and "Source editor" groups. Each offers a
+  background and a text colour picker, shows the chosen `#rrggbb` value or
+  "Default", and resets both colours with one button; the other panel keeps its
+  colours. The preview derives links, inline code and code blocks, table and
+  heading borders, block quotes and the muted front matter text from the two
+  colours, keeps every derived text colour at 4.5:1 and borders at 1.5:1, paints
+  the whole page including the scrollbar scheme and never flashes the theme
+  background. The source editor sets background, text, selection and cursor and
+  keeps selection text at 4.5:1; without custom colours it uses the captured
+  system palette, and a system light/dark switch still reaches it. Changes
+  apply immediately without re-rendering and keep the scroll position. The
+  dialog warns when the effective pair is below 4.5:1 and still applies it. The
+  four values persist under `colours/*`; an invalid stored value counts as
+  unset. The preview gains no capability: the Content-Security-Policy is
+  unchanged, the colours travel as validated `#rrggbb` strings through a new
+  read-only bridge property `colours` and are checked again in `preview.js`.
+  New tests: `tst_colourscheme` with the colour grid, plus new cases in the
+  preview, source editor, settings, preferences, main window and translation
+  suites.
+
 ## [0.2.0] - 2026-12-11
 
 ### Added
