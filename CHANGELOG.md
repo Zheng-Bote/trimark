@@ -49,6 +49,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shows "TriMark <version>" permanently, next to temporary messages. New tests:
   `tst_filecreation` and `tst_explorerwidget`, plus new cases in the main window
   and translation suites.
+- New file access (`new-file-access`): the "New Markdown File" action is the
+  first button in the toolbar, with its own icon that follows the light/dark
+  palette, and the Explorer's file tree has a right-click context menu with
+  "New Markdown File…". The context entry creates the file in the clicked
+  folder, the folder of a clicked file, or the opened root when no entry is hit;
+  a right click opens no file. The toolbar button and the context entry share
+  the unchanged `file-creation` flow (`createNewMarkdownFileIn`): name rules,
+  retry and cancel, no overwriting, error messages, and selecting and opening
+  the new file. A folder that became stale while the menu was open is ignored.
+  New tests: `tst_iconprovider` and `tst_explorerwidget`, plus new cases in the
+  main window and translation suites.
 
 ### Changed
 

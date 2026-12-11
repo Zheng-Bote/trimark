@@ -95,6 +95,7 @@ private Q_SLOTS:
     void germanTranslatesColourStrings();
     void germanTranslatesAppearanceStrings();
     void germanTranslatesFileCreationStrings();
+    void germanTranslatesNewFileAccessStrings();
     void germanLocaleInstallsTheGermanTranslator();
     void unknownLocaleFallsBackToEnglish();
 
@@ -339,6 +340,21 @@ void TestTranslations::germanTranslatesFileCreationStrings()
     QCOMPARE(
         translate(context, QStringLiteral("Name of the new file in %1:")),
         QStringLiteral("Name der neuen Datei in %1:"));
+
+    QCoreApplication::removeTranslator(&translator);
+}
+
+// new-file-access AC-4: the Explorer context menu entry is translated into
+// German.
+void TestTranslations::germanTranslatesNewFileAccessStrings()
+{
+    QTranslator translator;
+    QVERIFY(translator.load(QStringLiteral(":/i18n/trimark_de.qm")));
+    QVERIFY(QCoreApplication::installTranslator(&translator));
+
+    QCOMPARE(translate(QStringLiteral("trimark::widgets::ExplorerWidget"),
+                       QStringLiteral("New Markdown File…")),
+             QStringLiteral("Neue Markdown-Datei…"));
 
     QCoreApplication::removeTranslator(&translator);
 }
