@@ -49,6 +49,16 @@ public:
      */
     void revealLine(int line);
 
+    /**
+     * @brief Sets the source editor font size in points.
+     *
+     * 0 applies the platform's fixed-width font size again. The text cursor and
+     * the vertical scroll position are kept.
+     */
+    void setFontSize(int points);
+    /** @brief The current font size in points. */
+    [[nodiscard]] int fontSize() const;
+
     void setReadOnly(bool readOnly);
     [[nodiscard]] bool isReadOnly() const;
 

@@ -77,6 +77,10 @@ public:
     [[nodiscard]] int previewFontSize() const;
     void setPreviewFontSize(int pixels);
 
+    /** @brief Source editor font size in points, 8 to 32; 0 means the platform default. */
+    [[nodiscard]] int editorFontSize() const;
+    void setEditorFontSize(int points);
+
     /** @brief Front matter display in the preview, default collapsed. */
     [[nodiscard]] FrontmatterDisplay frontmatterDisplay() const;
     void setFrontmatterDisplay(FrontmatterDisplay display);
@@ -106,6 +110,10 @@ public:
     static constexpr int kPreviewFontSizeMin = 12;
     static constexpr int kPreviewFontSizeMax = 24;
     static constexpr int kPreviewFontSizeDefault = 15;
+    static constexpr int kEditorFontSizeMin = 8;
+    static constexpr int kEditorFontSizeMax = 32;
+    /** @brief Returned by editorFontSize() when no explicit size is stored. */
+    static constexpr int kEditorFontSizeDefault = 0;
 
 private:
     [[nodiscard]] QSettings& settings() const noexcept;

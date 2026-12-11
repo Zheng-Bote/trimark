@@ -25,6 +25,7 @@ constexpr auto kThemeKey = "appearance/theme";
 constexpr auto kAutoSaveDelayKey = "editor/autosaveDelayMs";
 constexpr auto kPreviewDebounceKey = "preview/debounceMs";
 constexpr auto kPreviewFontSizeKey = "preview/fontSizePx";
+constexpr auto kEditorFontSizeKey = "editor/fontSizePt";
 constexpr auto kFrontmatterKey = "preview/frontmatter";
 constexpr auto kSidePanelTabKey = "explorer/tab";
 constexpr auto kPreviewColoursPrefix = "colours/preview";
@@ -294,6 +295,23 @@ void SettingsManager::setPreviewFontSize(int pixels)
 {
     settings_->setValue(QString::fromLatin1(kPreviewFontSizeKey),
                         std::clamp(pixels, kPreviewFontSizeMin, kPreviewFontSizeMax));
+}
+
+int SettingsManager::editorFontSize() const
+{
+    return readInRange(*settings_, kEditorFontSizeKey, kEditorFontSizeMin, kEditorFontSizeMax,
+                       kEditorFontSizeDefault);
+}
+
+void SettingsManager::setEditorFontSize(int points)
+{
+    if (points <= kEditorFontSizeDefault) {
+        // No explicit size follows the platform's fixed-width font again.
+        settings_->remove(QString::fromLatin1(kEditorFontSizeKey));
+        return;
+    }
+    settings_->setValue(QString::fromLatin1(kEditorFontSizeKey),
+                        std::clamp(points, kEditorFontSizeMin, kEditorFontSizeMax));
 }
 
 FrontmatterDisplay SettingsManager::frontmatterDisplay() const

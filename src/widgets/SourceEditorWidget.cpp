@@ -11,7 +11,9 @@
 #include <QDragMoveEvent>
 #include <QDropEvent>
 #include <QEvent>
+#include <QFont>
 #include <QFontDatabase>
+#include <QFontInfo>
 #include <QMimeData>
 #include <QScrollBar>
 #include <QSignalBlocker>
@@ -108,6 +110,30 @@ void SourceEditorWidget::revealLine(int line)
     // QPlainTextEdit scrolls in lines, so the block's first line number is the
     // scroll value that puts it at the top of the visible area.
     editor_->verticalScrollBar()->setValue(block.firstLineNumber());
+}
+
+void SourceEditorWidget::setFontSize(int points)
+{
+    const QFont systemFont = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    const int requested = points > 0 ? points : QFontInfo(systemFont).pointSize();
+    if (requested <= 0 || editor_->font().pointSize() == requested) {
+        return;
+    }
+
+    QFont font = editor_->font();
+    font.setPointSize(requested);
+
+    // QPlainTextEdit scrolls in lines, so its scroll bar value is the first
+    // visible block and stays valid when the font relayouts the document. The
+    // cursor is not touched by setFont, so it keeps its position.
+    const int scrollValue = editor_->verticalScrollBar()->value();
+    editor_->setFont(font);
+    editor_->verticalScrollBar()->setValue(scrollValue);
+}
+
+int SourceEditorWidget::fontSize() const
+{
+    return editor_->font().pointSize();
 }
 
 void SourceEditorWidget::setReadOnly(bool readOnly)

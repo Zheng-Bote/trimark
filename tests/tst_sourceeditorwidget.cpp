@@ -8,12 +8,15 @@
 #include "core/ColourScheme.hpp"
 
 #include <QApplication>
+#include <QFontDatabase>
+#include <QFontInfo>
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPoint>
 #include <QScrollBar>
 #include <QSignalSpy>
 #include <QTest>
+#include <QTextBlock>
 #include <QTextCursor>
 #include <QVBoxLayout>
 
@@ -47,6 +50,8 @@ private Q_SLOTS:
     void readOnlyToggle();
     void revealLinePutsTheLineAtTheTop();
     void revealLineClampsAndKeepsTheFocus();
+    void fontSizeAppliesAndKeepsCursorAndScroll();
+    void fontSizeZeroAppliesThePlatformDefault();
     void customColoursSetTheEditorPalette();
     void partialEditorColoursKeepTheDefaultForTheOther();
     void resettingEditorColoursRestoresTheDefaultPalette();
@@ -134,6 +139,52 @@ void TestSourceEditorWidget::revealLineClampsAndKeepsTheFocus()
     widget.revealLine(0);
     QCOMPARE(widget.editor()->textCursor().blockNumber(), 0);
     QVERIFY(other.hasFocus());
+}
+
+// appearance AC-5: setFontSize applies the point size and keeps the text cursor
+// and the vertical scroll position.
+void TestSourceEditorWidget::fontSizeAppliesAndKeepsCursorAndScroll()
+{
+    SourceEditorWidget widget;
+    QString text;
+    for (int line = 1; line <= 120; ++line) {
+        text += QStringLiteral("line %1\n").arg(line);
+    }
+    widget.setText(text);
+    widget.resize(400, 300);
+    widget.show();
+
+    QPlainTextEdit* editor = widget.editor();
+    QTRY_VERIFY(editor->verticalScrollBar()->maximum() > 50);
+    QTextCursor cursor(editor->document()->findBlockByNumber(60));
+    cursor.movePosition(QTextCursor::EndOfBlock);
+    editor->setTextCursor(cursor);
+    editor->verticalScrollBar()->setValue(50);
+    const int cursorPosition = editor->textCursor().position();
+    const int scrollValue = editor->verticalScrollBar()->value();
+
+    widget.setFontSize(22);
+
+    QCOMPARE(widget.fontSize(), 22);
+    QCOMPARE(editor->font().pointSize(), 22);
+    QCOMPARE(editor->textCursor().position(), cursorPosition);
+    QCOMPARE(editor->verticalScrollBar()->value(), scrollValue);
+}
+
+// appearance AC-5: 0 restores the platform's fixed-width font size.
+void TestSourceEditorWidget::fontSizeZeroAppliesThePlatformDefault()
+{
+    const QFont systemFont = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    const int platformDefault =
+        systemFont.pointSize() > 0 ? systemFont.pointSize() : QFontInfo(systemFont).pointSize();
+    QVERIFY(platformDefault > 0);
+
+    SourceEditorWidget widget;
+    widget.setFontSize(25);
+    QCOMPARE(widget.fontSize(), 25);
+
+    widget.setFontSize(0);
+    QCOMPARE(widget.fontSize(), platformDefault);
 }
 
 // custom-colours AC-6: background, text, selection and (through

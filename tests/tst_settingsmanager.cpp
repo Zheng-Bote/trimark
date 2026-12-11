@@ -36,6 +36,8 @@ private Q_SLOTS:
     void settersClampToRanges();
     void roundTripsPreviewTypographyAndFrontmatter();
     void invalidPreviewValuesFallBackToDefaults();
+    void roundTripsEditorFontSize();
+    void invalidEditorFontSizeFallsBackToThePlatformDefault();
     void roundTripsTheSidePanelTab();
     void invalidSidePanelTabFallsBackToFiles();
     void roundTripsCustomColours();
@@ -268,6 +270,42 @@ void TestSettingsManager::invalidPreviewValuesFallBackToDefaults()
     settings_->setValue(QStringLiteral("preview/fontSizePx"), QStringLiteral("large"));
     settings_->sync();
     QCOMPARE(manager_->previewFontSize(), SettingsManager::kPreviewFontSizeDefault);
+}
+
+// appearance AC-5: the editor font size round-trips under `editor/fontSizePt`,
+// 0 means the platform default and only new keys were added.
+void TestSettingsManager::roundTripsEditorFontSize()
+{
+    QCOMPARE(manager_->editorFontSize(), SettingsManager::kEditorFontSizeDefault);
+
+    manager_->setEditorFontSize(17);
+    manager_->sync();
+    QCOMPARE(settings_->value(QStringLiteral("editor/fontSizePt")).toInt(), 17);
+
+    SettingsManager other(*settings_);
+    QCOMPARE(other.editorFontSize(), 17);
+
+    // 0 removes the key again, so the platform's fixed-width font applies.
+    manager_->setEditorFontSize(0);
+    manager_->sync();
+    QVERIFY(!settings_->contains(QStringLiteral("editor/fontSizePt")));
+    QCOMPARE(manager_->editorFontSize(), SettingsManager::kEditorFontSizeDefault);
+    QCOMPARE(settings_->value(QStringLiteral("settings/version")).toInt(), 1);
+}
+
+// appearance AC-5: a stored value outside 8-32 or not a number falls back to the
+// platform default, while the setter clamps like the other typed settings.
+void TestSettingsManager::invalidEditorFontSizeFallsBackToThePlatformDefault()
+{
+    for (const QVariant& stored : {QVariant(5), QVariant(99), QVariant(QStringLiteral("large"))}) {
+        settings_->setValue(QStringLiteral("editor/fontSizePt"), stored);
+        QCOMPARE(manager_->editorFontSize(), SettingsManager::kEditorFontSizeDefault);
+    }
+
+    manager_->setEditorFontSize(1);
+    QCOMPARE(manager_->editorFontSize(), SettingsManager::kEditorFontSizeMin);
+    manager_->setEditorFontSize(99);
+    QCOMPARE(manager_->editorFontSize(), SettingsManager::kEditorFontSizeMax);
 }
 
 // document-outline AC-1: the Explorer tab round-trips under `explorer/tab`,
