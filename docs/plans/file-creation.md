@@ -17,3 +17,4 @@ One issue, one branch `feat/file-creation`, one pull request. The PR builds with
 - [x] AC-1 AC-2 AC-3 AC-4 Action, handler loop, open and select in `MainWindow`; `tst_mainwindow`.
 - [x] AC-5 Permanent version label in the status bar; `tst_mainwindow`.
 - [x] AC-6 German translations; CHANGELOG.
+- [ ] AC-1 AC-2 Review fixes (architect review): pending Explorer selection dropped on user selection, empty stem and Windows reserved names rejected.
