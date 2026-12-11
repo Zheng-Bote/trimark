@@ -44,7 +44,10 @@ folder, Explorer tab and preferences persist through `QSettings`, and the normal
 light/dark theme is overridable. Reload asks before discarding unsaved changes;
 Exit and closing the window save first. Toolbar and menu icons are TriMark's own
 SVGs under `resources/icons/`, rendered with the current palette by
-`IconProvider`.
+`IconProvider`. TriMark also has an application icon (`resources/app-icon/`), so
+the Dock, the task bar, the window title bar and the app bundle show the dark
+rounded square with the three panels and the blue "MD" badge instead of the
+platform's placeholder.
 
 The Explorer panel has two tabs: "Files" (the file tree) and "Contents", the
 headings of the open document as a tree that follows the text while typing.
@@ -170,6 +173,11 @@ CI does.
 On Windows with MSVC, use the corresponding Qt kit (for example
 `C:/Qt/6.12.1/msvc2022_64`) as `CMAKE_PREFIX_PATH`.
 
+The application icon files under `resources/app-icon/` are committed, so a build
+needs no icon tool. Only after changing the master `trimark.svg` regenerate them
+with `tools/render-app-icon.sh`, which needs `rsvg-convert` and ImageMagick
+(`magick`), plus macOS's `iconutil` for the `.icns`.
+
 ## Tests
 
 The test suites use Qt Test and are registered with CTest. All suites need no
@@ -219,7 +227,8 @@ src/extensions/  built-in extensions: GitHub Markdown CSS assets, front matter b
 src/widgets/     Explorer (Files/Contents), Preview and Source panels
 src/ui/          main window, layout, appearance, menus, dialogs and icon provider
 src/app/         composition root (Application)
-resources/       preview shell, script and stylesheet, vendored and page CSS, own icons, third-party notices
+resources/       preview shell, script and stylesheet, vendored and page CSS, own toolbar and application icons, third-party notices
+tools/           generator scripts, e.g. the application icon renderer
 tests/           Qt Test suites, one executable per tst_*.cpp
 docs/            arc42, architecture diagrams, ADRs, archived PRDs, Tech Specs and plans
 ```
