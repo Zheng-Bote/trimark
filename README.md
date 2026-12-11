@@ -180,11 +180,32 @@ cmake -S . -B build -DCMAKE_PREFIX_PATH="$HOME/Qt/<version>/gcc_64" -DCMAKE_BUIL
 cmake --build build -j ./build/src/TriMark
 ```
 
+### Windows (MSVC)
+
+Use the MSVC Qt kit (for example `C:/Qt/6.12.1/msvc2022_64`) as
+`CMAKE_PREFIX_PATH`. The Visual Studio generator is multi-config, so the build
+type is chosen with `--config` at build time; `CMAKE_BUILD_TYPE` has no effect.
+A Release build without tests (PowerShell):
+
+```powershell
+cmake -S . -B build-release -G "Visual Studio 18 2026" -A x64 `
+  -DCMAKE_PREFIX_PATH="C:/Qt/6.12.1/msvc2022_64" `
+  -DBUILD_TESTING=OFF
+cmake --build build-release --config Release --parallel
+```
+
+The executable is `build-release\src\Release\TriMark.exe`. To run it outside
+the build environment, copy the Qt runtime (including Qt WebEngine) next to it:
+
+```powershell
+C:\Qt\6.12.1\msvc2022_64\bin\windeployqt.exe --release build-release\src\Release\TriMark.exe
+```
+
+`BUILD_TESTING` and `CMAKE_PREFIX_PATH` are cached; to change them in an
+existing build folder, delete the folder or pass the new values again.
+
 Add `-DTRIMARK_WARNINGS_AS_ERRORS=ON` to treat compiler warnings as errors, as
 CI does.
-
-On Windows with MSVC, use the corresponding Qt kit (for example
-`C:/Qt/6.12.1/msvc2022_64`) as `CMAKE_PREFIX_PATH`.
 
 The application icon files under `resources/app-icon/` are committed, so a build
 needs no icon tool. Only after changing the master `trimark.svg` regenerate them
