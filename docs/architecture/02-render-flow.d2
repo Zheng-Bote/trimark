@@ -21,27 +21,28 @@ direction: right
 gui: "GUI thread" {
   class: layer
   direction: down
-  edit: "SourceEditorWidget\ntext changed" {class: internal}
+  edit: "SourceEditorWidget\ntext changed / revealLine(line)" {class: internal}
   sched: "RenderScheduler\ndebounce (default 300 ms),\ndrops outdated results" {class: internal}
-  preview: "PreviewWidget\nupdates PreviewBridge.html" {class: internal}
+  preview: "PreviewWidget\nupdates PreviewBridge\n(html, scrollTarget)" {class: internal}
+  outline: "OutlineWidget (Contents tab)\nupdates heading tree,\nemits headingActivated" {class: internal}
 }
 
 pool: "Render thread pool (QtConcurrent)" {
   class: layer
   direction: down
-  pre: "IMarkdownPreprocessor\nstages" {class: optional}
+  pre: "IMarkdownPreprocessor\nFrontmatterExtension\n(line-preserving strip)" {class: optional}
   md: "MarkdownRenderer\ncmark-gfm + extensions,\nraw HTML omitted (no UNSAFE)" {class: internal}
-  rw: "LocalUrlRewriter\nimg / link -> trimark://doc" {class: internal}
-  post: "IHtmlPostprocessor\nstages" {class: optional}
+  rw: "LocalUrlRewriter + Outline\nimg/link -> trimark://doc,\nheadings + user-content-<slug>" {class: internal}
+  post: "IHtmlPostprocessor\nFrontmatterExtension\n(escaped <details> block)" {class: optional}
   pre -> md: "passes Markdown"
-  md -> rw: "rewrites URLs"
+  md -> rw: "rewrites URLs & collects outline"
   rw -> post: "passes HTML"
 }
 
 page: "Preview web page (QWebEngine)" {
   class: boundary
   direction: down
-  js: "preview.js\nreplaces body via QWebChannel" {class: internal}
+  js: "preview.js\nreplaces body & scrolls to anchor\nvia QWebChannel" {class: internal}
   img: "img requests\ntrimark://doc/img/..." {class: internal}
 }
 
@@ -49,8 +50,11 @@ handler: "PreviewSchemeHandler\n+ ResourcePolicy" {class: internal}
 
 gui.edit -> gui.sched: "requests render"
 gui.sched -> pool.pre: "runs snapshot\n(document, root)"
-pool.post -> gui.sched: "returns RenderResult"
-gui.sched -> gui.preview: "emits rendered\n(latest only)"
-gui.preview -> page.js: "notifies contentChanged"
+pool.post -> gui.sched: "returns RenderResult\n(html + outline)"
+gui.sched -> gui.preview: "emits rendered (html)"
+gui.sched -> gui.outline: "emits rendered (outline)"
+gui.outline -> gui.preview: "headingActivated ->\nscrollToAnchor"
+gui.outline -> gui.edit: "headingActivated ->\nrevealLine"
+gui.preview -> page.js: "notifies contentChanged /\nscrollTargetChanged"
 page.img -> handler: "requests image"
 handler -> page.img: "serves image or denies request"

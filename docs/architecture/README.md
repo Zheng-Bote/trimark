@@ -2,16 +2,16 @@
 
 Index of the diagrams of TriMark. The explanations are in the arc42 documentation [`docs/arc42.md`](../arc42.md); this page only lists the diagrams, their sources and how to render them.
 
-Stand: 2026-12-10, `main` at `b18e4e5` (release 0.1.0).
+Stand: 2026-12-11, release 0.2.0.
 
 | No. | Diagram | Focus | arc42 section | SVG |
 |---|---|---|---|---|
 | 00 | System context (D2) | user, file system, settings store, browser, OS, blocked web | 3 Kontextabgrenzung | [00-system-context.svg](00-system-context.svg) |
 | 00 | System context (C4, Structurizr) | same context with relationship technologies | 3 Kontextabgrenzung | [SystemContext.svg](structurizr/SystemContext.svg), [legend](structurizr/SystemContext-key.svg) |
 | 01 | Building blocks | the six CMake targets, their components and one-way dependencies | 5 Bausteinsicht | [01-building-blocks.svg](01-building-blocks.svg) |
-| 02 | Render flow | edit → debounce → render pool → preview page, image requests | 6 Laufzeitsicht | [02-render-flow.svg](02-render-flow.svg) |
+| 02 | Render flow | edit → debounce → render pool (front matter, AST outline, anchors) → preview, outline & heading navigation | 6 Laufzeitsicht | [02-render-flow.svg](02-render-flow.svg) |
 | 03 | Save and watch flow | auto save, pre-save hash check, atomic write, watcher, conflict dialog | 6 Laufzeitsicht | [03-save-and-watch-flow.svg](03-save-and-watch-flow.svg) |
-| 04 | Preview trust boundary | CSP, scheme handler, resource and link policies, read-only bridge | 8 Querschnittliche Konzepte | [04-preview-trust-boundary.svg](04-preview-trust-boundary.svg) |
+| 04 | Preview trust boundary | CSP, scheme handler, resource and link policies, read-only bridge (`html`, `styles`, `scripts`, `fontSize`, `showFrontmatter`, `scrollTarget`) | 8 Querschnittliche Konzepte | [04-preview-trust-boundary.svg](04-preview-trust-boundary.svg) |
 | 05 | Deployment | build inputs, static and dynamic linking, WebEngine process, CI | 7 Verteilungssicht | [05-deployment.svg](05-deployment.svg) |
 
 ## Sources
@@ -19,8 +19,8 @@ Stand: 2026-12-10, `main` at `b18e4e5` (release 0.1.0).
 - Layering and targets: `constitution.md`, `CMakeLists.txt`, `src/CMakeLists.txt`, `cmake/Dependencies.cmake`
 - Application wiring: `src/app/Application.cpp`
 - Documents: `src/core/DocumentManager.{hpp,cpp}`, `src/core/AutoSaveController.{hpp,cpp}`, `src/core/TextCodec.cpp`, `src/ui/MainWindow.cpp`
-- Rendering: `src/core/RenderScheduler.{hpp,cpp}`, `src/core/RenderPipeline.cpp`, `src/core/MarkdownRenderer.cpp`, `src/core/LocalUrlRewriter.cpp`, `src/core/extensions/*.hpp`
-- Preview: `src/widgets/PreviewWidget.cpp`, `src/widgets/PreviewPage.cpp`, `src/widgets/PreviewBridge.hpp`, `src/widgets/PreviewSchemeHandler.cpp`, `src/core/ResourcePolicy.cpp`, `src/core/LinkPolicy.hpp`, `resources/preview/shell.html`
+- Rendering and outline: `src/core/RenderScheduler.{hpp,cpp}`, `src/core/RenderPipeline.cpp`, `src/core/MarkdownRenderer.cpp`, `src/core/Outline.{hpp,cpp}`, `src/core/LocalUrlRewriter.cpp`, `src/core/extensions/*.hpp`, `src/extensions/FrontmatterExtension.{hpp,cpp}`
+- Preview and panels: `src/widgets/SidePanelWidget.{hpp,cpp}`, `src/widgets/OutlineWidget.{hpp,cpp}`, `src/widgets/PreviewWidget.cpp`, `src/widgets/PreviewPage.cpp`, `src/widgets/PreviewBridge.hpp`, `src/widgets/PreviewSchemeHandler.cpp`, `src/core/ResourcePolicy.cpp`, `src/core/LinkPolicy.hpp`, `src/extensions/GithubThemeAssets.cpp`, `resources/preview/shell.html`, `resources/preview/preview.{js,css}`, `resources/css/trimark-page-{light,dark}.css`
 - Settings and layout: `src/core/SettingsManager.cpp`, `src/core/LayoutState.hpp`, `src/ui/LayoutManager.cpp`
 - Decisions: `docs/adr/0001-sdd-governance.md`, `docs/adr/0002-tech-stack.md`, `docs/adr/0003-preview-images-and-svg.md`, `docs/notes/mvp-reader-architecture.md`
 - CI: `.github/workflows/sdd.yml`

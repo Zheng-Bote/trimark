@@ -34,21 +34,23 @@ ui: "ui (trimark_ui)" {
 widgets: "widgets (trimark_widgets)" {
   class: layer
   grid-columns: 3
-  Explorer: "ExplorerWidget\n+ MarkdownFileFilterProxy" {class: internal}
+  SidePanel: "SidePanelWidget (Files | Contents)\nExplorerWidget + MarkdownFileFilterProxy,\nOutlineWidget" {class: internal}
   Preview: "PreviewWidget, PreviewPage,\nPreviewBridge, PreviewSchemeHandler" {class: internal}
   Source: "SourceEditorWidget" {class: internal}
 }
 
 extensions: "extensions (trimark_extensions)" {
   class: layer
-  Github: "GithubThemeAssets\n(github-markdown-css)" {class: internal}
+  grid-columns: 2
+  Github: "GithubThemeAssets\n(github-markdown-css,\ntrimark-page-{light,dark}.css)" {class: internal}
+  Frontmatter: "FrontmatterExtension\n(Preprocessor + Postprocessor)" {class: internal}
 }
 
 core: "core (trimark_core): no Qt Widgets, no Qt WebEngine" {
   class: layer
   grid-columns: 3
   Documents: "DocumentManager, TextCodec,\nAutoSaveController" {class: internal}
-  Rendering: "RenderScheduler, RenderPipeline,\nMarkdownRenderer" {class: internal}
+  Rendering: "RenderScheduler, RenderPipeline,\nMarkdownRenderer, Outline" {class: internal}
   Policies: "PathGuard, ResourcePolicy,\nLinkPolicy, PreviewUrl,\nLocalUrlRewriter" {class: internal}
   State: "SettingsManager, LayoutState,\nThemeManager, BuildInfo" {class: internal}
   Registry: "ExtensionRegistry,\nIMarkdownPreprocessor,\nIHtmlPostprocessor,\nIPreviewAssetProvider, Command" {class: internal}
