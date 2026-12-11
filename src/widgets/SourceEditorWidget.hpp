@@ -56,13 +56,20 @@ public:
     /**
      * @brief Applies custom colours to the editor.
      *
-     * An empty choice restores the captured system palette. A partially set
-     * choice takes the missing colour from that palette, then derives the
-     * selection colours and sets Base, Text, Highlight and HighlightedText.
+     * An empty choice clears the explicit palette, so the editor inherits the
+     * system palette again and keeps following later palette changes. A
+     * partially set choice takes the missing colour from the currently
+     * inherited palette, then derives the selection colours and sets Base,
+     * Text, Highlight and HighlightedText.
      */
     void setCustomColours(const core::CustomColours& colours);
 
-    /** @brief The system palette captured before any custom colours. */
+    /**
+     * @brief The palette the editor inherits, i.e. its current default.
+     *
+     * Derived on every call from the application palette, never captured, so a
+     * system light/dark switch is reflected without a reset in between.
+     */
     [[nodiscard]] QPalette defaultPalette() const noexcept;
 
     [[nodiscard]] QPlainTextEdit* editor() const noexcept;
@@ -83,12 +90,17 @@ protected:
 
 private:
     void applyCustomColours();
-    /** @brief Captures the system palette while no custom colours are active. */
-    void captureDefaultPalette();
+    /** @brief Re-applies an active choice after a system palette change. */
+    void reapplyCustomColoursIfActive();
+    /** @brief The palette the editor would inherit without custom colours. */
+    [[nodiscard]] QPalette inheritedPalette() const;
+    /** @brief Sets the editor palette without triggering a re-apply loop. */
+    void setEditorPalette(const QPalette& palette);
 
     QPlainTextEdit* editor_;
-    QPalette defaultPalette_;
     core::CustomColours customColours_;
+    /** @brief Guards the PaletteChange echo of setEditorPalette. */
+    bool applyingPalette_ = false;
 };
 
 } // namespace trimark::widgets

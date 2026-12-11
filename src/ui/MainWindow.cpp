@@ -1392,7 +1392,9 @@ PreferencesDialog* MainWindow::createPreferencesDialog()
                               settingsManager_.previewFontSize(),
                               settingsManager_.frontmatterDisplay(), this);
     // Defaults let the dialog judge a partially set pair and show a missing
-    // colour as that panel's current default.
+    // colour as that panel's current default. They are read on every open, so a
+    // system palette switch is reflected, and the editor default is derived
+    // from the palette the editor inherits rather than a captured one.
     const core::PreviewPalette previewDefaults =
         core::defaultPreviewColours(themeManager_.theme());
     dialog->setDefaultColours(core::ColourTarget::Preview, previewDefaults.background,
