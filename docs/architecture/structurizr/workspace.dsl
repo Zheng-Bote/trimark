@@ -25,8 +25,8 @@ workspace "TriMark" "C4 system context of the TriMark Markdown reader and editor
             tags "Blocked"
         }
 
-        user -> trimark "Opens folders, reads, edits, drops files" "Qt Widgets GUI"
-        trimark -> files "Reads, saves atomically, watches for changes" "QFile, QSaveFile, QFileSystemWatcher"
+        user -> trimark "Opens folders, reads, edits, creates, trashes, drops files" "Qt Widgets GUI"
+        trimark -> files "Reads, creates, saves atomically, watches, moves to trash" "QFile, QSaveFile, QFileSystemWatcher"
         trimark -> settings "Stores layout, theme, session, preferences" "QSettings"
         trimark -> browser "Hands over external links" "QDesktopServices"
         os -> trimark "Notifies theme, locale and file changes" "Qt platform integration"

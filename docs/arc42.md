@@ -1,6 +1,6 @@
 ---
 status: active
-release: "0.2.0"
+release: "0.3.0"
 ---
 <!--
 Gliederung: arc42-Template 9.1, © Dr. Peter Hruschka, Dr. Gernot Starke und Mitwirkende, https://arc42.org
@@ -16,7 +16,7 @@ Gliederung nach dem [arc42](https://arc42.org)-Template 9.1 (© Dr. Peter Hrusch
 
 ## Aufgabenstellung {#_requirements_overview}
 
-TriMark is a cross-platform desktop Markdown reader and editor for documentation folders. It opens a folder, lists its Markdown files in an explorer, renders the selected file as GitHub-Flavored Markdown (GFM) in a live preview and lets the user edit the source. Version 0.1.0 delivered the MVP as four features; version 0.2.0 adds preview polish and a document outline; the upcoming release adds custom colours for the preview and the source editor and app-wide appearance (window-wide theme and source editor font size):
+TriMark is a cross-platform desktop Markdown reader and editor for documentation folders. It opens a folder, lists its Markdown files in an explorer, renders the selected file as GitHub-Flavored Markdown (GFM) in a live preview and lets the user edit the source. Version 0.1.0 delivered the MVP as four features; version 0.2.0 added preview polish and a document outline; version 0.3.0 adds custom colours per panel, app-wide appearance and editor font size, creating and trashing Markdown files, a dedicated application icon, verified builds on Linux, macOS and Windows 11, and initial binary packaging (Linux AppImage and Windows setup installer):
 
 | Feature | Release | Scope | PRD |
 |---|---|---|---|
@@ -26,14 +26,14 @@ TriMark is a cross-platform desktop Markdown reader and editor for documentation
 | `mvp-reader-4-persistence` | 0.1.0 | auto save, Save/Save As, file watching and conflicts, drag & drop, German UI | [PRD](archive/prd/mvp-reader-4-persistence.md) |
 | `preview-polish` | 0.2.0 | YAML front matter block, preview typography and font size preference, theme-matched page background | [PRD](archive/prd/preview-polish.md) |
 | `document-outline` | 0.2.0 | Files/Contents tabs in the Explorer panel, live heading tree from the cmark-gfm AST, stable heading anchors and in-page links | [PRD](archive/prd/document-outline.md) |
-| `custom-colours` | unreleased | custom background and text colours per panel (preview and source editor), contrast-checked derived palettes, contrast hint | [PRD](prd/custom-colours.md) |
-| `appearance` | unreleased | app-wide Light/Dark/System colour scheme (with fallback palette), source editor font size preference (8–32 pt) | [PRD](prd/appearance.md) |
-| `file-creation` | unreleased | File → New Markdown File… (Ctrl+N) in the folder selected in the Explorer with name rules and no overwriting, permanent version in the status bar | [PRD](prd/file-creation.md) |
-| `new-file-access` | unreleased | New Markdown File as the first toolbar button and in the Explorer context menu (clicked folder, folder of a clicked file, or the opened root) | [PRD](prd/new-file-access.md) |
-| `file-deletion` | unreleased | "Move to Trash" in the Explorer context menu of a file, confirmation naming the file and its unsaved changes, move to the system trash, closing the open document | [PRD](prd/file-deletion.md) |
-| `app-icon` | unreleased | one SVG master of the application icon plus the generated macOS bundle icon, the Windows executable icon and the window icon sizes | [PRD](prd/app-icon.md) |
+| `custom-colours` | 0.3.0 | custom background and text colours per panel (preview and source editor), contrast-checked derived palettes, contrast hint | [PRD](prd/custom-colours.md) |
+| `appearance` | 0.3.0 | app-wide Light/Dark/System colour scheme (with fallback palette), source editor font size preference (8–32 pt) | [PRD](prd/appearance.md) |
+| `file-creation` | 0.3.0 | File → New Markdown File… (Ctrl+N) in the folder selected in the Explorer with name rules and no overwriting, permanent version in the status bar | [PRD](prd/file-creation.md) |
+| `new-file-access` | 0.3.0 | New Markdown File as the first toolbar button and in the Explorer context menu (clicked folder, folder of a clicked file, or the opened root) | [PRD](prd/new-file-access.md) |
+| `file-deletion` | 0.3.0 | "Move to Trash" in the Explorer context menu of a file, confirmation naming the file and its unsaved changes, move to the system trash, closing the open document | [PRD](prd/file-deletion.md) |
+| `app-icon` | 0.3.0 | one SVG master of the application icon plus the generated macOS bundle icon, the Windows executable icon and the window icon sizes | [PRD](prd/app-icon.md) |
 
-The durable rules are in the [constitution](../constitution.md); the shared design of the MVP features is [`notes/mvp-reader-architecture.md`](notes/mvp-reader-architecture.md), extended by the archived Tech Specs for [`preview-polish`](archive/design/preview-polish.md) and [`document-outline`](archive/design/document-outline.md), and the active Tech Specs for [`custom-colours`](design/custom-colours.md) and [`appearance`](design/appearance.md).
+The durable rules are in the [constitution](../constitution.md); the shared design of the MVP features is [`notes/mvp-reader-architecture.md`](notes/mvp-reader-architecture.md), extended by the archived Tech Specs for [`preview-polish`](archive/design/preview-polish.md) and [`document-outline`](archive/design/document-outline.md), and the Tech Specs for [`custom-colours`](design/custom-colours.md), [`appearance`](design/appearance.md), [`file-creation`](design/file-creation.md), [`new-file-access`](design/new-file-access.md), [`file-deletion`](design/file-deletion.md) and [`app-icon`](design/app-icon.md).
 
 ## Qualitätsziele {#_quality_goals}
 
@@ -70,7 +70,7 @@ The durable rules are in the [constitution](../constitution.md); the shared desi
 ![System context (D2)](architecture/00-system-context.svg)
 
 - The only person is the desktop user; TriMark has no server, account or network service.
-- Documents and their images live in the local file system. TriMark reads them, writes them atomically and watches the open file for changes by other programs.
+- Documents and their images live in the local file system. TriMark reads them, creates new Markdown files without overwriting existing ones, writes edits atomically, watches the open file for changes by other programs and moves files to the system trash on explicit request.
 - Settings (layout, theme, session, preferences) go to the platform's settings store through `QSettings`. Nothing else is persisted.
 - External links leave TriMark: they are handed to the system browser and never opened inside the preview.
 - Remote web resources are deliberately outside the system: the preview never loads them (CSP and link policy, ADR 0002).
@@ -86,7 +86,7 @@ The same context as a C4 system context view (Structurizr); it adds the technolo
 | Partner | Channel | Implemented by |
 |---|---|---|
 | User | Qt Widgets GUI, keyboard shortcuts, drag & drop of one Markdown file | `MainWindow`, panels in `src/widgets` |
-| Local file system | `QFile` reads, `QSaveFile` atomic writes, `QFileSystemWatcher`, SHA-256 hashes | `DocumentManager`, `TextCodec` |
+| Local file system | `QFile` reads, `QIODevice::NewOnly` creation, `QSaveFile` atomic writes, `QFile::moveToTrash`, `QFileSystemWatcher`, SHA-256 hashes | `DocumentManager`, `TextCodec`, `FileCreation`, `FileTrash` |
 | Settings store | `QSettings` (plist, registry, INI) | `SettingsManager` (the only QSettings user) |
 | System browser | `QDesktopServices::openUrl` for `http`, `https`, `mailto` | `PreviewPage`, `LinkPolicy` |
 | Operating system | colour scheme (`QStyleHints::colorScheme` / `setColorScheme`), locale (`QLocale::system`), file-change events | `ThemeManager`, `ApplicationAppearance`, `MainWindow`, `Application`, `DocumentManager` |
@@ -95,7 +95,7 @@ The same context as a C4 system context view (Structurizr); it adds the technolo
 
 | Goal | Approach |
 |---|---|
-| No data loss | One serial document thread; every save re-hashes the file and compares it with the hash last read or written; `QSaveFile`; explicit save modes (`Auto`, `Explicit`, `KeepMine`); twelve save invariants with one test each ([shared design, "Save invariants"](notes/mvp-reader-architecture.md)). |
+| No data loss | One serial document thread; every save re-hashes the file and compares it with the hash last read or written; `QSaveFile`; explicit save modes (`Auto`, `Explicit`, `KeepMine`); twelve save invariants with one test each ([shared design, "Save invariants"](notes/mvp-reader-architecture.md)); new files use `QIODevice::NewOnly` (never overwrite) and deletion uses `QFile::moveToTrash` only (never permanent delete). |
 | Safe preview | Page shell loaded once from `trimark://app`; content replaced through a read-only `QWebChannel` bridge; strict CSP; off-the-record profile per preview; only the document's directory is readable, only images (ADR 0002, ADR 0003). |
 | Responsiveness | Rendering on a `QtConcurrent` pool with debounce and newest-result delivery; document I/O on its own one-thread pool; results applied on the GUI thread via `QFutureWatcher`. |
 | GitHub fidelity | cmark-gfm 0.29.0.gfm.13 with the GitHub extensions; vendored github-markdown-css 5.9.0 in light and dark, complemented by `preview.css` (centred 860 px column, adjustable base font size) and per-theme `trimark-page-{light,dark}.css` (canvas colour, scrollbar colour scheme, no white frame). |
@@ -110,7 +110,7 @@ The same context as a C4 system context view (Structurizr); it adds the technolo
 
 - Six CMake targets: five static libraries (`trimark_core`, `trimark_extensions`, `trimark_widgets`, `trimark_ui`, `trimark_app`) and the `TriMark` executable, which links `trimark_app`.
 - Dependencies run one way: `app` → `ui` → `widgets` → `core`, `ui` → `core`, `extensions` → `core` (constitution, architecture 1). `core` includes neither Qt Widgets nor Qt WebEngine and is unit-testable without a GUI.
-- `core` owns documents (`DocumentManager`, `TextCodec`, `AutoSaveController`), rendering and outline (`RenderScheduler`, `RenderPipeline`, `MarkdownRenderer`, `Outline`), the security policies, settings, layout state and pure colour logic (`ColourScheme`), and the extension interfaces.
+- `core` owns documents (`DocumentManager`, `TextCodec`, `AutoSaveController`), rendering and outline (`RenderScheduler`, `RenderPipeline`, `MarkdownRenderer`, `Outline`), the security policies and file operations (`FileCreation`, `FileTrash`), settings, layout state and pure colour logic (`ColourScheme`), and the extension interfaces.
 - `extensions` owns the built-in extensions using only the extension interfaces in `core`: `GithubThemeAssets` (vendored `github-markdown-css` plus `trimark-page-{light,dark}.css`) and `FrontmatterExtension` (stateless pre- and post-processor for YAML front matter).
 - `widgets` owns the three panels: `SidePanelWidget` (Explorer panel with "Files" = `ExplorerWidget` and "Contents" = `OutlineWidget`), `PreviewWidget` (with its web-specific classes `PreviewPage`, `PreviewBridge`, `PreviewSchemeHandler`) and `SourceEditorWidget`.
 - `ui` owns the main window, the layout manager, application-wide appearance (`ApplicationAppearance`), dialogs and icons; `app` wires everything together, registers built-in extensions and installs the translators.
@@ -139,7 +139,7 @@ The same context as a C4 system context view (Structurizr); it adds the technolo
 
 ## Ebene 3 {#_level_3}
 
-Not needed for 0.2.0; the classes of level 2 are documented in their headers (Doxygen).
+Not needed for 0.3.0; the classes of level 2 are documented in their headers (Doxygen).
 
 # Laufzeitsicht {#section-runtime-view}
 
@@ -195,13 +195,16 @@ Not needed for 0.2.0; the classes of level 2 are documented in their headers (Do
 - TriMark runs as one desktop process on the user's machine; the preview runs in Qt WebEngine's Chromium renderer process (`QtWebEngineProcess`).
 - The five TriMark libraries and cmark-gfm are linked statically into the executable; Qt is linked dynamically (LGPLv3).
 - Qt comes from the Qt installer or the system; cmark-gfm is fetched by CMake at the pinned tag `0.29.0.gfm.13`.
-- The application icon ships with the programme: on macOS the bundle names `trimark.icns` in `CFBundleIconFile` and CMake copies it into `Contents/Resources`, on Windows the executable embeds `trimark.ico` through `trimark.rc`, and the window icon comes from the PNG sizes bundled in `trimark_ui`; all files are generated from `resources/app-icon/trimark.svg` by `tools/render-app-icon.sh`.
-- GitHub Actions runs the sdd gate for every pull request. Builds and tests run locally on macOS; a CI build and test matrix for Linux, macOS and Windows is prepared but not yet active (see risks).
-- Packaging and installers are not part of 0.2.0 (see risks).
+- The application icon ships with the programme: on macOS the bundle names `trimark.icns` in `CFBundleIconFile` and CMake copies it into `Contents/Resources`, on Windows the executable embeds `trimark.ico` through `trimark.rc`, on Linux `build_appimage.sh` installs `trimark.desktop` and the hicolor icons (16–512 px and SVG), and the window icon comes from the PNG sizes bundled in `trimark_ui`; all files are generated from `resources/app-icon/trimark.svg` by `tools/render-app-icon.sh`.
+- **Platform packaging and distribution (0.3.0):**
+  - **Linux (`x86_64` AppImage):** `build_appimage.sh` builds `TriMark-<version>-x86_64.AppImage` with `linuxdeploy` and `linuxdeploy-plugin-qt` (Qt from `QT_ROOT`), installs `trimark.desktop` and the hicolor icon sizes, bundles `libqwayland.so` and `wayland-graphics-integration-client/libqt-plugin-wayland-egl.so`, and installs an AppRun hook (`apprun-hooks/trimark-platform.sh`) that starts natively under Wayland when `WAYLAND_DISPLAY` is set and falls back to X11/XWayland with `QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu-compositing` (avoiding the QtWebEngine GBM buffer abort; user-set values take precedence). Published as a GitHub Release asset for v0.3.0.
+  - **Windows 11 (`x64`, MSVC):** built with Visual Studio (`cmake --build --config Release`) and deployed with `windeployqt.exe --release` (including the Qt WebEngine runtime). Published as a setup installer (`TriMark.Markdown.Viewer.and.Editor_x86_amd64_v0.3.0_setup.exe`) in GitHub Release v0.3.0.
+  - **macOS (`Apple Clang`):** built from source as a `TriMark.app` bundle (`CFBundleIconFile` = `trimark.icns`). `CMakeLists.txt` configures CPack (`DragNDrop` / `UDBZ`), while a self-contained release DMG with deployed Qt/WebEngine frameworks is planned after 0.3.0 (see risks).
+- **CI:** GitHub Actions runs the `sdd` gate for every pull request (`.github/workflows/sdd.yml`). Cross-platform builds on Linux, macOS and Windows 11 were verified manually for 0.3.0; an automated CI build and test matrix for all three platforms is prepared (PR #16) but not yet active (see risks).
 
 ## Infrastruktur Ebene 2 {#_infrastructure_level_2}
 
-Not needed for 0.2.0.
+Not needed for 0.3.0.
 
 # Querschnittliche Konzepte {#section-concepts}
 
@@ -246,7 +249,7 @@ Not needed for 0.2.0.
 | `colours/editorBackground` | opaque `#rrggbb` | unset (inherited application palette) |
 | `colours/editorText` | opaque `#rrggbb` | unset (inherited application palette) |
 
-- **Theming, custom colours, typography and icons:** appearance is layered from broadest to most specific: (1) the **app-wide colour scheme** (`appearance`, upcoming) maps `appearance/theme` (`System` | `Light` | `Dark`) onto the whole window via `ApplicationAppearance::applyColourScheme` (`QStyleHints::setColorScheme` / `unsetColorScheme`, falling back to a full-role `fallbackPalette` tracked in the `trimarkFallbackPalette` application property on platforms that ignore `setColorScheme`, and re-applied by `MainWindow` on `QStyleHints::colorSchemeChanged` while forced), which Explorer, Contents, source editor, menus, toolbar and dialogs inherit; (2) the **preview GitHub theme** resolves `appearance/theme` in `ThemeManager` to `Light` or `Dark` for `PreviewWidget` (`github-markdown-css`, `trimark-page-{light,dark}.css` with `:root` `color-scheme`, canvas `#ffffff` / `#0d1117`, `--trimark-fg-muted` / `--trimark-border-muted` and `body { margin: 0 }`, `preview.css` with a centred 860 px column and `var(--trimark-font-size, 15px)`, and `QWebEnginePage::setBackgroundColor` from `core::defaultPreviewColours(theme)`); (3) **per-panel custom colours** (`custom-colours`, upcoming) override the theme independently for the preview and/or the source editor without re-rendering, with any single unset colour falling back to that panel's active theme default:
+- **Theming, custom colours, typography and icons:** appearance is layered from broadest to most specific: (1) the **app-wide colour scheme** (`appearance`) maps `appearance/theme` (`System` | `Light` | `Dark`) onto the whole window via `ApplicationAppearance::applyColourScheme` (`QStyleHints::setColorScheme` / `unsetColorScheme`, falling back to a full-role `fallbackPalette` tracked in the `trimarkFallbackPalette` application property on platforms that ignore `setColorScheme`, and re-applied by `MainWindow` on `QStyleHints::colorSchemeChanged` while forced), which Explorer, Contents, source editor, menus, toolbar and dialogs inherit; (2) the **preview GitHub theme** resolves `appearance/theme` in `ThemeManager` to `Light` or `Dark` for `PreviewWidget` (`github-markdown-css`, `trimark-page-{light,dark}.css` with `:root` `color-scheme`, canvas `#ffffff` / `#0d1117`, `--trimark-fg-muted` / `--trimark-border-muted` and `body { margin: 0 }`, `preview.css` with a centred 860 px column and `var(--trimark-font-size, 15px)`, and `QWebEnginePage::setBackgroundColor` from `core::defaultPreviewColours(theme)`); (3) **per-panel custom colours** (`custom-colours`) override the theme independently for the preview and/or the source editor without re-rendering, with any single unset colour falling back to that panel's active theme default:
   - *Preview:* when at least one preview colour is set, `PreviewWidget` fills any missing colour from `core::defaultPreviewColours(theme_)`, derives a `PreviewPalette` via `core::derivePreviewPalette` (with 8-bit quantised contrast guarantees), sets `QWebEnginePage::setBackgroundColor` to the custom background and publishes the palette through `PreviewBridge.colours`. `preview.js` sets `--trimark-c-background`, `--trimark-c-text`, `--trimark-c-link`, `--trimark-c-code-bg`, `--trimark-c-code-text`, `--trimark-c-border`, `--trimark-c-muted` and `--trimark-c-scheme` on `document.documentElement` and adds `html.trimark-custom-colours`. Scoped id-specificity rules in `preview.css` (`html.trimark-custom-colours #content.markdown-body …`) override `github-markdown-css` (canvas, text, `#content.markdown-body` `color-scheme`, underlined links, code/`pre`, borders on tables/`hr`/`h1`–`h6`/blockquotes, alternating table rows, `h6`, `.footnotes`, `kbd`, `mark`, `::placeholder`) and redefine `--trimark-fg-muted` / `--trimark-border-muted` for front matter. Clearing both colours removes the class and properties, leaving the GitHub themes untouched.
   - *Source editor:* `SourceEditorWidget` fills any unset colour from its inherited default palette (`QApplication::palette(editor_)`), derives an `EditorPalette` and sets `QPalette::Base`, `Text`, `Highlight` and `HighlightedText` (Active and Inactive groups) on the `QPlainTextEdit`; resetting calls `setPalette(QPalette())` so inheritance resumes. `SourceEditorWidget::changeEvent` handles `QEvent::PaletteChange` on the wrapper to re-apply active custom colours after a theme or system light/dark switch so a partial choice adopts the new default. `SourceEditorWidget::setFontSize` adjusts the editor font size (8–32 pt, `0` restores the effective point size of the platform fixed-width font using `QFontInfo` fallback for pixel-based fonts) while keeping the text cursor and vertical scroll position.
   - *Preferences:* `PreferencesDialog` adds a "Source editor" group with a "Font size:" spin box (8–32 pt, suffix `" pt"`, initialised from `sourceEditor_->fontSize()`). In the "Colours" group it displays each colour as a swatch + `#rrggbb` (or "Default"), uses `QColorDialog::getColor` without an alpha channel, receives both preview and editor defaults on open and on live theme changes, and shows a non-blocking hint whenever the effective pair's contrast ratio is below 4.5:1.
@@ -278,6 +281,7 @@ The quality goals of section 1 are made checkable by the acceptance criteria of 
 | No data loss | The user types while a save is running and then opens another file. | The new text is saved before the switch (`editsDuringSaveReachDiskBeforeSwitch`). |
 | No data loss | Another program changes the open file while the user has unsaved changes. | Auto save pauses; one conflict dialog; nothing is overwritten without the user's choice. |
 | No data loss | The open file is deleted and the user quits. | The file is not recreated silently; the user chooses Save As, Discard or Cancel. |
+| No data loss | The user creates a file with the name of an existing file or chooses "Move to Trash" on an open dirty file. | Creation fails without truncating the existing file (`QIODevice::NewOnly`); trashing warns about unsaved changes (Cancel default) and only moves to the system trash (`QFile::moveToTrash`), never deletes permanently. |
 | Safe preview | A document references `../secret.png`, a remote image and a `javascript:` link. | None of them is loaded or executed; the image above the document's directory is denied. |
 | Safe preview | YAML front matter or a heading contains `<script>` or `<img onerror=…>`. | Shown as escaped plain text in the preview and plain text in the outline; CSP and read-only bridge are unchanged. |
 | Safe preview | A stored `colours/*` value contains CSS injection text such as `red;} body{display:none`. | Rejected by `SettingsManager` (`parseHexColour`) as unset; `preview.js` also re-validates `/^#[0-9a-f]{6}$/` and falls back to theme colours; CSP is unchanged. |
@@ -287,14 +291,15 @@ The quality goals of section 1 are made checkable by the acceptance criteria of 
 
 # Risiken und technische Schulden {#section-technical-risks}
 
-1. **Linux and Windows are still untested in 0.2.0:** TriMark is designed for all three platforms, but only macOS (Apple Clang, Qt 6.12.1) has been built and tested. The prepared CI matrix (pull request #16) remains on stand-by; it already showed that two tests use a Qt 6.12-only `QDragEnterEvent` constructor although Qt 6.10 is the minimum.
-2. **Platforms that ignore `QStyleHints::setColorScheme`:** Qt documents `setColorScheme` as advisory; some Linux platform themes and the `offscreen` test platform ignore it. On those platforms `ApplicationAppearance` falls back to an explicit application `QPalette` (tracked via `trimarkFallbackPalette`), which covers widget palettes but cannot theme non-palette platform chrome (such as native window title bars). Because Linux and Windows remain untested (PR #16 on stand-by), this fallback path has only been verified under `offscreen` tests so far.
+1. **Automated cross-platform CI not yet active:** In 0.3.0, TriMark has been built and manually verified on macOS (Apple Clang), Linux (`x86_64` AppImage under Wayland and X11/XWayland) and Windows 11 (MSVC). However, the prepared CI build and test matrix (pull request #16) is still on stand-by, so regression testing on Linux and Windows currently relies on manual builds; in addition, two tests (`tst_mainwindow.cpp`, `tst_previewwidget.cpp`) still use the Qt 6.12-only `QDragEnterEvent(QPointF, …)` constructor although Qt 6.10 is the declared minimum.
+2. **Platforms that ignore `QStyleHints::setColorScheme`:** Qt documents `setColorScheme` as advisory; some Linux platform themes and the `offscreen` test platform ignore it. On those platforms `ApplicationAppearance` falls back to an explicit application `QPalette` (tracked via `trimarkFallbackPalette`), which covers widget palettes but cannot theme non-palette platform chrome (such as native window title bars).
 3. **Platform behaviour:** file watching differs per platform (inotify loses the watch on unlink + create; Windows may report locked files). The pre-save hash check protects the data, but external changes may be noticed late. Network drives may not report changes at all.
-4. **Qt WebEngine footprint:** large binaries (~150–200 MB) and slower start; MSVC is required on Windows (ADR 0002).
-5. **No packaging yet:** 0.2.0 has no installers, code signing or Qt deployment step; users build from source.
+4. **Qt WebEngine footprint and Linux GPU compositing:** large binaries (~120–150 MB packaged) and slower start; MSVC is required on Windows (ADR 0002). Under Linux X11/XWayland, QtWebEngine can abort on GBM buffer creation; the AppImage works around this with an AppRun hook setting `--disable-gpu-compositing` when not running natively on Wayland.
+5. **Incomplete packaging and no code signing yet:** 0.3.0 ships a Linux AppImage (`build_appimage.sh`) and a Windows 11 setup installer, but has no self-contained macOS release DMG yet and no code signing or notarisation on any platform.
 6. **SDD-025 warnings:** sdd does not recognise Qt Test slots as test declarations; the warnings are accepted and reported upstream (sdd_studio issue #41).
-7. **`MainWindow` size:** orchestration of saves, dialogs, drops and panel wiring is concentrated in `MainWindow` (~1,700 lines); a dedicated document-session controller is a candidate refactoring before larger features.
-8. **Extension interfaces:** `IPreviewAssetProvider`, `IMarkdownPreprocessor` and `IHtmlPostprocessor` are now used by two built-in extensions (`GithubThemeAssets`, `FrontmatterExtension`), while `Command` and external extensions remain untested beyond tests. The line-preserving pre-processor contract is convention-based rather than enforced at runtime.
+7. **`MainWindow` size:** orchestration of saves, dialogs, file creation/trash, drops and panel wiring is concentrated in `MainWindow` (~1,900 lines); a dedicated document-session controller is a candidate refactoring before larger features.
+8. **Extension interfaces:** `IPreviewAssetProvider`, `IMarkdownPreprocessor` and `IHtmlPostprocessor` are used by two built-in extensions (`GithubThemeAssets`, `FrontmatterExtension`), while `Command` and external extensions remain untested beyond tests. The line-preserving pre-processor contract is convention-based rather than enforced at runtime.
+9. **Unarchived 0.3.0 SDD artifacts:** the six features released in 0.3.0 (`custom-colours`, `appearance`, `file-creation`, `new-file-access`, `file-deletion`, `app-icon`) still reside under `docs/{prd,design,plans}/` rather than `docs/archive/` until archived via `sdd archive`.
 
 # Glossar {#section-glossary}
 
