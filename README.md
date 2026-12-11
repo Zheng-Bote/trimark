@@ -37,11 +37,13 @@ Panels switch between Explorer, Preview and Source only, Preview + Source and
 all three via the View menu, the toolbar and Ctrl+1 to Ctrl+5; Swap (Ctrl+6)
 exchanges Preview and Source, Reset Layout restores the default, and the
 Preferences dialog sets the panel order, the theme, the auto-save delay, the
-preview debounce, the preview font size and the front matter display. The window
-geometry, maximized state, layout, last folder, Explorer tab and preferences
-persist through `QSettings`, and the normal light/dark theme is overridable. Reload asks before discarding unsaved changes; Exit and closing the window save first. Toolbar and
-menu icons are TriMark's own SVGs under `resources/icons/`, rendered with the
-current palette by `IconProvider`.
+preview debounce, the preview font size, the front matter display and (for the
+upcoming release) custom colours for the preview and the source editor. The
+window geometry, maximized state, layout, last folder, Explorer tab and
+preferences persist through `QSettings`, and the normal light/dark theme is
+overridable. Reload asks before discarding unsaved changes; Exit and closing the
+window save first. Toolbar and menu icons are TriMark's own SVGs under
+`resources/icons/`, rendered with the current palette by `IconProvider`.
 
 The Explorer panel has two tabs: "Files" (the file tree) and "Contents", the
 headings of the open document as a tree that follows the text while typing.
@@ -68,6 +70,24 @@ The Preferences dialog's "Preview" group sets the base font size (12–24 px,
 default 15) and the front matter display (Collapsed or Hidden); both apply to
 the open preview at once without re-rendering, and font size changes keep the
 scroll position.
+
+For the upcoming release (`custom-colours`), the Preferences dialog adds a
+"Colours" group with separate "Preview" and "Source editor" sub-groups. Each
+provides a background colour picker, a text colour picker (showing a colour
+swatch and `#rrggbb`, or "Default" when unset) and a "Reset" button that returns
+only that panel to its default colours (the current GitHub theme in the preview,
+the inherited system palette in the source editor). Setting only one colour of a
+panel uses that panel's current default for the other. From the two colours,
+TriMark derives readable secondary colours per panel: links (also underlined),
+inline code and code blocks, table, heading and rule borders, alternating table
+rows, block quotes and muted front matter text in the preview (while painting
+the full page background and matching scrollbar colour scheme without flashing),
+and selection background and text in the source editor (where the cursor also
+follows the text colour). If the effective text and background pair has a
+contrast ratio below 4.5:1, the dialog shows a contrast hint in that group while
+still applying the colours. Changes take effect immediately without re-rendering
+the document, keep the preview's scroll position and persist through `QSettings`
+(invalid stored values are ignored and fall back to defaults).
 
 The user interface follows the system locale. German is fully translated
 (`i18n/trimark_de.ts`); English is the source language and the fallback for any
@@ -148,7 +168,7 @@ cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=build/conan_toolchain.cmake \
 ## Project layout
 
 ```text
-src/core/        documents, rendering, layout, settings, theme, policies, extension interfaces
+src/core/        documents, rendering, layout, settings, theme, colours, policies, extension interfaces
 src/extensions/  built-in extensions: GitHub Markdown CSS assets, front matter block
 src/widgets/     Explorer (Files/Contents), Preview and Source panels
 src/ui/          main window, layout, menus, dialogs and icon provider

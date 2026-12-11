@@ -11,7 +11,7 @@ Stand: 2026-12-11, release 0.2.0.
 | 01 | Building blocks | the six CMake targets, their components and one-way dependencies | 5 Bausteinsicht | [01-building-blocks.svg](01-building-blocks.svg) |
 | 02 | Render flow | edit → debounce → render pool (front matter, AST outline, anchors) → preview, outline & heading navigation | 6 Laufzeitsicht | [02-render-flow.svg](02-render-flow.svg) |
 | 03 | Save and watch flow | auto save, pre-save hash check, atomic write, watcher, conflict dialog | 6 Laufzeitsicht | [03-save-and-watch-flow.svg](03-save-and-watch-flow.svg) |
-| 04 | Preview trust boundary | CSP, scheme handler, resource and link policies, read-only bridge (`html`, `styles`, `scripts`, `fontSize`, `showFrontmatter`, `scrollTarget`) | 8 Querschnittliche Konzepte | [04-preview-trust-boundary.svg](04-preview-trust-boundary.svg) |
+| 04 | Preview trust boundary | CSP, scheme handler, resource and link policies, read-only bridge (`html`, `styles`, `scripts`, `fontSize`, `showFrontmatter`, `scrollTarget`, `colours` with `#rrggbb` re-validation) | 8 Querschnittliche Konzepte | [04-preview-trust-boundary.svg](04-preview-trust-boundary.svg) |
 | 05 | Deployment | build inputs, static and dynamic linking, WebEngine process, CI | 7 Verteilungssicht | [05-deployment.svg](05-deployment.svg) |
 
 ## Sources
@@ -20,8 +20,8 @@ Stand: 2026-12-11, release 0.2.0.
 - Application wiring: `src/app/Application.cpp`
 - Documents: `src/core/DocumentManager.{hpp,cpp}`, `src/core/AutoSaveController.{hpp,cpp}`, `src/core/TextCodec.cpp`, `src/ui/MainWindow.cpp`
 - Rendering and outline: `src/core/RenderScheduler.{hpp,cpp}`, `src/core/RenderPipeline.cpp`, `src/core/MarkdownRenderer.cpp`, `src/core/Outline.{hpp,cpp}`, `src/core/LocalUrlRewriter.cpp`, `src/core/extensions/*.hpp`, `src/extensions/FrontmatterExtension.{hpp,cpp}`
-- Preview and panels: `src/widgets/SidePanelWidget.{hpp,cpp}`, `src/widgets/OutlineWidget.{hpp,cpp}`, `src/widgets/PreviewWidget.cpp`, `src/widgets/PreviewPage.cpp`, `src/widgets/PreviewBridge.hpp`, `src/widgets/PreviewSchemeHandler.cpp`, `src/core/ResourcePolicy.cpp`, `src/core/LinkPolicy.hpp`, `src/extensions/GithubThemeAssets.cpp`, `resources/preview/shell.html`, `resources/preview/preview.{js,css}`, `resources/css/trimark-page-{light,dark}.css`
-- Settings and layout: `src/core/SettingsManager.cpp`, `src/core/LayoutState.hpp`, `src/ui/LayoutManager.cpp`
+- Preview and panels: `src/widgets/SidePanelWidget.{hpp,cpp}`, `src/widgets/OutlineWidget.{hpp,cpp}`, `src/widgets/PreviewWidget.cpp`, `src/widgets/PreviewPage.cpp`, `src/widgets/PreviewBridge.hpp`, `src/widgets/PreviewSchemeHandler.cpp`, `src/widgets/SourceEditorWidget.{hpp,cpp}`, `src/core/ColourScheme.{hpp,cpp}`, `src/core/ResourcePolicy.cpp`, `src/core/LinkPolicy.hpp`, `src/extensions/GithubThemeAssets.cpp`, `resources/preview/shell.html`, `resources/preview/preview.{js,css}`, `resources/css/trimark-page-{light,dark}.css`
+- Settings, layout and preferences: `src/core/SettingsManager.cpp`, `src/core/LayoutState.hpp`, `src/ui/LayoutManager.cpp`, `src/ui/PreferencesDialog.{hpp,cpp}`
 - Decisions: `docs/adr/0001-sdd-governance.md`, `docs/adr/0002-tech-stack.md`, `docs/adr/0003-preview-images-and-svg.md`, `docs/notes/mvp-reader-architecture.md`
 - CI: `.github/workflows/sdd.yml`
 

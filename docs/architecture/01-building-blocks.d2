@@ -52,7 +52,7 @@ core: "core (trimark_core): no Qt Widgets, no Qt WebEngine" {
   Documents: "DocumentManager, TextCodec,\nAutoSaveController" {class: internal}
   Rendering: "RenderScheduler, RenderPipeline,\nMarkdownRenderer, Outline" {class: internal}
   Policies: "PathGuard, ResourcePolicy,\nLinkPolicy, PreviewUrl,\nLocalUrlRewriter" {class: internal}
-  State: "SettingsManager, LayoutState,\nThemeManager, BuildInfo" {class: internal}
+  State: "SettingsManager, LayoutState,\nThemeManager, ColourScheme,\nBuildInfo" {class: internal}
   Registry: "ExtensionRegistry,\nIMarkdownPreprocessor,\nIHtmlPostprocessor,\nIPreviewAssetProvider, Command" {class: internal}
 }
 
@@ -63,6 +63,6 @@ app -> extensions: "registers"
 app -> core: "owns managers"
 ui -> widgets: "hosts panels"
 ui -> core: "opens, saves, lays out"
-widgets -> core: "checks URLs and links"
+widgets -> core: "policies, colours"
 extensions -> core: "implements interfaces"
 core -> cmark: "parses GFM"
