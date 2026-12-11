@@ -22,6 +22,7 @@
   // stylesheets would drop the scroll position.
   var lastHtml = null;
   var lastFontSize = null;
+  var lastFrontmatter = null;
   var fontSizeProperty = "--trimark-font-size";
   var hideFrontmatterClass = "trimark-hide-frontmatter";
   var customColoursClass = "trimark-custom-colours";
@@ -94,12 +95,22 @@
     restoreScrollRatio(ratio);
   }
 
+  // The scroll position is deliberately left to the browser's scroll anchoring
+  // (overflow-anchor: auto, the default), which keeps the content the user is
+  // reading in place when the block appears or disappears. Restoring a scroll
+  // ratio here would move that content by the height difference and override
+  // the anchoring.
   function applyFrontmatter(show) {
     var element = article();
     if (!element) {
       return;
     }
-    element.classList.toggle(hideFrontmatterClass, show === false);
+    var visible = show !== false;
+    if (visible === lastFrontmatter) {
+      return;
+    }
+    lastFrontmatter = visible;
+    element.classList.toggle(hideFrontmatterClass, !visible);
   }
 
   function isValidHexColour(value) {

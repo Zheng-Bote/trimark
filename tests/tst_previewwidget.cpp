@@ -265,6 +265,8 @@ private Q_SLOTS:
     void dropsOnTheFocusProxyAreForwarded();
     void rendersFrontmatterAsACollapsedBlock();
     void frontmatterVisibilityTogglesWithoutRendering();
+    void frontmatterToggleKeepsTheScrollPosition();
+    void unchangedFrontmatterLeavesTheScrollPositionAlone();
     void centresTheColumnWithTheConfiguredFontSize();
     void fontSizeChangesKeepTheScrollPositionWithoutRendering();
     void pageBackgroundFollowsTheTheme();
@@ -824,6 +826,123 @@ void TestPreviewWidget::frontmatterVisibilityTogglesWithoutRendering()
     widget_->setShowFrontmatter(true);
     QTRY_COMPARE(evalJs(widget_->page(), displayScript).toString(), QStringLiteral("block"));
     QCOMPARE(contentSpy.count(), 0);
+}
+
+// preview-polish AC-2: switching the front matter display of a scrolled
+// document keeps the content at the top of the viewport in place and causes no
+// new contentChanged. Chromium's scroll anchoring (overflow-anchor: auto, the
+// default) does that work, so the test leaves it untouched.
+void TestPreviewWidget::frontmatterToggleKeepsTheScrollPosition()
+{
+    QString markdown = frontmatterMarkdown();
+    for (int index = 0; index < 20; ++index) {
+        markdown += QStringLiteral("\nline %1\n").arg(index);
+    }
+    markdown += QStringLiteral("\n## Target\n");
+    for (int index = 0; index < 40; ++index) {
+        markdown += QStringLiteral("\ntail %1\n").arg(index);
+    }
+    widget_->setContent(renderFrontmatter(markdown, markdown_, dir_->path()));
+    widget_->resize(900, 400);
+    widget_->show();
+
+    const QString displayScript =
+        styleScript(QStringLiteral("details.trimark-frontmatter"), QStringLiteral("display"));
+    QTRY_COMPARE(evalJs(widget_->page(), displayScript).toString(), QStringLiteral("block"));
+
+    // The body arrives through the channel handshake and its replaced layout
+    // settles over the next frames; wait for two frames before measuring.
+    static_cast<void>(evalJs(
+        widget_->page(),
+        QStringLiteral("window.__settled=0;requestAnimationFrame(function(){"
+                       "requestAnimationFrame(function(){window.__settled=1;});});0")));
+    QTRY_COMPARE(evalJs(widget_->page(), QStringLiteral("String(window.__settled)")).toString(),
+                 QStringLiteral("1"));
+
+    // Scroll the known heading to 80 px below the viewport top. The front matter
+    // block above it is the part of the document whose height changes.
+    static_cast<void>(evalJs(
+        widget_->page(),
+        QStringLiteral("(function(){var h=document.getElementById(\"user-content-target\");"
+                       "if(!h){return 0;}"
+                       "window.scrollTo(0, Math.round(window.scrollY"
+                       "+h.getBoundingClientRect().top-80));"
+                       "return 1;})()")));
+    const auto headingTop = [this]() {
+        return evalJs(widget_->page(),
+                      headingTopScript(QStringLiteral("user-content-target")))
+            .toDouble();
+    };
+    const double before = headingTop();
+    QVERIFY(before > 0.0);
+    QVERIFY(before < 200.0);
+
+    const auto isHidden = [this]() {
+        return evalJs(widget_->page(),
+                      QStringLiteral("document.getElementById(\"content\")"
+                                     ".classList.contains(\"trimark-hide-frontmatter\")"))
+            .toBool();
+    };
+    QSignalSpy contentSpy(widget_->bridge(), &PreviewBridge::contentChanged);
+
+    widget_->setShowFrontmatter(false);
+    QTRY_VERIFY(isHidden());
+    QCOMPARE(contentSpy.count(), 0);
+    const auto staysInPlace = [headingTop, before]() {
+        return std::abs(headingTop() - before) <= 2.0;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(staysInPlace(), 10000);
+
+    widget_->setShowFrontmatter(true);
+    QTRY_VERIFY(!isHidden());
+    QCOMPARE(contentSpy.count(), 0);
+    QTRY_VERIFY_WITH_TIMEOUT(staysInPlace(), 10000);
+}
+
+// preview-polish AC-2: a front matter update that does not change the
+// visibility — the same value again or a document without front matter —
+// leaves the scroll position unchanged.
+void TestPreviewWidget::unchangedFrontmatterLeavesTheScrollPositionAlone()
+{
+    widget_->setContent(renderResult(longHtml(QStringLiteral("first"), 300)));
+    widget_->resize(900, 700);
+    widget_->show();
+    QTRY_COMPARE_WITH_TIMEOUT(evalJs(widget_->page(), markerScript()).toString(),
+                              QStringLiteral("first"), kShellTimeout);
+
+    // The body arrives through the channel handshake and its replaced layout
+    // settles over the next frames; wait for two frames before measuring.
+    static_cast<void>(evalJs(
+        widget_->page(),
+        QStringLiteral("window.__settled=0;requestAnimationFrame(function(){"
+                       "requestAnimationFrame(function(){window.__settled=1;});});0")));
+    QTRY_COMPARE(evalJs(widget_->page(), QStringLiteral("String(window.__settled)")).toString(),
+                 QStringLiteral("1"));
+
+    QTRY_VERIFY(evalJs(widget_->page(),
+                       QStringLiteral("window.scrollTo(0, 600); String(window.scrollY)"))
+                    .toInt()
+                > 0);
+    const double before = evalJs(widget_->page(), scrollRatioScript()).toDouble();
+    QVERIFY(before > 0.0);
+
+    QSignalSpy contentSpy(widget_->bridge(), &PreviewBridge::contentChanged);
+    QSignalSpy showSpy(widget_->bridge(), &PreviewBridge::showFrontmatterChanged);
+
+    // The bridge drops a repeated value, so the page never sees it.
+    widget_->setShowFrontmatter(true);
+    QCOMPARE(showSpy.count(), 0);
+
+    // This document has no front matter: hiding the block changes no height.
+    widget_->setShowFrontmatter(false);
+    QCOMPARE(showSpy.count(), 1);
+    QCOMPARE(contentSpy.count(), 0);
+
+    const auto keepsRatio = [this, before]() {
+        const double after = evalJs(widget_->page(), scrollRatioScript()).toDouble();
+        return std::abs(after - before) <= 0.02;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(keepsRatio(), 10000);
 }
 
 // preview-polish AC-4: with the GitHub theme sheets loaded the content still
