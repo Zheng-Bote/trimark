@@ -17,6 +17,7 @@ qt_add_library(
   trimark_core STATIC
   core/TextCodec.cpp
   core/DocumentManager.cpp
+  core/FileCreation.cpp
   core/AutoSaveController.cpp
   core/ColourScheme.cpp
   core/PreviewUrl.cpp
