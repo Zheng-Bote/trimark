@@ -18,6 +18,7 @@ qt_add_library(
   core/TextCodec.cpp
   core/DocumentManager.cpp
   core/FileCreation.cpp
+  core/FileTrash.cpp
   core/AutoSaveController.cpp
   core/ColourScheme.cpp
   core/PreviewUrl.cpp
