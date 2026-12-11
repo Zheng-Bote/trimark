@@ -62,6 +62,9 @@ public:
      */
     void setCustomColours(const core::CustomColours& colours);
 
+    /** @brief The system palette captured before any custom colours. */
+    [[nodiscard]] QPalette defaultPalette() const noexcept;
+
     [[nodiscard]] QPlainTextEdit* editor() const noexcept;
 
     /** @brief Forwards URLs dropped on the panel; emits urlsDropped. */

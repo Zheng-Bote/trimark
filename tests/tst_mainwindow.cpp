@@ -6,6 +6,7 @@
 #include "app/Application.hpp"
 #include "core/AutoSaveController.hpp"
 #include "core/BuildInfo.hpp"
+#include "core/ColourScheme.hpp"
 #include "core/DocumentManager.hpp"
 #include "core/LayoutState.hpp"
 #include "core/RenderScheduler.hpp"
@@ -42,6 +43,7 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QModelIndex>
+#include <QPalette>
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
@@ -69,6 +71,8 @@
 #include <algorithm>
 #include <memory>
 
+using trimark::core::ColourTarget;
+using trimark::core::CustomColours;
 using trimark::core::LayoutMode;
 using trimark::core::PanelId;
 using trimark::core::ThemePreference;
@@ -95,6 +99,7 @@ private Q_SLOTS:
     void preferencesDialogIsDeletedOnEscape();
     void frontmatterPreferenceReachesThePreviewImmediately();
     void previewFontSizePreferenceReachesThePreviewImmediately();
+    void colourPreferencesReachOnlyTheirPanelAndPersist();
     void frontmatterNeverChangesTheDocument();
     void reloadAndCloseConfirmBeforeDiscarding();
     void restoresPersistedSessionOnNextStart();
@@ -657,6 +662,65 @@ void TestMainWindow::previewFontSizePreferenceReachesThePreviewImmediately()
     QCOMPARE(window->previewWidget()->bridge()->property("fontSize").toInt(),
              trimark::core::SettingsManager::kPreviewFontSizeMax);
     dialog->close();
+}
+
+// custom-colours AC-2 AC-9: a dialog choice reaches only its own panel, is
+// persisted under colours/* and is restored for both panels on the next start.
+void TestMainWindow::colourPreferencesReachOnlyTheirPanelAndPersist()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    trimark::ui::PreferencesDialog* dialog = window->createPreferencesDialog();
+    QVERIFY(dialog != nullptr);
+
+    QVERIFY(application_->settingsManager().customColours(ColourTarget::Preview).isEmpty());
+    QVERIFY(window->previewWidget()->bridge()->property("colours").toMap().isEmpty());
+    const QColor editorBase = window->sourceEditor()->editor()->palette().color(QPalette::Base);
+
+    CustomColours preview;
+    preview.background = QColor(0x00, 0x00, 0x00);
+    preview.text = QColor(0x00, 0xff, 0x00);
+    Q_EMIT dialog->customColoursChanged(ColourTarget::Preview, preview);
+
+    QCOMPARE(settings_->value(QStringLiteral("colours/previewBackground")).toString(),
+             QStringLiteral("#000000"));
+    QCOMPARE(settings_->value(QStringLiteral("colours/previewText")).toString(),
+             QStringLiteral("#00ff00"));
+    QCOMPARE(window->previewWidget()->bridge()->property("colours").toMap()
+                 .value(QStringLiteral("background"))
+                 .toString(),
+             QStringLiteral("#000000"));
+    // The editor keeps its palette; the preview change never touches it.
+    QCOMPARE(window->sourceEditor()->editor()->palette().color(QPalette::Base), editorBase);
+
+    CustomColours editor;
+    editor.background = QColor(0x20, 0x20, 0x20);
+    editor.text = QColor(0xf0, 0xf0, 0xf0);
+    Q_EMIT dialog->customColoursChanged(ColourTarget::Editor, editor);
+
+    QCOMPARE(settings_->value(QStringLiteral("colours/editorBackground")).toString(),
+             QStringLiteral("#202020"));
+    QCOMPARE(window->sourceEditor()->editor()->palette().color(QPalette::Base),
+             QColor(0x20, 0x20, 0x20));
+    // The preview keeps its colours; the editor change never touches it.
+    QCOMPARE(window->previewWidget()->bridge()->property("colours").toMap()
+                 .value(QStringLiteral("background"))
+                 .toString(),
+             QStringLiteral("#000000"));
+
+    dialog->close();
+    window->close();
+    settings_->sync();
+
+    application_.reset();
+    application_ = std::make_unique<trimark::app::Application>(settings_.get());
+    application_->show();
+    trimark::ui::MainWindow* restored = application_->mainWindow();
+    QCOMPARE(restored->sourceEditor()->editor()->palette().color(QPalette::Base),
+             QColor(0x20, 0x20, 0x20));
+    QCOMPARE(restored->previewWidget()->bridge()->property("colours").toMap()
+                 .value(QStringLiteral("background"))
+                 .toString(),
+             QStringLiteral("#000000"));
 }
 
 // preview-polish AC-3: the source panel and the file keep the front matter; only

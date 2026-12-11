@@ -160,6 +160,11 @@ QPlainTextEdit* SourceEditorWidget::editor() const noexcept
     return editor_;
 }
 
+QPalette SourceEditorWidget::defaultPalette() const noexcept
+{
+    return defaultPalette_;
+}
+
 void SourceEditorWidget::handleUrlDrop(const QList<QUrl>& urls)
 {
     Q_EMIT urlsDropped(urls);

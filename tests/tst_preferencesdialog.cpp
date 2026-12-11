@@ -3,12 +3,17 @@
  * @file tst_preferencesdialog.cpp
  * @brief Tests for the preferences dialog.
  */
+#include "core/ColourScheme.hpp"
 #include "core/LayoutState.hpp"
 #include "core/SettingsManager.hpp"
 #include "core/Theme.hpp"
 #include "ui/PreferencesDialog.hpp"
 
+#include <QColor>
 #include <QComboBox>
+#include <QGroupBox>
+#include <QLabel>
+#include <QPushButton>
 #include <QSignalSpy>
 #include <QSpinBox>
 #include <QStringList>
@@ -16,6 +21,8 @@
 
 #include <memory>
 
+using trimark::core::ColourTarget;
+using trimark::core::CustomColours;
 using trimark::core::FrontmatterDisplay;
 using trimark::core::LayoutState;
 using trimark::core::PanelId;
@@ -43,6 +50,9 @@ private Q_SLOTS:
     void themeChangesAreReported();
     void delaysAreRangeLimitedAndReported();
     void previewGroupIsRangeLimitedAndReported();
+    void colourGroupsShowDefaultsAndChosenColours();
+    void contrastHintFollowsTheEffectivePair();
+    void resetReportsAnEmptyChoiceForItsTargetOnly();
 };
 
 // mvp-reader-3-layout AC-7: the dialog starts with the current layout order,
@@ -159,6 +169,128 @@ void TestPreferencesDialog::previewGroupIsRangeLimitedAndReported()
     QCOMPARE(dialog->frontmatterDisplay(), FrontmatterDisplay::Collapsed);
     QCOMPARE(frontSpy.count(), 1);
     QCOMPARE(frontSpy.at(0).at(0).value<FrontmatterDisplay>(), FrontmatterDisplay::Collapsed);
+}
+
+// custom-colours AC-1: the "Colours" group has a "Preview" and a "Source editor"
+// group, each with a background and text picker plus Reset, showing "Default"
+// until a colour is chosen and the swatch and hex value afterwards.
+void TestPreferencesDialog::colourGroupsShowDefaultsAndChosenColours()
+{
+    const auto dialog = makeDialog();
+    dialog->setDefaultColours(ColourTarget::Preview, QColor(0xff, 0xff, 0xff),
+                              QColor(0x1f, 0x23, 0x28));
+    dialog->setDefaultColours(ColourTarget::Editor, QColor(0xff, 0xff, 0xff),
+                              QColor(0x00, 0x00, 0x00));
+
+    auto* coloursGroup = dialog->findChild<QGroupBox*>(QStringLiteral("coloursGroup"));
+    auto* preview = dialog->findChild<QGroupBox*>(QStringLiteral("previewColoursGroup"));
+    auto* editor = dialog->findChild<QGroupBox*>(QStringLiteral("editorColoursGroup"));
+    QVERIFY(coloursGroup != nullptr);
+    QVERIFY(preview != nullptr);
+    QVERIFY(editor != nullptr);
+    QCOMPARE(coloursGroup->title(), QStringLiteral("Colours"));
+    QCOMPARE(preview->title(), QStringLiteral("Preview"));
+    QCOMPARE(editor->title(), QStringLiteral("Source editor"));
+
+    auto* previewBackground =
+        dialog->findChild<QPushButton*>(QStringLiteral("previewBackgroundButton"));
+    auto* previewText = dialog->findChild<QPushButton*>(QStringLiteral("previewTextButton"));
+    auto* previewReset = dialog->findChild<QPushButton*>(QStringLiteral("previewResetButton"));
+    auto* editorBackground =
+        dialog->findChild<QPushButton*>(QStringLiteral("editorBackgroundButton"));
+    QVERIFY(previewBackground != nullptr);
+    QVERIFY(previewText != nullptr);
+    QVERIFY(previewReset != nullptr);
+    QVERIFY(editorBackground != nullptr);
+    QCOMPARE(previewReset->text(), QStringLiteral("Reset"));
+    QCOMPARE(previewBackground->text(), QStringLiteral("Default"));
+    QCOMPARE(previewText->text(), QStringLiteral("Default"));
+    QCOMPARE(editorBackground->text(), QStringLiteral("Default"));
+
+    CustomColours colours;
+    colours.background = QColor(0x00, 0x00, 0x00);
+    colours.text = QColor(0x00, 0xff, 0x00);
+    dialog->setCustomColours(ColourTarget::Preview, colours);
+
+    QCOMPARE(previewBackground->text(), QStringLiteral("#000000"));
+    QCOMPARE(previewText->text(), QStringLiteral("#00ff00"));
+    QVERIFY(!previewBackground->icon().isNull());
+    QVERIFY(dialog->customColours(ColourTarget::Editor).isEmpty());
+}
+
+// custom-colours AC-8: the hint appears only when both effective colours are
+// known and their contrast is below 4.5:1; a partial pair is judged with the
+// panel defaults, and the other group is unaffected.
+void TestPreferencesDialog::contrastHintFollowsTheEffectivePair()
+{
+    const auto dialog = makeDialog();
+    dialog->setDefaultColours(ColourTarget::Preview, QColor(0xff, 0xff, 0xff),
+                              QColor(0x00, 0x00, 0x00));
+    dialog->setDefaultColours(ColourTarget::Editor, QColor(0xff, 0xff, 0xff),
+                              QColor(0x00, 0x00, 0x00));
+
+    auto* previewHint =
+        dialog->findChild<QLabel*>(QStringLiteral("previewContrastHint"));
+    auto* editorHint = dialog->findChild<QLabel*>(QStringLiteral("editorContrastHint"));
+    QVERIFY(previewHint != nullptr);
+    QVERIFY(editorHint != nullptr);
+    QVERIFY(previewHint->isHidden());
+    QVERIFY(editorHint->isHidden());
+
+    CustomColours low;
+    low.background = QColor(0x88, 0x88, 0x88);
+    low.text = QColor(0x77, 0x77, 0x77);
+    dialog->setCustomColours(ColourTarget::Preview, low);
+    QVERIFY(!previewHint->isHidden());
+    QVERIFY(editorHint->isHidden());
+
+    CustomColours good;
+    good.background = QColor(0x00, 0x00, 0x00);
+    good.text = QColor(0x00, 0xff, 0x00);
+    dialog->setCustomColours(ColourTarget::Preview, good);
+    QVERIFY(previewHint->isHidden());
+
+    // Only the text colour set: judged against the default white background.
+    CustomColours partial;
+    partial.text = QColor(0xfe, 0xfe, 0xfe);
+    dialog->setCustomColours(ColourTarget::Preview, partial);
+    QVERIFY(!previewHint->isHidden());
+}
+
+// custom-colours AC-7: Reset reports an empty choice for its own target and
+// leaves the other panel's colours alone.
+void TestPreferencesDialog::resetReportsAnEmptyChoiceForItsTargetOnly()
+{
+    const auto dialog = makeDialog();
+    dialog->setDefaultColours(ColourTarget::Preview, QColor(0xff, 0xff, 0xff),
+                              QColor(0x00, 0x00, 0x00));
+    dialog->setDefaultColours(ColourTarget::Editor, QColor(0xff, 0xff, 0xff),
+                              QColor(0x00, 0x00, 0x00));
+
+    CustomColours preview;
+    preview.background = QColor(0x00, 0x00, 0x00);
+    preview.text = QColor(0x00, 0xff, 0x00);
+    CustomColours editor;
+    editor.background = QColor(0x20, 0x20, 0x20);
+    editor.text = QColor(0xf0, 0xf0, 0xf0);
+    dialog->setCustomColours(ColourTarget::Preview, preview);
+    dialog->setCustomColours(ColourTarget::Editor, editor);
+
+    auto* reset = dialog->findChild<QPushButton*>(QStringLiteral("previewResetButton"));
+    QVERIFY(reset != nullptr);
+    QSignalSpy spy(dialog.get(), &PreferencesDialog::customColoursChanged);
+    reset->click();
+
+    QCOMPARE(spy.count(), 1);
+    QCOMPARE(spy.at(0).at(0).value<ColourTarget>(), ColourTarget::Preview);
+    QVERIFY(spy.at(0).at(1).value<CustomColours>().isEmpty());
+    QVERIFY(dialog->customColours(ColourTarget::Preview).isEmpty());
+    QVERIFY(dialog->customColours(ColourTarget::Editor) == editor);
+
+    auto* background =
+        dialog->findChild<QPushButton*>(QStringLiteral("previewBackgroundButton"));
+    QVERIFY(background != nullptr);
+    QCOMPARE(background->text(), QStringLiteral("Default"));
 }
 
 QTEST_MAIN(TestPreferencesDialog)
