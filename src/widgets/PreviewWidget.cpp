@@ -59,15 +59,6 @@ void hardenSettings(QWebEngineSettings* settings)
     return mimeData != nullptr && mimeData->hasUrls();
 }
 
-/** @brief GitHub canvas colour of @p theme, matching trimark-page-*.css. */
-[[nodiscard]] QColor pageBackground(trimark::core::Theme theme)
-{
-    if (theme == trimark::core::Theme::Dark) {
-        return QColor(0x0d, 0x11, 0x17);
-    }
-    return QColor(0xff, 0xff, 0xff);
-}
-
 } // namespace
 
 namespace trimark::widgets {
@@ -406,7 +397,7 @@ void PreviewWidget::publishColours()
         colourMap_.clear();
         // Set before the page or a stylesheet loads, so no white frame appears
         // while loading and no white flash appears while switching.
-        page_->setBackgroundColor(pageBackground(theme_));
+        page_->setBackgroundColor(core::defaultPreviewColours(theme_).background);
     } else {
         const core::PreviewPalette defaults = core::defaultPreviewColours(theme_);
         const QColor background = customColours_.background.value_or(defaults.background);
