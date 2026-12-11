@@ -1,0 +1,18 @@
+---
+feature: appearance
+status: active
+archive-after:
+---
+
+# Plan — App-wide theme and editor font size (`appearance`)
+
+Reihenfolge der Umsetzung. Jede Task nennt das Akzeptanzkriterium, auf das sie einzahlt.
+
+One issue, one branch `feat/appearance`, one pull request. The PR builds with `-DTRIMARK_WARNINGS_AS_ERRORS=ON`, passes `ctest` and `sdd gate pre-merge`, updates CHANGELOG, and is reviewed by Agy before the human merges. README and architecture documentation are written by Agy.
+
+## Tasks
+
+- [ ] AC-1 AC-2 `ui/ApplicationAppearance` (`applyColourScheme`, `fallbackPalette`); `tst_applicationappearance`.
+- [ ] AC-1 AC-3 AC-4 Wiring in `MainWindow` at start and on preference change, icon re-tinting; `tst_mainwindow`.
+- [ ] AC-5 `SourceEditorWidget::setFontSize`, `SettingsManager::editorFontSize`, Preferences spin box, wiring; tests.
+- [ ] AC-6 German translations; CHANGELOG.
