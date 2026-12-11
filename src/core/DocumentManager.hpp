@@ -52,6 +52,18 @@ public:
     /** @brief Saves the current document to @p path (recreates it if needed). */
     void saveAs(const QString& path);
 
+    /**
+     * @brief Closes the current document without saving it.
+     *
+     * @return False and no change while a save or a load is in flight; the
+     *         caller asks again later. Otherwise every late load, save or watch
+     *         outcome becomes stale, the watched path is removed, path, text,
+     *         hash and dirty state are cleared and documentClosed() is emitted
+     *         once. Only the system trash may call this after moving a file.
+     */
+    [[nodiscard]] bool close();
+
+
     /** @brief Current document snapshot (empty until the first successful load). */
     [[nodiscard]] const Document& current() const noexcept;
     [[nodiscard]] QString currentPath() const;
@@ -84,6 +96,8 @@ Q_SIGNALS:
     void saveFailed(const QString& message);
     void externalChange(bool hasLocalChanges);
     void fileRemoved();
+    /** @brief close() cleared the document; nothing of it is current anymore. */
+    void documentClosed();
 
 private:
     struct LoadOutcome {
