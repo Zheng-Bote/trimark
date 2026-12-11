@@ -21,7 +21,7 @@ Stand: 2026-12-11, release 0.2.0.
 - Documents: `src/core/DocumentManager.{hpp,cpp}`, `src/core/AutoSaveController.{hpp,cpp}`, `src/core/TextCodec.cpp`, `src/ui/MainWindow.cpp`
 - Rendering and outline: `src/core/RenderScheduler.{hpp,cpp}`, `src/core/RenderPipeline.cpp`, `src/core/MarkdownRenderer.cpp`, `src/core/Outline.{hpp,cpp}`, `src/core/LocalUrlRewriter.cpp`, `src/core/extensions/*.hpp`, `src/extensions/FrontmatterExtension.{hpp,cpp}`
 - Preview and panels: `src/widgets/SidePanelWidget.{hpp,cpp}`, `src/widgets/OutlineWidget.{hpp,cpp}`, `src/widgets/PreviewWidget.cpp`, `src/widgets/PreviewPage.cpp`, `src/widgets/PreviewBridge.hpp`, `src/widgets/PreviewSchemeHandler.cpp`, `src/widgets/SourceEditorWidget.{hpp,cpp}`, `src/core/ColourScheme.{hpp,cpp}`, `src/core/ResourcePolicy.cpp`, `src/core/LinkPolicy.hpp`, `src/extensions/GithubThemeAssets.cpp`, `resources/preview/shell.html`, `resources/preview/preview.{js,css}`, `resources/css/trimark-page-{light,dark}.css`
-- Settings, layout and preferences: `src/core/SettingsManager.cpp`, `src/core/LayoutState.hpp`, `src/ui/LayoutManager.cpp`, `src/ui/PreferencesDialog.{hpp,cpp}`
+- Settings, layout, appearance and preferences: `src/core/SettingsManager.cpp`, `src/core/LayoutState.hpp`, `src/ui/LayoutManager.cpp`, `src/ui/ApplicationAppearance.{hpp,cpp}`, `src/ui/PreferencesDialog.{hpp,cpp}`
 - Decisions: `docs/adr/0001-sdd-governance.md`, `docs/adr/0002-tech-stack.md`, `docs/adr/0003-preview-images-and-svg.md`, `docs/notes/mvp-reader-architecture.md`
 - CI: `.github/workflows/sdd.yml`
 

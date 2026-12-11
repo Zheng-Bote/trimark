@@ -15,6 +15,8 @@
 #include "core/ThemeManager.hpp"
 #include "core/extensions/ExtensionRegistry.hpp"
 #include "ui/AboutDialog.hpp"
+#include "ui/ApplicationAppearance.hpp"
+#include "ui/IconProvider.hpp"
 #include "ui/MainWindow.hpp"
 #include "ui/PreferencesDialog.hpp"
 #include "widgets/ExplorerWidget.hpp"
@@ -38,6 +40,8 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
+#include <QIcon>
+#include <QImage>
 #include <QLabel>
 #include <QMenu>
 #include <QMessageBox>
@@ -54,6 +58,7 @@
 #include <QStatusBar>
 #include <QScrollBar>
 #include <QString>
+#include <QStyleHints>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTextBlock>
@@ -73,9 +78,52 @@
 
 using trimark::core::ColourTarget;
 using trimark::core::CustomColours;
+using trimark::core::isDark;
 using trimark::core::LayoutMode;
 using trimark::core::PanelId;
 using trimark::core::ThemePreference;
+
+namespace {
+
+/** @brief Restores the application palette and colour scheme, also on failure. */
+class ApplicationAppearanceGuard {
+public:
+    ~ApplicationAppearanceGuard()
+    {
+        QApplication::styleHints()->unsetColorScheme();
+        QApplication::setPalette(original_);
+    }
+
+private:
+    const QPalette original_ = QApplication::palette();
+};
+
+/** @brief The most opaque pixel of @p image, i.e. the drawn icon colour. */
+[[nodiscard]] QColor strongestPixel(const QImage& image)
+{
+    QColor best;
+    int bestAlpha = -1;
+    for (int y = 0; y < image.height(); ++y) {
+        for (int x = 0; x < image.width(); ++x) {
+            const QColor pixel = image.pixelColor(x, y);
+            if (pixel.alpha() > bestAlpha) {
+                bestAlpha = pixel.alpha();
+                best = pixel;
+            }
+        }
+    }
+    return best;
+}
+
+/** @brief True when @p first and @p second differ by at most @p tolerance per channel. */
+[[nodiscard]] bool nearColour(const QColor& first, const QColor& second, int tolerance)
+{
+    return qAbs(first.red() - second.red()) <= tolerance
+           && qAbs(first.green() - second.green()) <= tolerance
+           && qAbs(first.blue() - second.blue()) <= tolerance;
+}
+
+} // namespace
 
 class TestMainWindow : public QObject {
     Q_OBJECT
@@ -100,6 +148,12 @@ private Q_SLOTS:
     void frontmatterPreferenceReachesThePreviewImmediately();
     void previewFontSizePreferenceReachesThePreviewImmediately();
     void colourPreferencesReachOnlyTheirPanelAndPersist();
+    void appearanceThemeReachesTheWholeWindow();
+    void appearanceStoredDarkStartsDark();
+    void appearanceKeepsCustomColoursOfTheirPanel();
+    void appearanceThemeChangeUpdatesTheEditorDefaultsInTheOpenDialog();
+    void appearanceReappliesTheForcedSchemeWhenTheSystemChanges();
+    void editorFontSizePreferenceReachesTheEditorImmediately();
     void frontmatterNeverChangesTheDocument();
     void reloadAndCloseConfirmBeforeDiscarding();
     void restoresPersistedSessionOnNextStart();
@@ -162,6 +216,7 @@ private:
 
     std::unique_ptr<QTemporaryDir> dir_;
     std::unique_ptr<QSettings> settings_;
+    std::unique_ptr<ApplicationAppearanceGuard> appearanceGuard_;
     std::unique_ptr<trimark::app::Application> application_;
     QString markdown_;
 };
@@ -186,6 +241,7 @@ void TestMainWindow::init()
     // Tests never touch the user's real settings: their own ini file instead.
     settings_ = std::make_unique<QSettings>(root + QStringLiteral("/trimark-settings.ini"),
                                             QSettings::IniFormat);
+    appearanceGuard_ = std::make_unique<ApplicationAppearanceGuard>();
     application_ = std::make_unique<trimark::app::Application>(settings_.get());
     QVERIFY(application_->mainWindow() != nullptr);
     application_->show();
@@ -197,6 +253,7 @@ void TestMainWindow::init()
 void TestMainWindow::cleanup()
 {
     application_.reset();
+    appearanceGuard_.reset();
     settings_.reset();
     dir_.reset();
 }
@@ -721,6 +778,276 @@ void TestMainWindow::colourPreferencesReachOnlyTheirPanelAndPersist()
                  .value(QStringLiteral("background"))
                  .toString(),
              QStringLiteral("#000000"));
+}
+
+// appearance AC-1 AC-3: "Dark" switches the application palette, the Explorer,
+// the Contents tab and the source editor to dark, the preview uses the dark
+// GitHub theme and the choice is persisted; "Light" switches them back and
+// "System" leaves the original palette and scheme in place.
+void TestMainWindow::appearanceThemeReachesTheWholeWindow()
+{
+    const QPalette original = QApplication::palette();
+    const Qt::ColorScheme originalScheme = QApplication::styleHints()->colorScheme();
+
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    trimark::ui::PreferencesDialog* dialog = window->createPreferencesDialog();
+    QVERIFY(dialog != nullptr);
+    auto* theme = dialog->findChild<QComboBox*>(QStringLiteral("themeCombo"));
+    QVERIFY(theme != nullptr);
+
+    theme->setCurrentIndex(theme->findData(static_cast<int>(ThemePreference::Dark)));
+    QCOMPARE(settings_->value(QStringLiteral("appearance/theme")).toString(),
+             QStringLiteral("dark"));
+    QVERIFY(isDark(QApplication::palette().color(QPalette::Window)));
+    QVERIFY(isDark(QApplication::palette().color(QPalette::Base)));
+    QVERIFY(!isDark(QApplication::palette().color(QPalette::Text)));
+    QTRY_VERIFY(isDark(window->explorer()->palette().color(QPalette::Base)));
+    QTRY_VERIFY(isDark(window->sidePanel()->outlineWidget()->palette().color(QPalette::Base)));
+    QTRY_VERIFY(isDark(window->sourceEditor()->editor()->palette().color(QPalette::Base)));
+    QTRY_VERIFY(!isDark(window->sourceEditor()->editor()->palette().color(QPalette::Text)));
+    QString styles = window->previewWidget()->styleUrls().join(QLatin1Char(' '));
+    QVERIFY(styles.contains(QStringLiteral("github-markdown-dark.css")));
+    QVERIFY(!styles.contains(QStringLiteral("github-markdown-light.css")));
+
+    // Icons are painted from the palette, so they stay visible in the dark scheme.
+    // The toolbar draws the action's own icon, which must recolour itself.
+    QAction* reloadAction = window->findChild<QAction*>(QStringLiteral("actionReload"));
+    QVERIFY(reloadAction != nullptr);
+    const QColor darkWindowText =
+        QApplication::palette().color(QPalette::Active, QPalette::WindowText);
+    const QImage darkIcon = reloadAction->icon().pixmap(QSize(24, 24)).toImage();
+    QVERIFY(nearColour(strongestPixel(darkIcon), darkWindowText, 10));
+
+    theme->setCurrentIndex(theme->findData(static_cast<int>(ThemePreference::Light)));
+    QCOMPARE(settings_->value(QStringLiteral("appearance/theme")).toString(),
+             QStringLiteral("light"));
+    QVERIFY(!isDark(QApplication::palette().color(QPalette::Window)));
+    QTRY_VERIFY(!isDark(window->explorer()->palette().color(QPalette::Base)));
+    QTRY_VERIFY(!isDark(window->sidePanel()->outlineWidget()->palette().color(QPalette::Base)));
+    QTRY_VERIFY(!isDark(window->sourceEditor()->editor()->palette().color(QPalette::Base)));
+    QTRY_VERIFY(isDark(window->sourceEditor()->editor()->palette().color(QPalette::Text)));
+    styles = window->previewWidget()->styleUrls().join(QLatin1Char(' '));
+    QVERIFY(styles.contains(QStringLiteral("github-markdown-light.css")));
+    QVERIFY(!styles.contains(QStringLiteral("github-markdown-dark.css")));
+
+    const QColor lightWindowText =
+        QApplication::palette().color(QPalette::Active, QPalette::WindowText);
+    const QImage lightIcon = reloadAction->icon().pixmap(QSize(24, 24)).toImage();
+    QVERIFY(nearColour(strongestPixel(lightIcon), lightWindowText, 10));
+
+    theme->setCurrentIndex(theme->findData(static_cast<int>(ThemePreference::System)));
+    QCOMPARE(settings_->value(QStringLiteral("appearance/theme")).toString(),
+             QStringLiteral("system"));
+    QVERIFY(QApplication::palette() == original);
+    QVERIFY(QApplication::styleHints()->colorScheme() == originalScheme);
+    const bool systemDark =
+        application_->themeManager().theme() == trimark::core::Theme::Dark;
+    styles = window->previewWidget()->styleUrls().join(QLatin1Char(' '));
+    QVERIFY(styles.contains(systemDark ? QStringLiteral("github-markdown-dark.css")
+                                       : QStringLiteral("github-markdown-light.css")));
+
+    dialog->close();
+}
+
+// appearance AC-1 AC-2: a fresh window starts dark when the stored preference is
+// dark, even though the platform palette and colour scheme are unthemed. Removing
+// the start-up call in MainWindow would leave the window light.
+void TestMainWindow::appearanceStoredDarkStartsDark()
+{
+    const QPalette original = QApplication::palette();
+    QApplication::styleHints()->unsetColorScheme();
+    QApplication::setPalette(original);
+
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->close();
+    settings_->setValue(QStringLiteral("appearance/theme"), QStringLiteral("dark"));
+    settings_->sync();
+
+    application_.reset();
+    application_ = std::make_unique<trimark::app::Application>(settings_.get());
+    QVERIFY(application_->mainWindow() != nullptr);
+    application_->show();
+
+    trimark::ui::MainWindow* restarted = application_->mainWindow();
+    QTRY_VERIFY(isDark(QApplication::palette().color(QPalette::Window)));
+    QTRY_VERIFY(isDark(QApplication::palette().color(QPalette::Base)));
+    QTRY_VERIFY(isDark(restarted->explorer()->palette().color(QPalette::Base)));
+    QTRY_VERIFY(isDark(restarted->sidePanel()->outlineWidget()->palette().color(QPalette::Base)));
+    QTRY_VERIFY(isDark(restarted->sourceEditor()->editor()->palette().color(QPalette::Base)));
+    QCOMPARE(application_->themeManager().theme(), trimark::core::Theme::Dark);
+}
+
+// appearance AC-4: a panel without custom colours follows the chosen theme, a
+// partially set editor choice takes only its missing colour from the new theme,
+// and custom preview colours survive the switch unchanged.
+void TestMainWindow::appearanceKeepsCustomColoursOfTheirPanel()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    trimark::ui::PreferencesDialog* dialog = window->createPreferencesDialog();
+    QVERIFY(dialog != nullptr);
+    auto* theme = dialog->findChild<QComboBox*>(QStringLiteral("themeCombo"));
+    QVERIFY(theme != nullptr);
+
+    theme->setCurrentIndex(theme->findData(static_cast<int>(ThemePreference::Light)));
+    QPlainTextEdit* editor = window->sourceEditor()->editor();
+    QVERIFY(!isDark(editor->palette().color(QPalette::Base)));
+
+    // Only the editor text is custom; the background follows the theme.
+    CustomColours partial;
+    partial.text = QColor(0xff, 0x00, 0xff);
+    Q_EMIT dialog->customColoursChanged(ColourTarget::Editor, partial);
+    QCOMPARE(editor->palette().color(QPalette::Text), QColor(0xff, 0x00, 0xff));
+
+    CustomColours preview;
+    preview.background = QColor(0x00, 0x00, 0x00);
+    preview.text = QColor(0x00, 0xff, 0x00);
+    Q_EMIT dialog->customColoursChanged(ColourTarget::Preview, preview);
+    const QVariantMap previewColours =
+        window->previewWidget()->bridge()->property("colours").toMap();
+    QCOMPARE(previewColours.value(QStringLiteral("background")).toString(),
+             QStringLiteral("#000000"));
+
+    theme->setCurrentIndex(theme->findData(static_cast<int>(ThemePreference::Dark)));
+    QTRY_VERIFY(isDark(editor->palette().color(QPalette::Base)));
+    QCOMPARE(editor->palette().color(QPalette::Text), QColor(0xff, 0x00, 0xff));
+    QVERIFY(window->previewWidget()->bridge()->property("colours").toMap() == previewColours);
+    QVERIFY(window->previewWidget()->styleUrls().join(QLatin1Char(' '))
+                .contains(QStringLiteral("github-markdown-dark.css")));
+
+    // A reset panel follows the theme again instead of keeping the old default.
+    Q_EMIT dialog->customColoursChanged(ColourTarget::Editor, CustomColours{});
+    QTRY_COMPARE(editor->palette().color(QPalette::Base),
+                 QApplication::palette(editor).color(QPalette::Base));
+    QTRY_COMPARE(editor->palette().color(QPalette::Text),
+                 QApplication::palette(editor).color(QPalette::Text));
+
+    dialog->close();
+}
+
+// appearance AC-4: a theme change with the Preferences dialog open updates the
+// editor defaults too, so a custom text colour is judged against the new
+// background instead of the one from before the switch.
+void TestMainWindow::appearanceThemeChangeUpdatesTheEditorDefaultsInTheOpenDialog()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    trimark::ui::PreferencesDialog* dialog = window->createPreferencesDialog();
+    QVERIFY(dialog != nullptr);
+    auto* theme = dialog->findChild<QComboBox*>(QStringLiteral("themeCombo"));
+    QVERIFY(theme != nullptr);
+    auto* hint = dialog->findChild<QLabel*>(QStringLiteral("editorContrastHint"));
+    QVERIFY(hint != nullptr);
+
+    theme->setCurrentIndex(theme->findData(static_cast<int>(ThemePreference::Light)));
+    QVERIFY(hint->isHidden());
+
+    // Only the text is custom: dark on the light default background it is
+    // readable, so no warning.
+    CustomColours partial;
+    partial.text = QColor(0x11, 0x11, 0x11);
+    dialog->setCustomColours(ColourTarget::Editor, partial);
+    Q_EMIT dialog->customColoursChanged(ColourTarget::Editor, partial);
+    QVERIFY(hint->isHidden());
+
+    // The switch installs a dark background; the same text is now unreadable.
+    theme->setCurrentIndex(theme->findData(static_cast<int>(ThemePreference::Dark)));
+    QTRY_VERIFY(!hint->isHidden());
+
+    dialog->close();
+}
+
+// appearance AC-2: while Light or Dark is forced, a later scheme change of the
+// platform re-applies the request, so a platform that ignores it installs the
+// matching fallback instead of following the system palette. The offscreen
+// platform cannot change its reported scheme, so the state and the signal a real
+// system switch produces are simulated explicitly.
+void TestMainWindow::appearanceReappliesTheForcedSchemeWhenTheSystemChanges()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    trimark::ui::PreferencesDialog* dialog = window->createPreferencesDialog();
+    QVERIFY(dialog != nullptr);
+    auto* theme = dialog->findChild<QComboBox*>(QStringLiteral("themeCombo"));
+    QVERIFY(theme != nullptr);
+
+    theme->setCurrentIndex(theme->findData(static_cast<int>(ThemePreference::Dark)));
+    QVERIFY(isDark(QApplication::palette().color(QPalette::Window)));
+
+    QStyleHints* hints = QGuiApplication::styleHints();
+    if (hints->colorScheme() != Qt::ColorScheme::Dark) {
+        // The platform ignored the forced scheme: a system switch to light would
+        // replace the palette, so install that palette before the signal.
+        QApplication::setPalette(trimark::ui::fallbackPalette(trimark::core::Theme::Light));
+    } else {
+        // A platform that honours the request reports the change itself.
+        hints->setColorScheme(Qt::ColorScheme::Light);
+    }
+    // The offscreen platform emits nothing when the request is ignored, so the
+    // signal the platform would send on a real system switch is emitted here.
+    Q_EMIT hints->colorSchemeChanged(hints->colorScheme());
+
+    QTRY_VERIFY(isDark(QApplication::palette().color(QPalette::Window)));
+    QTRY_VERIFY(isDark(window->sourceEditor()->editor()->palette().color(QPalette::Base)));
+
+    dialog->close();
+}
+
+// appearance AC-5: the editor font size applies immediately to the source editor,
+// keeps the cursor and scroll position, never changes the preview font and is
+// persisted for the next start.
+void TestMainWindow::editorFontSizePreferenceReachesTheEditorImmediately()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    const int platformDefault = window->sourceEditor()->fontSize();
+    QVERIFY(platformDefault > 0);
+
+    QString text;
+    for (int line = 1; line <= 120; ++line) {
+        text += QStringLiteral("line %1\n").arg(line);
+    }
+    window->sourceEditor()->setText(text);
+    QPlainTextEdit* editor = window->sourceEditor()->editor();
+    QTextCursor cursor(editor->document()->findBlockByNumber(60));
+    cursor.movePosition(QTextCursor::EndOfBlock);
+    editor->setTextCursor(cursor);
+    editor->verticalScrollBar()->setValue(50);
+    const int cursorPosition = editor->textCursor().position();
+    const int scrollValue = editor->verticalScrollBar()->value();
+    QVERIFY(scrollValue > 0);
+
+    trimark::ui::PreferencesDialog* dialog = window->createPreferencesDialog();
+    QVERIFY(dialog != nullptr);
+    auto* fontSize = dialog->findChild<QSpinBox*>(QStringLiteral("editorFontSizeSpin"));
+    QVERIFY(fontSize != nullptr);
+    QCOMPARE(fontSize->minimum(), trimark::core::SettingsManager::kEditorFontSizeMin);
+    QCOMPARE(fontSize->maximum(), trimark::core::SettingsManager::kEditorFontSizeMax);
+    QCOMPARE(fontSize->value(), platformDefault);
+    QVERIFY(fontSize->suffix().contains(QStringLiteral("pt")));
+
+    const int previewFontSize =
+        window->previewWidget()->bridge()->property("fontSize").toInt();
+
+    fontSize->setValue(21);
+    QCOMPARE(settings_->value(QStringLiteral("editor/fontSizePt")).toInt(), 21);
+    QCOMPARE(window->sourceEditor()->fontSize(), 21);
+    QCOMPARE(editor->textCursor().position(), cursorPosition);
+    QCOMPARE(editor->verticalScrollBar()->value(), scrollValue);
+    QCOMPARE(window->previewWidget()->bridge()->property("fontSize").toInt(), previewFontSize);
+
+    fontSize->setValue(99);
+    QCOMPARE(settings_->value(QStringLiteral("editor/fontSizePt")).toInt(),
+             trimark::core::SettingsManager::kEditorFontSizeMax);
+    QCOMPARE(window->sourceEditor()->fontSize(),
+             trimark::core::SettingsManager::kEditorFontSizeMax);
+
+    dialog->close();
+    window->close();
+    settings_->sync();
+
+    application_.reset();
+    application_ = std::make_unique<trimark::app::Application>(settings_.get());
+    application_->show();
+    trimark::ui::MainWindow* restored = application_->mainWindow();
+    QCOMPARE(restored->sourceEditor()->fontSize(),
+             trimark::core::SettingsManager::kEditorFontSizeMax);
 }
 
 // preview-polish AC-3: the source panel and the file keep the front matter; only

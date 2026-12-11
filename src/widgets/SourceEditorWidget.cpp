@@ -5,13 +5,17 @@
  */
 #include "widgets/SourceEditorWidget.hpp"
 
+#include "core/SettingsManager.hpp"
+
 #include <QApplication>
 #include <QColor>
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
 #include <QDropEvent>
 #include <QEvent>
+#include <QFont>
 #include <QFontDatabase>
+#include <QFontInfo>
 #include <QMimeData>
 #include <QScrollBar>
 #include <QSignalBlocker>
@@ -51,6 +55,18 @@ protected:
 [[nodiscard]] bool carriesUrls(const QMimeData* mimeData)
 {
     return mimeData != nullptr && mimeData->hasUrls();
+}
+
+/**
+ * @brief The point size @p font really uses.
+ *
+ * A font defined in pixels (some Linux systems define the fixed font that way)
+ * reports -1 points; QFontInfo resolves it to the size the font is rendered at.
+ */
+[[nodiscard]] int effectivePointSize(const QFont& font)
+{
+    const int points = font.pointSize();
+    return points > 0 ? points : QFontInfo(font).pointSize();
 }
 
 } // namespace
@@ -108,6 +124,33 @@ void SourceEditorWidget::revealLine(int line)
     // QPlainTextEdit scrolls in lines, so the block's first line number is the
     // scroll value that puts it at the top of the visible area.
     editor_->verticalScrollBar()->setValue(block.firstLineNumber());
+}
+
+void SourceEditorWidget::setFontSize(int points)
+{
+    const int requested =
+        points > 0
+            ? std::clamp(points, core::SettingsManager::kEditorFontSizeMin,
+                         core::SettingsManager::kEditorFontSizeMax)
+            : effectivePointSize(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    if (requested <= 0 || fontSize() == requested) {
+        return;
+    }
+
+    QFont font = editor_->font();
+    font.setPointSize(requested);
+
+    // QPlainTextEdit scrolls in lines, so its scroll bar value is the first
+    // visible block and stays valid when the font relayouts the document. The
+    // cursor is not touched by setFont, so it keeps its position.
+    const int scrollValue = editor_->verticalScrollBar()->value();
+    editor_->setFont(font);
+    editor_->verticalScrollBar()->setValue(scrollValue);
+}
+
+int SourceEditorWidget::fontSize() const
+{
+    return effectivePointSize(editor_->font());
 }
 
 void SourceEditorWidget::setReadOnly(bool readOnly)

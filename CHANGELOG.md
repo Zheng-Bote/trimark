@@ -29,6 +29,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   New tests: `tst_colourscheme` with the colour grid, plus new cases in the
   preview, source editor, settings, preferences, main window and translation
   suites.
+- Appearance (`appearance`): the Preferences dialog has a "Source editor" group
+  that sets the editor font size between 8 and 32 pt (suffix " pt"). It applies
+  immediately, keeps the text cursor and the scroll position, never changes the
+  preview font size, and persists under `editor/fontSizePt`; an unset or invalid
+  stored value uses the platform's fixed-width font size again. The setting is
+  applied when the window starts and on every change.
+
+### Changed
+
+- Appearance (`appearance`): the theme preference (System, Light, Dark) now
+  applies to the whole TriMark window — Explorer, Contents, source editor,
+  menus, toolbar and dialogs — instead of the preview only. Light and Dark are
+  requested through `QStyleHints::setColorScheme`; platforms that ignore the
+  request (some Linux themes and the offscreen test platform) get a complete
+  light or dark application palette. "System" follows the operating system
+  again, including later switches, and removes a forced palette or colour
+  scheme TriMark set itself. The preview and the source editor keep their custom
+  colours per panel, and a partially set editor choice takes only its missing
+  colour from the chosen theme. New tests: `tst_applicationappearance`, plus new
+  cases in the main window, preferences, source editor, settings and
+  translation suites.
 
 ## [0.2.0] - 2026-12-11
 

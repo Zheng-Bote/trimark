@@ -38,12 +38,13 @@ all three via the View menu, the toolbar and Ctrl+1 to Ctrl+5; Swap (Ctrl+6)
 exchanges Preview and Source, Reset Layout restores the default, and the
 Preferences dialog sets the panel order, the theme, the auto-save delay, the
 preview debounce, the preview font size, the front matter display and (for the
-upcoming release) custom colours for the preview and the source editor. The
-window geometry, maximized state, layout, last folder, Explorer tab and
-preferences persist through `QSettings`, and the normal light/dark theme is
-overridable. Reload asks before discarding unsaved changes; Exit and closing the
-window save first. Toolbar and menu icons are TriMark's own SVGs under
-`resources/icons/`, rendered with the current palette by `IconProvider`.
+upcoming release) the source editor font size and custom colours for the preview
+and the source editor. The window geometry, maximized state, layout, last
+folder, Explorer tab and preferences persist through `QSettings`, and the normal
+light/dark theme is overridable. Reload asks before discarding unsaved changes;
+Exit and closing the window save first. Toolbar and menu icons are TriMark's own
+SVGs under `resources/icons/`, rendered with the current palette by
+`IconProvider`.
 
 The Explorer panel has two tabs: "Files" (the file tree) and "Contents", the
 headings of the open document as a tree that follows the text while typing.
@@ -76,7 +77,7 @@ For the upcoming release (`custom-colours`), the Preferences dialog adds a
 provides a background colour picker, a text colour picker (showing a colour
 swatch and `#rrggbb`, or "Default" when unset) and a "Reset" button that returns
 only that panel to its default colours (the current GitHub theme in the preview,
-the inherited system palette in the source editor). Setting only one colour of a
+the inherited application palette in the source editor). Setting only one colour of a
 panel uses that panel's current default for the other. From the two colours,
 TriMark derives readable secondary colours per panel: links (also underlined),
 inline code and code blocks, table, heading and rule borders, alternating table
@@ -88,6 +89,21 @@ contrast ratio below 4.5:1, the dialog shows a contrast hint in that group while
 still applying the colours. Changes take effect immediately without re-rendering
 the document, keep the preview's scroll position and persist through `QSettings`
 (invalid stored values are ignored and fall back to defaults).
+
+Also for the upcoming release (`appearance`), the theme preference (System,
+Light, Dark) applies to the whole TriMark window — Explorer, Contents, source
+editor, menus, toolbar, dialogs and preview — without restarting. "Light" and
+"Dark" force that colour scheme regardless of the operating system setting (with
+a complete fallback application palette on platforms that ignore
+`QStyleHints::setColorScheme`); "System" follows the operating system again,
+including later system switches, and removes any fallback palette TriMark
+installed. Custom colours still override the theme per panel, and a partially
+set choice takes its missing colour from the chosen theme. In addition, the
+Preferences dialog adds a "Source editor" group with a "Font size:" setting
+(8–32 pt, default: the platform's fixed-width font size) that applies
+immediately to the source editor, keeps the cursor and vertical scroll position,
+leaves the preview unchanged and persists through `QSettings` (an unset or
+invalid stored value falls back to the platform default).
 
 The user interface follows the system locale. German is fully translated
 (`i18n/trimark_de.ts`); English is the source language and the fallback for any
@@ -171,7 +187,7 @@ cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=build/conan_toolchain.cmake \
 src/core/        documents, rendering, layout, settings, theme, colours, policies, extension interfaces
 src/extensions/  built-in extensions: GitHub Markdown CSS assets, front matter block
 src/widgets/     Explorer (Files/Contents), Preview and Source panels
-src/ui/          main window, layout, menus, dialogs and icon provider
+src/ui/          main window, layout, appearance, menus, dialogs and icon provider
 src/app/         composition root (Application)
 resources/       preview shell, script and stylesheet, vendored and page CSS, own icons, third-party notices
 tests/           Qt Test suites, one executable per tst_*.cpp

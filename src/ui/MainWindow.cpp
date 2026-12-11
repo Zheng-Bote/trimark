@@ -13,6 +13,7 @@
 #include "core/ThemeManager.hpp"
 #include "core/extensions/ExtensionRegistry.hpp"
 #include "ui/AboutDialog.hpp"
+#include "ui/ApplicationAppearance.hpp"
 #include "ui/IconProvider.hpp"
 #include "ui/LayoutManager.hpp"
 #include "ui/PreferencesDialog.hpp"
@@ -39,9 +40,11 @@
 #include <QPalette>
 #include <QPointer>
 #include <QPushButton>
+#include <QScopedValueRollback>
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QStatusBar>
+#include <QStyleHints>
 #include <QToolBar>
 
 #include <array>
@@ -148,6 +151,14 @@ MainWindow::MainWindow(core::DocumentManager& documentManager,
     , aboutAction_(nullptr)
     , extensionsMenu_(nullptr)
 {
+    // The whole application follows the stored theme preference before the
+    // panels exist, so they inherit the final palette and no restart is needed.
+    applyAppearanceScheme(themeManager_.preference());
+    // A platform that ignores the request reports the operating system scheme,
+    // so a later system switch must be detected and turned into a fallback (or
+    // removed again). The panel widgets exist before any such change arrives.
+    connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this,
+            &MainWindow::reapplyForcedColourScheme);
     createPanels();
     createActions();
     createMenus();
@@ -165,6 +176,7 @@ MainWindow::MainWindow(core::DocumentManager& documentManager,
     previewWidget_->setCustomColours(
         settingsManager_.customColours(core::ColourTarget::Preview));
     sourceEditor_->setCustomColours(settingsManager_.customColours(core::ColourTarget::Editor));
+    sourceEditor_->setFontSize(settingsManager_.editorFontSize());
 
     connect(explorer_, &widgets::ExplorerWidget::fileActivated, this,
             [this](const QString& path) { requestOpenFile(path, false); });
@@ -1390,7 +1402,8 @@ PreferencesDialog* MainWindow::createPreferencesDialog()
         new PreferencesDialog(layoutState(), themeManager_.preference(),
                               settingsManager_.autoSaveDelayMs(), renderScheduler_.debounceInterval(),
                               settingsManager_.previewFontSize(),
-                              settingsManager_.frontmatterDisplay(), this);
+                              settingsManager_.frontmatterDisplay(), sourceEditor_->fontSize(),
+                              this);
     // Defaults let the dialog judge a partially set pair and show a missing
     // colour as that panel's current default. They are read on every open, so a
     // system palette switch is reflected, and the editor default is derived
@@ -1425,6 +1438,9 @@ PreferencesDialog* MainWindow::createPreferencesDialog()
             });
     connect(dialog, &PreferencesDialog::themePreferenceChanged, this,
             [this, dialog](core::ThemePreference preference) {
+                // The colour scheme goes first, so preview and widgets switch in
+                // the same event-loop turn.
+                applyAppearanceScheme(preference);
                 themeManager_.setPreference(preference);
                 settingsManager_.setThemePreference(preference);
                 // A partially set preview pair is judged against the new theme.
@@ -1432,6 +1448,13 @@ PreferencesDialog* MainWindow::createPreferencesDialog()
                     core::defaultPreviewColours(themeManager_.theme());
                 dialog->setDefaultColours(core::ColourTarget::Preview, defaults.background,
                                           defaults.text);
+                // The editor inherits the new application palette, so its
+                // defaults move with the theme as well; a partially set editor
+                // pair is judged against the new background.
+                const QPalette editorDefaults = sourceEditor_->defaultPalette();
+                dialog->setDefaultColours(core::ColourTarget::Editor,
+                                          editorDefaults.color(QPalette::Base),
+                                          editorDefaults.color(QPalette::Text));
             });
     connect(dialog, &PreferencesDialog::autoSaveDelayChanged, this,
             [this](int milliseconds) {
@@ -1446,6 +1469,10 @@ PreferencesDialog* MainWindow::createPreferencesDialog()
     connect(dialog, &PreferencesDialog::previewFontSizeChanged, this, [this](int pixels) {
         settingsManager_.setPreviewFontSize(pixels);
         previewWidget_->setFontSize(settingsManager_.previewFontSize());
+    });
+    connect(dialog, &PreferencesDialog::editorFontSizeChanged, this, [this](int points) {
+        settingsManager_.setEditorFontSize(points);
+        sourceEditor_->setFontSize(settingsManager_.editorFontSize());
     });
     connect(dialog, &PreferencesDialog::frontmatterDisplayChanged, this,
             [this](core::FrontmatterDisplay display) {
@@ -1468,6 +1495,27 @@ void MainWindow::showPreferences()
 {
     PreferencesDialog* dialog = createPreferencesDialog();
     dialog->exec();
+}
+
+void MainWindow::applyAppearanceScheme(core::ThemePreference preference)
+{
+    if (applyingColourScheme_) {
+        return;
+    }
+    // Requesting a scheme makes the platform emit colorSchemeChanged from inside
+    // applyColourScheme; the rollback keeps the handler from recursing into a
+    // second request while the preference is still the previous one.
+    const QScopedValueRollback<bool> guard(applyingColourScheme_, true);
+    applyColourScheme(preference);
+}
+
+void MainWindow::reapplyForcedColourScheme()
+{
+    const core::ThemePreference preference = themeManager_.preference();
+    if (preference == core::ThemePreference::System) {
+        return;
+    }
+    applyAppearanceScheme(preference);
 }
 
 widgets::ExplorerWidget* MainWindow::explorer() const noexcept

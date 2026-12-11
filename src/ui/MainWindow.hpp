@@ -180,6 +180,11 @@ private:
     void handleExternalChange(bool hasLocalChanges);
     void handleFileRemoved();
 
+    /** @brief Applies a preference once; re-entrant calls from the platform signal are ignored. */
+    void applyAppearanceScheme(core::ThemePreference preference);
+    /** @brief Re-applies a forced Light/Dark after the platform scheme changed. */
+    void reapplyForcedColourScheme();
+
     void requestOpenFile(const QString& path, bool switchRootIfOutside);
     void performOpen(const QString& path, bool switchRootIfOutside);
     void startLoad(const QString& path);
@@ -245,6 +250,7 @@ private:
     QString deferredExternalChangePath_;
     bool saveConflictNotified_{false};
     bool discardOnClose_{false};
+    bool applyingColourScheme_{false};
 };
 
 } // namespace trimark::ui

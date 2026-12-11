@@ -92,6 +92,7 @@ qt_add_resources(
 # --- trimark_ui -------------------------------------------------------------
 qt_add_library(
   trimark_ui STATIC
+  ui/ApplicationAppearance.cpp
   ui/MainWindow.cpp
   ui/LayoutManager.cpp
   ui/PreferencesDialog.cpp

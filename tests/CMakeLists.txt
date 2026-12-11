@@ -92,6 +92,7 @@ trimark_add_widget_test(tst_outlinewidget)
 trimark_add_widget_test(tst_previewschemehandler)
 
 trimark_add_ui_test(tst_layoutmanager)
+trimark_add_ui_test(tst_applicationappearance)
 trimark_add_ui_test(tst_preferencesdialog)
 trimark_add_ui_test(tst_iconprovider)
 
