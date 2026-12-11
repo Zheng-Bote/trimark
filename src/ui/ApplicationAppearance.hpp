@@ -16,9 +16,9 @@ namespace trimark::ui {
  *
  * Light and Dark are requested through QStyleHints::setColorScheme, which the
  * platform may ignore. If the request does not take effect, an explicit
- * application palette from fallbackPalette() is installed instead. System
- * releases the request and removes a fallback palette that this module
- * installed earlier; a palette set by anyone else is left untouched.
+ * application palette from fallbackPalette() is installed instead. A fallback
+ * palette installed here is removed again on System and whenever the platform
+ * honours a request; a palette set by anyone else is left untouched.
  */
 void applyColourScheme(core::ThemePreference preference);
 

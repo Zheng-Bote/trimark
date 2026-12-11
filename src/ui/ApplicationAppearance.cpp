@@ -194,6 +194,10 @@ void applyColourScheme(core::ThemePreference preference)
                                                                   : Qt::ColorScheme::Dark;
     hints->setColorScheme(requested);
     if (hints->colorScheme() == requested) {
+        // The platform honoured the request. A fallback installed for an earlier
+        // forced theme (or for the same theme before the OS scheme changed)
+        // would otherwise stay on top of the platform palette after switching.
+        removeFallbackPalette();
         return;
     }
 

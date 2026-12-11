@@ -53,6 +53,7 @@ private Q_SLOTS:
     void darkRequestAppliesADarkPalette();
     void lightRequestAppliesALightPalette();
     void systemRestoresTheOriginalPaletteAndScheme();
+    void honouredRequestRemovesTheFallbackPalette();
     void removingTheFallbackClearsItsMarker();
     void systemLeavesAForeignPaletteUntouched();
     void foreignPaletteAfterTheFallbackIsNeverReset();
@@ -192,6 +193,31 @@ void TestApplicationAppearance::systemRestoresTheOriginalPaletteAndScheme()
         QVERIFY(QApplication::palette() == original);
         QVERIFY(QApplication::styleHints()->colorScheme() == originalScheme);
     }
+}
+
+// appearance AC-2: a fallback palette installed for an earlier forced theme is
+// removed when the next request is honoured, so Dark -> Light on a platform that
+// reports the operating system's scheme never keeps the dark fallback. On a
+// platform that ignores the request (offscreen) the matching fallback is
+// installed instead, which has the requested colours as well.
+void TestApplicationAppearance::honouredRequestRemovesTheFallbackPalette()
+{
+    const ApplicationAppearanceGuard guard;
+
+    // The platform's own scheme makes one request a no-op; install the opposite
+    // fallback as TriMark would have for an earlier forced theme.
+    const Qt::ColorScheme reported = QApplication::styleHints()->colorScheme();
+    const bool requestDark = reported == Qt::ColorScheme::Dark;
+    const ThemePreference request =
+        requestDark ? ThemePreference::Dark : ThemePreference::Light;
+    QApplication::setPalette(fallbackPalette(requestDark ? Theme::Light : Theme::Dark));
+    qApp->setProperty(kFallbackPaletteProperty,
+                      QVariant::fromValue(QApplication::palette()));
+
+    applyColourScheme(request);
+
+    QCOMPARE(isDark(QApplication::palette().color(QPalette::Window)), requestDark);
+    QCOMPARE(isDark(QApplication::palette().color(QPalette::Base)), requestDark);
 }
 
 // appearance AC-2: removing a fallback clears the marker that remembers it, so a
