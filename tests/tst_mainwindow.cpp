@@ -75,6 +75,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 
 using trimark::core::ColourTarget;
 using trimark::core::CustomColours;
@@ -160,6 +161,13 @@ private Q_SLOTS:
     void sidePanelTabsShortcutsAndPersistence();
     void outlineFollowsTheDocument();
     void outlineActivationMovesPreviewAndSource();
+
+    void newFileActionNeedsAnOpenFolder();
+    void newFileTargetFolderFollowsTheExplorerSelection();
+    void newFileAsksAgainAfterAnInvalidName();
+    void newFileCreatesSelectsAndOpensTheFile();
+    void newFileRefusesAnExistingName();
+    void statusBarShowsTheVersionPermanently();
 
     void saveAndSaveAsActionsFollowAvailability();
     void switchingFilesSavesFirst();
@@ -2854,6 +2862,193 @@ void TestMainWindow::failedSaveAsReevaluatesTheDeferredChange()
     QCOMPARE(QFileInfo(application_->documentManager().currentPath()).fileName(),
              QStringLiteral("note.md"));
     QVERIFY(!application_->documentManager().isDirty());
+}
+
+// file-creation AC-1: the action exists only with an open folder, carries the
+// standard "New" shortcut and is the first File entry.
+void TestMainWindow::newFileActionNeedsAnOpenFolder()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    auto* action = window->findChild<QAction*>(QStringLiteral("newFileAction"));
+    QVERIFY(action != nullptr);
+    QCOMPARE(action->shortcut(), QKeySequence(QKeySequence::New));
+    QVERIFY(!action->isEnabled());
+
+    QMenu* fileMenu = window->findChild<QMenu*>(QStringLiteral("menuFile"));
+    QVERIFY(fileMenu != nullptr);
+    const QList<QAction*> fileActions = fileMenu->actions();
+    QVERIFY(!fileActions.isEmpty());
+    QCOMPARE(fileActions.first(), action);
+
+    window->openFolder(dir_->path());
+    QVERIFY(action->isEnabled());
+}
+
+// file-creation AC-1: the target folder is the selected folder, the folder of
+// the selected file, or the opened root when nothing is selected.
+void TestMainWindow::newFileTargetFolderFollowsTheExplorerSelection()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    QTRY_VERIFY_WITH_TIMEOUT(indexOfFile(QStringLiteral("note.md")).isValid(), 20000);
+
+    QStringList folders;
+    window->setNewFileNameHandler(
+        [&folders](const QString& folder, const QString&) -> std::optional<QString> {
+            folders.append(folder);
+            return std::nullopt;
+        });
+    auto* action = window->findChild<QAction*>(QStringLiteral("newFileAction"));
+    QVERIFY(action != nullptr);
+
+    window->explorer()->view()->setCurrentIndex(QModelIndex());
+    QVERIFY(window->explorer()->selectedPath().isEmpty());
+    action->trigger();
+    QCOMPARE(folders.size(), 1);
+    QCOMPARE(QFileInfo(folders.at(0)).absoluteFilePath(),
+             QFileInfo(dir_->path()).absoluteFilePath());
+
+    const QModelIndex chapter = indexOfFile(QStringLiteral("chapter"));
+    QVERIFY(chapter.isValid());
+    window->explorer()->view()->setCurrentIndex(chapter);
+    action->trigger();
+    QCOMPARE(folders.size(), 2);
+    QCOMPARE(QFileInfo(folders.at(1)).absoluteFilePath(),
+             QFileInfo(dir_->path() + QStringLiteral("/chapter")).absoluteFilePath());
+
+    const QModelIndex note = indexOfFile(QStringLiteral("note.md"));
+    QVERIFY(note.isValid());
+    window->explorer()->view()->setCurrentIndex(note);
+    action->trigger();
+    QCOMPARE(folders.size(), 3);
+    QCOMPARE(QFileInfo(folders.at(2)).absoluteFilePath(),
+             QFileInfo(dir_->path()).absoluteFilePath());
+}
+
+// file-creation AC-2: an empty or invalid name asks again with the message;
+// cancelling creates nothing.
+void TestMainWindow::newFileAsksAgainAfterAnInvalidName()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+
+    QStringList errors;
+    int calls = 0;
+    window->setNewFileNameHandler(
+        [&errors, &calls](const QString&, const QString& error) -> std::optional<QString> {
+            errors.append(error);
+            ++calls;
+            if (calls == 1) {
+                return QStringLiteral("bad/name");
+            }
+            if (calls == 2) {
+                return QStringLiteral("   ");
+            }
+            return std::nullopt;
+        });
+
+    auto* action = window->findChild<QAction*>(QStringLiteral("newFileAction"));
+    QVERIFY(action != nullptr);
+    action->trigger();
+
+    QCOMPARE(calls, 3);
+    QVERIFY(errors.at(0).isEmpty());
+    QVERIFY(!errors.at(1).isEmpty());
+    QVERIFY(!errors.at(2).isEmpty());
+    QVERIFY(!QFileInfo::exists(dir_->path() + QStringLiteral("/bad/name.md")));
+    // Nothing was created next to the fixtures.
+    const QStringList created = QDir(dir_->path()).entryList({QStringLiteral("*.md")},
+                                                             QDir::Files);
+    QCOMPARE(created.size(), 3);
+}
+
+// file-creation AC-2 AC-3 AC-4: the new file is created empty, becomes the
+// current document, is selected in the explorer and the previous document is
+// saved like on every file switch.
+void TestMainWindow::newFileCreatesSelectsAndOpensTheFile()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    QTRY_VERIFY_WITH_TIMEOUT(indexOfFile(QStringLiteral("note.md")).isValid(), 20000);
+    window->openFile(markdown_);
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+    makeDirty(QStringLiteral("unsaved"));
+
+    int calls = 0;
+    window->setNewFileNameHandler(
+        [&calls](const QString&, const QString&) -> std::optional<QString> {
+            ++calls;
+            if (calls == 1) {
+                return QStringLiteral("fresh");
+            }
+            return std::nullopt;
+        });
+
+    auto* action = window->findChild<QAction*>(QStringLiteral("newFileAction"));
+    QVERIFY(action != nullptr);
+    action->trigger();
+
+    const QString fresh = dir_->path() + QStringLiteral("/fresh.md");
+    QTRY_COMPARE_WITH_TIMEOUT(QFileInfo(application_->documentManager().currentPath()).fileName(),
+                              QStringLiteral("fresh.md"), 20000);
+    QVERIFY(QFileInfo(fresh).isFile());
+    QCOMPARE(QFileInfo(fresh).size(), 0);
+    QTRY_VERIFY(window->sourceEditor()->text().isEmpty());
+    QTRY_COMPARE_WITH_TIMEOUT(QFileInfo(window->explorer()->selectedPath()).canonicalFilePath(),
+                              QFileInfo(fresh).canonicalFilePath(), 20000);
+    QTRY_VERIFY_WITH_TIMEOUT(
+        !window->previewWidget()->contentHtml().contains(QStringLiteral(">Hello</h1>")), 20000);
+
+    // The unsaved edit of the previous document reached its file first.
+    QVERIFY(readBytes(markdown_).contains("unsaved"));
+}
+
+// file-creation AC-3: an existing name is reported, the file keeps its content
+// and nothing is opened.
+void TestMainWindow::newFileRefusesAnExistingName()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+
+    QStringList errors;
+    int calls = 0;
+    window->setNewFileNameHandler(
+        [&errors, &calls](const QString&, const QString& error) -> std::optional<QString> {
+            errors.append(error);
+            ++calls;
+            if (calls == 1) {
+                return QStringLiteral("note");
+            }
+            return std::nullopt;
+        });
+
+    auto* action = window->findChild<QAction*>(QStringLiteral("newFileAction"));
+    QVERIFY(action != nullptr);
+    action->trigger();
+
+    QCOMPARE(calls, 2);
+    QVERIFY(!errors.at(1).isEmpty());
+    QVERIFY(errors.at(1).contains(QStringLiteral("note.md")));
+    QCOMPARE(readBytes(markdown_), QByteArray("# Hello\n\nWorld\n"));
+    QVERIFY(application_->documentManager().currentPath().isEmpty());
+}
+
+// file-creation AC-5: the status bar shows "TriMark <version>" permanently and
+// a temporary message does not replace it.
+void TestMainWindow::statusBarShowsTheVersionPermanently()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    auto* label = window->findChild<QLabel*>(QStringLiteral("versionLabel"));
+    QVERIFY(label != nullptr);
+    const QString expected =
+        QStringLiteral("TriMark ") + trimark::core::applicationVersion();
+    QCOMPARE(label->text(), expected);
+    QVERIFY(label->isVisible());
+
+    window->statusBar()->showMessage(QStringLiteral("temporary"), 5000);
+    QCoreApplication::processEvents();
+    QCOMPARE(label->text(), expected);
+    QVERIFY(label->isVisible());
 }
 
 int main(int argc, char* argv[])

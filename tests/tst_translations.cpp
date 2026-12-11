@@ -94,6 +94,7 @@ private Q_SLOTS:
     void germanTranslatesOutlineStrings();
     void germanTranslatesColourStrings();
     void germanTranslatesAppearanceStrings();
+    void germanTranslatesFileCreationStrings();
     void germanLocaleInstallsTheGermanTranslator();
     void unknownLocaleFallsBackToEnglish();
 
@@ -315,6 +316,29 @@ void TestTranslations::germanTranslatesAppearanceStrings()
              QStringLiteral("Quelltext-Editor"));
     QCOMPARE(translate(context, QStringLiteral("Font size:")), QStringLiteral("Schriftgröße:"));
     QCOMPARE(translate(context, QStringLiteral(" pt")), QStringLiteral(" pt"));
+
+    QCoreApplication::removeTranslator(&translator);
+}
+
+// file-creation AC-6: the new-file and version strings are translated into German.
+void TestTranslations::germanTranslatesFileCreationStrings()
+{
+    QTranslator translator;
+    QVERIFY(translator.load(QStringLiteral(":/i18n/trimark_de.qm")));
+    QVERIFY(QCoreApplication::installTranslator(&translator));
+
+    const QString context = QStringLiteral("trimark::ui::MainWindow");
+    QCOMPARE(translate(context, QStringLiteral("&New Markdown File…")),
+             QStringLiteral("Neue &Markdown-Datei…"));
+    QCOMPARE(translate(context, QStringLiteral("New Markdown File")),
+             QStringLiteral("Neue Markdown-Datei"));
+    QCOMPARE(translate(context, QStringLiteral("TriMark %1")), QStringLiteral("TriMark %1"));
+    QCOMPARE(translate(context,
+                       QStringLiteral("%1 already exists. Choose another name.")),
+             QStringLiteral("%1 existiert bereits. Bitte einen anderen Namen wählen."));
+    QCOMPARE(
+        translate(context, QStringLiteral("Name of the new file in %1:")),
+        QStringLiteral("Name der neuen Datei in %1:"));
 
     QCoreApplication::removeTranslator(&translator);
 }

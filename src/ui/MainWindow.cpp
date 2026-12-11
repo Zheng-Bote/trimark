@@ -6,8 +6,10 @@
 #include "ui/MainWindow.hpp"
 
 #include "core/AutoSaveController.hpp"
+#include "core/BuildInfo.hpp"
 #include "core/ColourScheme.hpp"
 #include "core/DocumentManager.hpp"
+#include "core/FileCreation.hpp"
 #include "core/RenderScheduler.hpp"
 #include "core/SettingsManager.hpp"
 #include "core/ThemeManager.hpp"
@@ -32,7 +34,10 @@
 #include <QDropEvent>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QInputDialog>
 #include <QKeySequence>
+#include <QLabel>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -133,6 +138,7 @@ MainWindow::MainWindow(core::DocumentManager& documentManager,
     , autoSaveController_(nullptr)
     , layoutActionGroup_(new QActionGroup(this))
     , sidePanelActionGroup_(new QActionGroup(this))
+    , newFileAction_(nullptr)
     , openFolderAction_(nullptr)
     , saveAction_(nullptr)
     , saveAsAction_(nullptr)
@@ -150,6 +156,7 @@ MainWindow::MainWindow(core::DocumentManager& documentManager,
     , preferencesAction_(nullptr)
     , aboutAction_(nullptr)
     , extensionsMenu_(nullptr)
+    , versionLabel_(nullptr)
 {
     // The whole application follows the stored theme preference before the
     // panels exist, so they inherit the final palette and no restart is needed.
@@ -164,6 +171,7 @@ MainWindow::MainWindow(core::DocumentManager& documentManager,
     createMenus();
     createToolBar();
     createExtensionMenu();
+    createStatusBar();
 
     autoSaveController_ = new core::AutoSaveController(documentManager_, this);
     autoSaveController_->setInterval(settingsManager_.autoSaveDelayMs());
@@ -239,6 +247,7 @@ MainWindow::MainWindow(core::DocumentManager& documentManager,
     layoutManager_->apply(core::defaultLayout());
     updateLayoutActions();
     updateDocumentActions();
+    updateRootActions();
     updateWindowTitle();
 
     setAcceptDrops(true);
@@ -267,6 +276,12 @@ void MainWindow::createPanels()
 
 void MainWindow::createActions()
 {
+    newFileAction_ = new QAction(tr("&New Markdown File…"), this);
+    newFileAction_->setObjectName(QStringLiteral("newFileAction"));
+    newFileAction_->setShortcut(
+        standardShortcut(QKeySequence::New, QKeySequence(QStringLiteral("Ctrl+N"))));
+    connect(newFileAction_, &QAction::triggered, this, &MainWindow::createNewMarkdownFile);
+
     openFolderAction_ = new QAction(IconProvider::icon(IconId::OpenFolder), tr("&Open Folder…"),
                                     this);
     openFolderAction_->setObjectName(QStringLiteral("actionOpenFolder"));
@@ -376,6 +391,7 @@ void MainWindow::createMenus()
 {
     QMenu* fileMenu = menuBar()->addMenu(tr("&File"));
     fileMenu->setObjectName(QStringLiteral("menuFile"));
+    fileMenu->addAction(newFileAction_);
     fileMenu->addAction(openFolderAction_);
     fileMenu->addSeparator();
     fileMenu->addAction(saveAction_);
@@ -455,6 +471,16 @@ void MainWindow::createExtensionMenu()
             connect(action, &QAction::triggered, this, [trigger] { trigger(); });
         }
     }
+}
+
+void MainWindow::createStatusBar()
+{
+    // A permanent widget keeps its place when showMessage() texts appear on the
+    // left, so the running version is always visible.
+    versionLabel_ = new QLabel(this);
+    versionLabel_->setObjectName(QStringLiteral("versionLabel"));
+    versionLabel_->setText(tr("TriMark %1").arg(core::applicationVersion()));
+    statusBar()->addPermanentWidget(versionLabel_);
 }
 
 void MainWindow::applyLayout(const core::LayoutState& state)
@@ -558,6 +584,11 @@ void MainWindow::setSaveFailureHandler(SaveFailureHandler handler)
 void MainWindow::setSaveAsHandler(SaveAsHandler handler)
 {
     saveAsHandler_ = std::move(handler);
+}
+
+void MainWindow::setNewFileNameHandler(NewFileNameHandler handler)
+{
+    newFileNameHandler_ = std::move(handler);
 }
 
 bool MainWindow::confirmDiscardIfDirty(const QString& question, const QString& confirmLabel)
@@ -920,6 +951,121 @@ void MainWindow::setRootFolder(const QString& path)
     explorer_->openFolder(rootPath_);
     previewWidget_->setRootPath(rootPath_);
     settingsManager_.setLastFolder(rootPath_);
+    updateRootActions();
+}
+
+void MainWindow::createNewMarkdownFile()
+{
+    if (rootPath_.isEmpty()) {
+        return;
+    }
+    const QString folder = newFileTargetFolder();
+    if (folder.isEmpty()) {
+        return;
+    }
+
+    // Rule 12: the name dialog may delete the window; re-check before members.
+    const QPointer<MainWindow> self(this);
+    QString previousError;
+    while (!self.isNull()) {
+        const std::optional<QString> name = askNewFileName(folder, previousError);
+        if (self.isNull() || !name.has_value()) {
+            return;
+        }
+        const std::expected<QString, core::NewFileError> path =
+            core::newMarkdownFilePath(rootPath_, folder, *name);
+        if (!path.has_value()) {
+            previousError = newFileErrorMessage(path.error());
+            continue;
+        }
+        const std::expected<void, core::CreateFailure> created = core::createEmptyFile(*path);
+        if (created.has_value()) {
+            // The same path as an explorer click, so saving the previous
+            // document and its conflicts behave as on every file switch.
+            openFile(*path);
+            explorer_->setActivePath(*path);
+            return;
+        }
+        if (created.error().error == core::NewFileError::AlreadyExists) {
+            previousError = tr("%1 already exists. Choose another name.")
+                                .arg(QFileInfo(*path).fileName());
+            continue;
+        }
+        statusBar()->showMessage(created.error().systemMessage, 8000);
+        return;
+    }
+}
+
+QString MainWindow::newFileTargetFolder() const
+{
+    if (rootPath_.isEmpty()) {
+        return {};
+    }
+    const QString selected = explorer_->selectedPath();
+    if (selected.isEmpty()) {
+        return rootPath_;
+    }
+    const QFileInfo info(selected);
+    return info.isDir() ? info.absoluteFilePath() : info.absolutePath();
+}
+
+std::optional<QString> MainWindow::askNewFileName(const QString& folder, const QString& error)
+{
+    const QString relative = QDir(rootPath_).relativeFilePath(folder);
+    const QString location = (relative.isEmpty() || relative == QStringLiteral("."))
+                                 ? QDir(rootPath_).dirName()
+                                 : relative;
+    QString label = tr("Name of the new file in %1:").arg(location);
+    if (!error.isEmpty()) {
+        label = error + QStringLiteral("\n\n") + label;
+    }
+
+    // Rule 12: the dialog never touches `this` after it may have been deleted.
+    const QPointer<MainWindow> self(this);
+    std::optional<QString> name;
+    modalDialogActive_ = true;
+    if (newFileNameHandler_) {
+        name = newFileNameHandler_(folder, error);
+    } else {
+        bool accepted = false;
+        const QString text = QInputDialog::getText(this, tr("New Markdown File"), label,
+                                                   QLineEdit::Normal, QString(), &accepted);
+        if (self.isNull()) {
+            return std::nullopt;
+        }
+        if (accepted) {
+            name = text;
+        }
+    }
+    if (self.isNull()) {
+        return std::nullopt;
+    }
+    modalDialogActive_ = false;
+    if (!name.has_value()) {
+        // Rule 5: a cancelled dialog still re-evaluates watcher results that
+        // arrived while it was open.
+        finishModalDialogs();
+    }
+    return name;
+}
+
+QString MainWindow::newFileErrorMessage(core::NewFileError error) const
+{
+    switch (error) {
+    case core::NewFileError::EmptyName:
+        return tr("Enter a file name.");
+    case core::NewFileError::InvalidName:
+        return tr("The name must not contain / \\ : * ? \" < > | or control characters, "
+                  "must not be \".\" or \"..\", and must not be a reserved name such as "
+                  "CON or COM1.");
+    case core::NewFileError::OutsideRoot:
+        return tr("The file would be created outside the opened folder.");
+    case core::NewFileError::AlreadyExists:
+        return tr("The file already exists.");
+    case core::NewFileError::IoError:
+        return tr("The file could not be created.");
+    }
+    return {};
 }
 
 void MainWindow::openFile(const QString& path)
@@ -1341,6 +1487,15 @@ void MainWindow::updateDocumentActions()
     }
     if (saveAsAction_ != nullptr) {
         saveAsAction_->setEnabled(hasDocument && !readOnly && !loading);
+    }
+}
+
+void MainWindow::updateRootActions()
+{
+    // File -> New Markdown File creates its file inside the opened folder, so
+    // it is available exactly while such a folder is open.
+    if (newFileAction_ != nullptr) {
+        newFileAction_->setEnabled(!rootPath_.isEmpty());
     }
 }
 

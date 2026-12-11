@@ -42,8 +42,15 @@ public:
      * A click on that path is not announced again. The window updates this on
      * every successful load and after a failed load with the path that is still
      * current, so returning from a preview link or retrying a failed load works.
+     * The entry is selected as soon as the model knows it; a file the model has
+     * not loaded yet is remembered and selected when its row appears. A
+     * selection the user makes in the meantime drops the remembered path, so a
+     * late model update never moves the selection away from that choice.
      */
     void setActivePath(const QString& path);
+
+    /** @brief Path of the currently selected entry, empty when nothing is selected. */
+    [[nodiscard]] QString selectedPath() const;
 
     [[nodiscard]] QTreeView* view() const noexcept;
     [[nodiscard]] QFileSystemModel* fileSystemModel() const noexcept;
@@ -54,11 +61,15 @@ Q_SIGNALS:
 
 private:
     void activateIndex(const QModelIndex& proxyIndex);
+    void selectPath(const QString& path);
+    void resolvePendingSelection();
 
     QFileSystemModel* model_;
     MarkdownFileFilterProxy* proxy_;
     QTreeView* view_;
     QString activePath_;
+    QString pendingPath_;
+    bool selectingProgrammatically_ = false;
 };
 
 } // namespace trimark::widgets

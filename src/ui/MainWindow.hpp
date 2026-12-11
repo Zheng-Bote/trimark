@@ -7,6 +7,7 @@
 
 #include "core/Document.hpp"
 #include "core/DocumentManager.hpp"
+#include "core/FileCreation.hpp"
 #include "core/LayoutState.hpp"
 #include "core/RenderPipeline.hpp"
 #include "core/SettingsManager.hpp"
@@ -17,12 +18,14 @@
 #include <QUrl>
 
 #include <functional>
+#include <optional>
 
 class QAction;
 class QActionGroup;
 class QCloseEvent;
 class QDragEnterEvent;
 class QDropEvent;
+class QLabel;
 class QMenu;
 class QMessageBox;
 class QSplitter;
@@ -88,6 +91,14 @@ public:
     using SaveFailureHandler = std::function<SaveFailureChoice()>;
     /** @brief Replaces the Save As file dialog; returns an empty path on cancel. */
     using SaveAsHandler = std::function<QString(const QString& suggestedPath)>;
+    /**
+     * @brief Replaces the "New Markdown File" name dialog.
+     *
+     * Receives the target folder and the error of the previous attempt (empty
+     * on the first try) and returns the name, or nullopt when cancelled.
+     */
+    using NewFileNameHandler =
+        std::function<std::optional<QString>(const QString& folder, const QString& error)>;
 
     MainWindow(core::DocumentManager& documentManager, core::RenderScheduler& renderScheduler,
                core::ThemeManager& themeManager, core::ExtensionRegistry& extensionRegistry,
@@ -116,6 +127,7 @@ public:
     void setConflictHandler(ConflictHandler handler);
     void setSaveFailureHandler(SaveFailureHandler handler);
     void setSaveAsHandler(SaveAsHandler handler);
+    void setNewFileNameHandler(NewFileNameHandler handler);
 
     /** @brief File -> Save. */
     void saveCurrentDocument();
@@ -163,12 +175,19 @@ private:
     void createMenus();
     void createToolBar();
     void createExtensionMenu();
+    void createStatusBar();
     void updateLayoutActions();
     void updateSidePanelActions();
     void updateDocumentActions();
+    void updateRootActions();
     void updateWindowTitle();
     [[nodiscard]] QAction* actionForMode(core::LayoutMode mode) const;
     void reloadCurrentDocument();
+    void createNewMarkdownFile();
+    [[nodiscard]] QString newFileTargetFolder() const;
+    [[nodiscard]] std::optional<QString> askNewFileName(const QString& folder,
+                                                        const QString& error);
+    [[nodiscard]] QString newFileErrorMessage(core::NewFileError error) const;
     [[nodiscard]] bool confirmDiscardIfDirty(const QString& question,
                                              const QString& confirmLabel);
     void persistSession();
@@ -217,6 +236,7 @@ private:
 
     QActionGroup* layoutActionGroup_;
     QActionGroup* sidePanelActionGroup_;
+    QAction* newFileAction_;
     QAction* openFolderAction_;
     QAction* saveAction_;
     QAction* saveAsAction_;
@@ -234,11 +254,13 @@ private:
     QAction* preferencesAction_;
     QAction* aboutAction_;
     QMenu* extensionsMenu_;
+    QLabel* versionLabel_;
 
     ConfirmationHandler confirmationHandler_;
     ConflictHandler conflictHandler_;
     SaveFailureHandler saveFailureHandler_;
     SaveAsHandler saveAsHandler_;
+    NewFileNameHandler newFileNameHandler_;
 
     QString rootPath_;
     PendingAction pendingAction_{PendingAction::None};
