@@ -28,8 +28,8 @@ browser: "System web browser" {class: external}
 os: "Operating system\ncolour scheme, locale,\nfile-change notifications" {class: external}
 web: "Remote web resources" {class: boundary}
 
-user -> trimark: "opens folders, reads, edits,\ndrops files"
-trimark -> files: "reads, saves atomically,\nwatches for changes"
+user -> trimark: "opens folders, reads, edits,\ncreates, trashes, drops files"
+trimark -> files: "reads, creates, saves atomically,\nwatches, moves to trash"
 trimark -> settings: "stores layout, theme,\nsession, preferences"
 trimark -> browser: "hands over external links\n(QDesktopServices)"
 os -> trimark: "notifies theme, locale\nand file changes"

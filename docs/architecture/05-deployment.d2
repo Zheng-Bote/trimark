@@ -21,12 +21,20 @@ direction: right
 dev: "Build (CMake ≥ 3.28, C++23)" {
   class: layer
   direction: down
-  src: "Sources + resources\n(icons, CSS, preview shell,\ntranslations .qm)" {class: internal}
+  src: "Sources + resources\n(app & UI icons, CSS, preview shell,\ntranslations .qm, trimark.desktop)" {class: internal}
   fetch: "cmark-gfm 0.29.0.gfm.13\nvia FetchContent" {class: external}
-  qtsdk: "Qt 6.12 SDK\n(installer / system)" {class: external}
+  qtsdk: "Qt 6 (≥ 6.10, dev 6.12)\n(installer / system)" {class: external}
 }
 
-machine: "User machine: Linux, macOS or Windows (MSVC)" {
+pkg: "Packaging (v0.3.0)" {
+  class: layer
+  direction: down
+  linux: "Linux AppImage\nbuild_appimage.sh (linuxdeploy +\nWayland/X11 AppRun hook)" {class: internal}
+  win: "Windows 11 (MSVC x64)\nwindeployqt + setup.exe" {class: internal}
+  mac: "macOS (.app bundle)\ntrimark.icns (source build;\nrelease DMG planned)" {class: optional}
+}
+
+machine: "User machine: Linux, macOS or Windows 11" {
   class: layer
   direction: down
   exe: "TriMark executable\nstatic libs: core, extensions,\nwidgets, ui, app + cmark-gfm" {class: internal}
@@ -40,7 +48,9 @@ machine: "User machine: Linux, macOS or Windows (MSVC)" {
 
 ci: "GitHub Actions\nsdd gate (pre-merge)" {class: optional}
 
-dev.src -> machine.exe: "compiled and linked into"
-dev.fetch -> machine.exe: "linked statically"
-dev.qtsdk -> machine.qtlibs: "provides"
+dev.src -> pkg: "builds & bundles"
+dev.fetch -> pkg: "linked statically"
+dev.qtsdk -> pkg: "deploys / links Qt"
+pkg -> machine.exe: "installs / runs"
+pkg -> machine.qtlibs: "ships or uses system"
 ci -> dev.src: "checks every pull request"

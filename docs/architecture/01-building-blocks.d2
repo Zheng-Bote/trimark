@@ -26,7 +26,7 @@ app: "app (trimark_app)" {
 ui: "ui (trimark_ui)" {
   class: layer
   grid-columns: 2
-  MainWindow: "MainWindow\nactions, menus, drops, new file,\nsave and conflict dialogs, status bar" {class: internal}
+  MainWindow: "MainWindow\nactions, menus, drops, new file,\ntrash, save & conflict dialogs, status bar" {class: internal}
   LayoutManager: "LayoutManager\napplies LayoutState\nto the splitter" {class: internal}
   Appearance: "ApplicationAppearance\napp-wide colour scheme,\nfallback palette" {class: internal}
   Dialogs: "PreferencesDialog, AboutDialog,\nIconProvider, UiResources" {class: internal}
@@ -52,7 +52,7 @@ core: "core (trimark_core): no Qt Widgets, no Qt WebEngine" {
   grid-columns: 3
   Documents: "DocumentManager, TextCodec,\nAutoSaveController" {class: internal}
   Rendering: "RenderScheduler, RenderPipeline,\nMarkdownRenderer, Outline" {class: internal}
-  Policies: "PathGuard, ResourcePolicy,\nLinkPolicy, PreviewUrl,\nLocalUrlRewriter, FileCreation" {class: internal}
+  Policies: "PathGuard, ResourcePolicy,\nLinkPolicy, PreviewUrl,\nLocalUrlRewriter, FileCreation,\nFileTrash" {class: internal}
   State: "SettingsManager, LayoutState,\nThemeManager, ColourScheme,\nBuildInfo" {class: internal}
   Registry: "ExtensionRegistry,\nIMarkdownPreprocessor,\nIHtmlPostprocessor,\nIPreviewAssetProvider, Command" {class: internal}
 }
