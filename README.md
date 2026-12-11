@@ -177,7 +177,7 @@ cmake --build build -j
 
 ```bash
 cmake -S . -B build -DCMAKE_PREFIX_PATH="$HOME/Qt/<version>/gcc_64" -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j ./build/src/TriMark
+cmake --build build -j
 ```
 
 ### Windows (MSVC)
