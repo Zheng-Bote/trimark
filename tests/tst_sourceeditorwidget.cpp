@@ -165,6 +165,7 @@ void TestSourceEditorWidget::fontSizeAppliesAndKeepsCursorAndScroll()
     editor->verticalScrollBar()->setValue(50);
     const int cursorPosition = editor->textCursor().position();
     const int scrollValue = editor->verticalScrollBar()->value();
+    QVERIFY(scrollValue > 0);
 
     widget.setFontSize(22);
 

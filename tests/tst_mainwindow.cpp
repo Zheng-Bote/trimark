@@ -149,6 +149,7 @@ private Q_SLOTS:
     void previewFontSizePreferenceReachesThePreviewImmediately();
     void colourPreferencesReachOnlyTheirPanelAndPersist();
     void appearanceThemeReachesTheWholeWindow();
+    void appearanceStoredDarkStartsDark();
     void appearanceKeepsCustomColoursOfTheirPanel();
     void appearanceThemeChangeUpdatesTheEditorDefaultsInTheOpenDialog();
     void appearanceReappliesTheForcedSchemeWhenTheSystemChanges();
@@ -809,11 +810,12 @@ void TestMainWindow::appearanceThemeReachesTheWholeWindow()
     QVERIFY(!styles.contains(QStringLiteral("github-markdown-light.css")));
 
     // Icons are painted from the palette, so they stay visible in the dark scheme.
+    // The toolbar draws the action's own icon, which must recolour itself.
+    QAction* reloadAction = window->findChild<QAction*>(QStringLiteral("actionReload"));
+    QVERIFY(reloadAction != nullptr);
     const QColor darkWindowText =
         QApplication::palette().color(QPalette::Active, QPalette::WindowText);
-    const QImage darkIcon = trimark::ui::IconProvider::icon(trimark::ui::IconId::Reload)
-                                .pixmap(QSize(24, 24))
-                                .toImage();
+    const QImage darkIcon = reloadAction->icon().pixmap(QSize(24, 24)).toImage();
     QVERIFY(nearColour(strongestPixel(darkIcon), darkWindowText, 10));
 
     theme->setCurrentIndex(theme->findData(static_cast<int>(ThemePreference::Light)));
@@ -830,9 +832,7 @@ void TestMainWindow::appearanceThemeReachesTheWholeWindow()
 
     const QColor lightWindowText =
         QApplication::palette().color(QPalette::Active, QPalette::WindowText);
-    const QImage lightIcon = trimark::ui::IconProvider::icon(trimark::ui::IconId::Reload)
-                                 .pixmap(QSize(24, 24))
-                                 .toImage();
+    const QImage lightIcon = reloadAction->icon().pixmap(QSize(24, 24)).toImage();
     QVERIFY(nearColour(strongestPixel(lightIcon), lightWindowText, 10));
 
     theme->setCurrentIndex(theme->findData(static_cast<int>(ThemePreference::System)));
@@ -847,6 +847,34 @@ void TestMainWindow::appearanceThemeReachesTheWholeWindow()
                                        : QStringLiteral("github-markdown-light.css")));
 
     dialog->close();
+}
+
+// appearance AC-1 AC-2: a fresh window starts dark when the stored preference is
+// dark, even though the platform palette and colour scheme are unthemed. Removing
+// the start-up call in MainWindow would leave the window light.
+void TestMainWindow::appearanceStoredDarkStartsDark()
+{
+    const QPalette original = QApplication::palette();
+    QApplication::styleHints()->unsetColorScheme();
+    QApplication::setPalette(original);
+
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->close();
+    settings_->setValue(QStringLiteral("appearance/theme"), QStringLiteral("dark"));
+    settings_->sync();
+
+    application_.reset();
+    application_ = std::make_unique<trimark::app::Application>(settings_.get());
+    QVERIFY(application_->mainWindow() != nullptr);
+    application_->show();
+
+    trimark::ui::MainWindow* restarted = application_->mainWindow();
+    QTRY_VERIFY(isDark(QApplication::palette().color(QPalette::Window)));
+    QTRY_VERIFY(isDark(QApplication::palette().color(QPalette::Base)));
+    QTRY_VERIFY(isDark(restarted->explorer()->palette().color(QPalette::Base)));
+    QTRY_VERIFY(isDark(restarted->sidePanel()->outlineWidget()->palette().color(QPalette::Base)));
+    QTRY_VERIFY(isDark(restarted->sourceEditor()->editor()->palette().color(QPalette::Base)));
+    QCOMPARE(application_->themeManager().theme(), trimark::core::Theme::Dark);
 }
 
 // appearance AC-4: a panel without custom colours follows the chosen theme, a
@@ -983,6 +1011,7 @@ void TestMainWindow::editorFontSizePreferenceReachesTheEditorImmediately()
     editor->verticalScrollBar()->setValue(50);
     const int cursorPosition = editor->textCursor().position();
     const int scrollValue = editor->verticalScrollBar()->value();
+    QVERIFY(scrollValue > 0);
 
     trimark::ui::PreferencesDialog* dialog = window->createPreferencesDialog();
     QVERIFY(dialog != nullptr);
