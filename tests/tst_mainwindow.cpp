@@ -149,6 +149,7 @@ private Q_SLOTS:
     void colourPreferencesReachOnlyTheirPanelAndPersist();
     void appearanceThemeReachesTheWholeWindow();
     void appearanceKeepsCustomColoursOfTheirPanel();
+    void appearanceThemeChangeUpdatesTheEditorDefaultsInTheOpenDialog();
     void editorFontSizePreferenceReachesTheEditorImmediately();
     void frontmatterNeverChangesTheDocument();
     void reloadAndCloseConfirmBeforeDiscarding();
@@ -889,6 +890,37 @@ void TestMainWindow::appearanceKeepsCustomColoursOfTheirPanel()
                  QApplication::palette(editor).color(QPalette::Base));
     QTRY_COMPARE(editor->palette().color(QPalette::Text),
                  QApplication::palette(editor).color(QPalette::Text));
+
+    dialog->close();
+}
+
+// appearance AC-4: a theme change with the Preferences dialog open updates the
+// editor defaults too, so a custom text colour is judged against the new
+// background instead of the one from before the switch.
+void TestMainWindow::appearanceThemeChangeUpdatesTheEditorDefaultsInTheOpenDialog()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    trimark::ui::PreferencesDialog* dialog = window->createPreferencesDialog();
+    QVERIFY(dialog != nullptr);
+    auto* theme = dialog->findChild<QComboBox*>(QStringLiteral("themeCombo"));
+    QVERIFY(theme != nullptr);
+    auto* hint = dialog->findChild<QLabel*>(QStringLiteral("editorContrastHint"));
+    QVERIFY(hint != nullptr);
+
+    theme->setCurrentIndex(theme->findData(static_cast<int>(ThemePreference::Light)));
+    QVERIFY(hint->isHidden());
+
+    // Only the text is custom: dark on the light default background it is
+    // readable, so no warning.
+    CustomColours partial;
+    partial.text = QColor(0x11, 0x11, 0x11);
+    dialog->setCustomColours(ColourTarget::Editor, partial);
+    Q_EMIT dialog->customColoursChanged(ColourTarget::Editor, partial);
+    QVERIFY(hint->isHidden());
+
+    // The switch installs a dark background; the same text is now unreadable.
+    theme->setCurrentIndex(theme->findData(static_cast<int>(ThemePreference::Dark)));
+    QTRY_VERIFY(!hint->isHidden());
 
     dialog->close();
 }

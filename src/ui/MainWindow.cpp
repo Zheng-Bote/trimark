@@ -1441,6 +1441,13 @@ PreferencesDialog* MainWindow::createPreferencesDialog()
                     core::defaultPreviewColours(themeManager_.theme());
                 dialog->setDefaultColours(core::ColourTarget::Preview, defaults.background,
                                           defaults.text);
+                // The editor inherits the new application palette, so its
+                // defaults move with the theme as well; a partially set editor
+                // pair is judged against the new background.
+                const QPalette editorDefaults = sourceEditor_->defaultPalette();
+                dialog->setDefaultColours(core::ColourTarget::Editor,
+                                          editorDefaults.color(QPalette::Base),
+                                          editorDefaults.color(QPalette::Text));
             });
     connect(dialog, &PreferencesDialog::autoSaveDelayChanged, this,
             [this](int milliseconds) {
