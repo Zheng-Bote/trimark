@@ -27,6 +27,10 @@ constexpr auto kPreviewDebounceKey = "preview/debounceMs";
 constexpr auto kPreviewFontSizeKey = "preview/fontSizePx";
 constexpr auto kFrontmatterKey = "preview/frontmatter";
 constexpr auto kSidePanelTabKey = "explorer/tab";
+constexpr auto kPreviewColoursPrefix = "colours/preview";
+constexpr auto kEditorColoursPrefix = "colours/editor";
+constexpr auto kColoursBackgroundSuffix = "Background";
+constexpr auto kColoursTextSuffix = "Text";
 constexpr auto kSettingsVersionKey = "settings/version";
 
 constexpr int kSettingsVersion = 1;
@@ -93,6 +97,21 @@ constexpr int kMaxPanelSize = 100000;
         return SidePanelTab::Contents;
     }
     return SidePanelTab::Files;
+}
+
+[[nodiscard]] QString colourKeyPrefix(ColourTarget target)
+{
+    return QString::fromLatin1(target == ColourTarget::Preview ? kPreviewColoursPrefix
+                                                               : kEditorColoursPrefix);
+}
+
+void writeColours(QSettings& settings, const QString& key, const std::optional<QColor>& colour)
+{
+    if (colour.has_value()) {
+        settings.setValue(key, toHex(*colour));
+    } else {
+        settings.remove(key);
+    }
 }
 
 [[nodiscard]] bool readBool(const QSettings& settings, const char* key, bool fallback)
@@ -297,6 +316,26 @@ SidePanelTab SettingsManager::sidePanelTab() const
 void SettingsManager::setSidePanelTab(SidePanelTab tab)
 {
     settings_->setValue(QString::fromLatin1(kSidePanelTabKey), sidePanelTabToString(tab));
+}
+
+CustomColours SettingsManager::customColours(ColourTarget target) const
+{
+    const QString prefix = colourKeyPrefix(target);
+    CustomColours colours;
+    colours.background =
+        parseHexColour(settings_->value(prefix + QString::fromLatin1(kColoursBackgroundSuffix))
+                           .toString());
+    colours.text =
+        parseHexColour(settings_->value(prefix + QString::fromLatin1(kColoursTextSuffix)).toString());
+    return colours;
+}
+
+void SettingsManager::setCustomColours(ColourTarget target, const CustomColours& colours)
+{
+    const QString prefix = colourKeyPrefix(target);
+    writeColours(*settings_, prefix + QString::fromLatin1(kColoursBackgroundSuffix),
+                 colours.background);
+    writeColours(*settings_, prefix + QString::fromLatin1(kColoursTextSuffix), colours.text);
 }
 
 void SettingsManager::sync()
