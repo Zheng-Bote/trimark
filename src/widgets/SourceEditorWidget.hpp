@@ -35,7 +35,6 @@ class SourceEditorWidget final : public QWidget {
 
 public:
     explicit SourceEditorWidget(QWidget* parent = nullptr);
-    ~SourceEditorWidget() override;
 
     /** @brief Replaces the editor content without emitting textEdited. */
     void setText(const QString& text);
@@ -70,7 +69,7 @@ public:
      * Derived on every call from the application palette, never captured, so a
      * system light/dark switch is reflected without a reset in between.
      */
-    [[nodiscard]] QPalette defaultPalette() const noexcept;
+    [[nodiscard]] QPalette defaultPalette() const;
 
     [[nodiscard]] QPlainTextEdit* editor() const noexcept;
 
@@ -83,6 +82,7 @@ Q_SIGNALS:
     void urlsDropped(const QList<QUrl>& urls);
 
 protected:
+    void changeEvent(QEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dragMoveEvent(QDragMoveEvent* event) override;
@@ -94,13 +94,9 @@ private:
     void reapplyCustomColoursIfActive();
     /** @brief The palette the editor would inherit without custom colours. */
     [[nodiscard]] QPalette inheritedPalette() const;
-    /** @brief Sets the editor palette without triggering a re-apply loop. */
-    void setEditorPalette(const QPalette& palette);
 
     QPlainTextEdit* editor_;
     core::CustomColours customColours_;
-    /** @brief Guards the PaletteChange echo of setEditorPalette. */
-    bool applyingPalette_ = false;
 };
 
 } // namespace trimark::widgets

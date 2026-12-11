@@ -15,6 +15,7 @@
 #include <QSignalSpy>
 #include <QTest>
 #include <QTextCursor>
+#include <QVBoxLayout>
 
 using trimark::core::contrastRatio;
 using trimark::core::CustomColours;
@@ -51,6 +52,7 @@ private Q_SLOTS:
     void resettingEditorColoursRestoresTheDefaultPalette();
     void resettingEditorColoursFollowsALaterApplicationPalette();
     void partialEditorColoursFollowAnApplicationPaletteChange();
+    void partialEditorColoursFollowAParentPaletteChange();
 };
 
 // mvp-reader-2-preview AC-3: loading a document with setText is not a user edit.
@@ -162,7 +164,7 @@ void TestSourceEditorWidget::customColoursSetTheEditorPalette()
 }
 
 // custom-colours AC-3: with only the text colour set, the background stays the
-// captured system palette colour.
+// inherited system palette colour.
 void TestSourceEditorWidget::partialEditorColoursKeepTheDefaultForTheOther()
 {
     SourceEditorWidget widget;
@@ -177,8 +179,8 @@ void TestSourceEditorWidget::partialEditorColoursKeepTheDefaultForTheOther()
     QCOMPARE(widget.editor()->palette().color(QPalette::Text), text);
 }
 
-// custom-colours AC-7: an empty choice restores the palette captured before any
-// custom colour was applied.
+// custom-colours AC-7: an empty choice restores the inherited palette from
+// before any custom colour was applied.
 void TestSourceEditorWidget::resettingEditorColoursRestoresTheDefaultPalette()
 {
     SourceEditorWidget widget;
@@ -227,8 +229,8 @@ void TestSourceEditorWidget::resettingEditorColoursFollowsALaterApplicationPalet
         QTRY_COMPARE(widget.editor()->palette().color(QPalette::Text),
                      QColor(0xd0, 0xe0, 0xf0));
 
-        // The default the dialog shows follows the system as well; it is not a
-        // palette captured once.
+        // The default the dialog shows follows the system as well; it is derived
+        // anew on every call.
         widget.setCustomColours(colours);
         QPalette switched;
         switched.setColor(QPalette::Base, QColor(0x20, 0x30, 0x40));
@@ -287,6 +289,36 @@ void TestSourceEditorWidget::partialEditorColoursFollowAnApplicationPaletteChang
                      QColor(0x20, 0x30, 0x40));
         QCOMPARE(widget.editor()->palette().color(QPalette::Text), text);
     }
+}
+
+// custom-colours AC-3: the inherited palette reaches the editor through a
+// parent window as well, so a system switch updates the missing default of a
+// partially set choice in the productive widget hierarchy.
+void TestSourceEditorWidget::partialEditorColoursFollowAParentPaletteChange()
+{
+    const ApplicationPaletteGuard paletteGuard;
+    const QColor text(0xff, 0x00, 0xff);
+    CustomColours colours;
+    colours.text = text;
+
+    QWidget window;
+    auto* layout = new QVBoxLayout(&window);
+    auto* widget = new SourceEditorWidget(&window);
+    layout->addWidget(widget);
+    window.resize(360, 240);
+    window.show();
+
+    widget->setCustomColours(colours);
+    QCOMPARE(widget->editor()->palette().color(QPalette::Text), text);
+
+    QPalette changed;
+    changed.setColor(QPalette::Base, QColor(0x30, 0x40, 0x50));
+    changed.setColor(QPalette::Text, QColor(0xd0, 0xe0, 0xf0));
+    QApplication::setPalette(changed);
+
+    QTRY_COMPARE(widget->editor()->palette().color(QPalette::Base),
+                 QColor(0x30, 0x40, 0x50));
+    QCOMPARE(widget->editor()->palette().color(QPalette::Text), text);
 }
 
 QTEST_MAIN(TestSourceEditorWidget)

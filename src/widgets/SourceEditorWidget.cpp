@@ -7,7 +7,6 @@
 
 #include <QApplication>
 #include <QColor>
-#include <QCoreApplication>
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
 #include <QDropEvent>
@@ -73,24 +72,10 @@ SourceEditorWidget::SourceEditorWidget(QWidget* parent)
     setAcceptDrops(true);
     editor_->installEventFilter(this);
     editor_->viewport()->installEventFilter(this);
-    // QApplication::setPalette sends ApplicationPaletteChange to the windows
-    // only, and Qt stops propagating palette changes to a widget with an
-    // explicit palette. The panel therefore watches the application-wide event
-    // itself to keep an active custom choice in step with the system.
-    if (QCoreApplication* application = QCoreApplication::instance()) {
-        application->installEventFilter(this);
-    }
 
     connect(editor_, &QPlainTextEdit::textChanged, this, [this] {
         Q_EMIT textEdited(editor_->toPlainText());
     });
-}
-
-SourceEditorWidget::~SourceEditorWidget()
-{
-    if (QCoreApplication* application = QCoreApplication::instance()) {
-        application->removeEventFilter(this);
-    }
 }
 
 void SourceEditorWidget::setText(const QString& text)
@@ -146,7 +131,7 @@ void SourceEditorWidget::applyCustomColours()
     if (customColours_.isEmpty()) {
         // A default palette clears the explicit palette, so the editor inherits
         // again and follows later system palette changes on its own.
-        setEditorPalette(QPalette());
+        editor_->setPalette(QPalette());
         return;
     }
 
@@ -164,7 +149,7 @@ void SourceEditorWidget::applyCustomColours()
         applied.setColor(group, QPalette::Highlight, palette.selectionBackground);
         applied.setColor(group, QPalette::HighlightedText, palette.selectionText);
     }
-    setEditorPalette(applied);
+    editor_->setPalette(applied);
 }
 
 void SourceEditorWidget::reapplyCustomColoursIfActive()
@@ -172,7 +157,7 @@ void SourceEditorWidget::reapplyCustomColoursIfActive()
     // While custom colours are active the editor owns an explicit palette, so
     // a system switch has to be applied here; a partially set choice takes the
     // new default for its missing colour.
-    if (applyingPalette_ || customColours_.isEmpty()) {
+    if (customColours_.isEmpty()) {
         return;
     }
     applyCustomColours();
@@ -185,23 +170,26 @@ QPalette SourceEditorWidget::inheritedPalette() const
     return QApplication::palette(editor_);
 }
 
-void SourceEditorWidget::setEditorPalette(const QPalette& palette)
-{
-    // setPalette is echoed as a PaletteChange event; the guard keeps the event
-    // filter from applying the same change again in a loop.
-    applyingPalette_ = true;
-    editor_->setPalette(palette);
-    applyingPalette_ = false;
-}
-
 QPlainTextEdit* SourceEditorWidget::editor() const noexcept
 {
     return editor_;
 }
 
-QPalette SourceEditorWidget::defaultPalette() const noexcept
+QPalette SourceEditorWidget::defaultPalette() const
 {
     return inheritedPalette();
+}
+
+void SourceEditorWidget::changeEvent(QEvent* event)
+{
+    QWidget::changeEvent(event);
+    if (event->type() == QEvent::PaletteChange) {
+        // The wrapper has no explicit palette, so QApplication::setPalette (a
+        // system light/dark switch) reaches it as PaletteChange after the new
+        // palette has been propagated. The missing default of a partial choice
+        // is therefore up to date when it is re-applied.
+        reapplyCustomColoursIfActive();
+    }
 }
 
 void SourceEditorWidget::handleUrlDrop(const QList<QUrl>& urls)
@@ -211,17 +199,6 @@ void SourceEditorWidget::handleUrlDrop(const QList<QUrl>& urls)
 
 bool SourceEditorWidget::eventFilter(QObject* watched, QEvent* event)
 {
-    // A system light/dark switch changes the application palette. React to the
-    // application-wide event (sent to the windows) and to the editor's own
-    // palette change; an active choice is re-applied so a partial choice picks
-    // up the new default.
-    if (event->type() == QEvent::ApplicationPaletteChange
-        || event->type() == QEvent::PaletteChange) {
-        if (watched == editor_->window() || watched == editor_) {
-            reapplyCustomColoursIfActive();
-        }
-        return false;
-    }
     if (watched != editor_ && watched != editor_->viewport()) {
         return QWidget::eventFilter(watched, event);
     }
