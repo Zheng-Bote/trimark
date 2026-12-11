@@ -1,6 +1,6 @@
 ---
 feature: document-outline
-status: active
+status: archived
 archive-after:
 touches:
   - src/core/**
@@ -17,6 +17,7 @@ touches:
   - tests/CMakeLists.txt
   - docs/design/preview-polish.md
   - docs/notes/mvp-reader-architecture.md
+release: 0.2.0
 ---
 
 # PRD — Document outline — Files and Contents tabs (`document-outline`)

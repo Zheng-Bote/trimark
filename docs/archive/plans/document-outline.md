@@ -1,7 +1,8 @@
 ---
 feature: document-outline
-status: active
+status: archived
 archive-after:
+release: 0.2.0
 ---
 
 # Plan — Document outline — Files and Contents tabs (`document-outline`)
