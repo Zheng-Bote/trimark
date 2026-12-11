@@ -25,9 +25,10 @@ app: "app (trimark_app)" {
 
 ui: "ui (trimark_ui)" {
   class: layer
-  grid-columns: 3
+  grid-columns: 2
   MainWindow: "MainWindow\nactions, menus, drops,\nsave and conflict dialogs" {class: internal}
   LayoutManager: "LayoutManager\napplies LayoutState\nto the splitter" {class: internal}
+  Appearance: "ApplicationAppearance\napp-wide colour scheme,\nfallback palette" {class: internal}
   Dialogs: "PreferencesDialog, AboutDialog,\nIconProvider, UiResources" {class: internal}
 }
 
@@ -62,7 +63,7 @@ app -> ui: "creates MainWindow"
 app -> extensions: "registers"
 app -> core: "owns managers"
 ui -> widgets: "hosts panels"
-ui -> core: "opens, saves, lays out"
+ui -> core: "opens, saves, lays out, theme"
 widgets -> core: "policies, colours"
 extensions -> core: "implements interfaces"
 core -> cmark: "parses GFM"
