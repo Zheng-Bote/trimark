@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=TriMark
+GenericName=Markdown Editor
+GenericName[de]=Markdown-Editor
+Comment=Markdown reader and editor: Explorer | Preview | Source
+Comment[de]=Markdown-Leser und -Editor: Explorer | Vorschau | Quelltext
+Exec=TriMark
+Icon=trimark
+Categories=Utility;TextEditor;Qt;
+Keywords=Markdown;Editor;Reader;Preview;
+Terminal=false
+StartupWMClass=TriMark

@@ -20,3 +20,8 @@ CMakeLists.txt.user*
 
 # Local scratch input (not versioned)
 data/
+AppDir/
+build_appimage/
+linuxdeploy-plugin-qt-x86_64.AppImage
+linuxdeploy-x86_64.AppImage
+*.AppImage

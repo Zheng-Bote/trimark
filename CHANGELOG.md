@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Linux AppImage (#43): `build_appimage.sh` builds
+  `TriMark-<version>-x86_64.AppImage` with linuxdeploy and
+  linuxdeploy-plugin-qt (Qt from `QT_ROOT`, default `~/Qt/6.12.0/gcc_64`) and
+  installs `trimark.desktop` and the app icons (16–512 px, SVG). The AppImage
+  bundles the Wayland platform plugin and the `wayland-egl` integration and
+  starts natively under Wayland; under X11/XWayland it sets
+  `QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu-compositing` to avoid the
+  QtWebEngine GBM abort. User-set values take precedence.
+
 - Custom colours (`custom-colours`): the Preferences dialog has a "Colours"
   group with separate "Preview" and "Source editor" groups. Each offers a
   background and a text colour picker, shows the chosen `#rrggbb` value or
