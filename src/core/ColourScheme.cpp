@@ -63,8 +63,8 @@ std::optional<QColor> parseHexColour(QStringView value)
     if (!ok) {
         return std::nullopt;
     }
-    return QColor(static_cast<int>((rgb >> 16) & 0xff), static_cast<int>((rgb >> 8) & 0xff),
-                  static_cast<int>(rgb & 0xff));
+    return QColor(static_cast<int>((rgb >> 16u) & 0xffu),
+                  static_cast<int>((rgb >> 8u) & 0xffu), static_cast<int>(rgb & 0xffu));
 }
 
 QString toHex(const QColor& colour)
