@@ -157,7 +157,13 @@ statically.
 
 ## Build
 
+```sh
+git clone https://github.com/Zheng-Bote/trimark.git && cd trimark
+```
+
 Point CMake at your Qt installation with `CMAKE_PREFIX_PATH`:
+
+### macOS
 
 ```sh
 cmake -S . -B build \
@@ -165,6 +171,13 @@ cmake -S . -B build \
   -DCMAKE_BUILD_TYPE=Debug \
   -DBUILD_TESTING=ON
 cmake --build build -j
+```
+
+### Linux
+
+```bash
+cmake -S . -B build -DCMAKE_PREFIX_PATH="$HOME/Qt/<version>/gcc_64" -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j ./build/src/TriMark
 ```
 
 Add `-DTRIMARK_WARNINGS_AS_ERRORS=ON` to treat compiler warnings as errors, as
