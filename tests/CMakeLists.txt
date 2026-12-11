@@ -69,6 +69,7 @@ function(trimark_add_app_test test_name)
                "QT_QPA_PLATFORM=offscreen;QTWEBENGINE_CHROMIUM_FLAGS=--headless --disable-gpu --no-sandbox")
 endfunction()
 
+trimark_add_test(tst_colourscheme)
 trimark_add_test(tst_textcodec)
 trimark_add_test(tst_documentmanager)
 trimark_add_test(tst_autosavecontroller)
