@@ -811,17 +811,21 @@ void TestPreviewWidget::frontmatterVisibilityTogglesWithoutRendering()
 }
 
 // preview-polish AC-2: switching the front matter display of a scrolled
-// document keeps the relative scroll position and causes no new contentChanged.
+// document keeps the content at the top of the viewport in place and causes no
+// new contentChanged. Chromium's scroll anchoring (overflow-anchor: auto, the
+// default) does that work, so the test leaves it untouched.
 void TestPreviewWidget::frontmatterToggleKeepsTheScrollPosition()
 {
     QString markdown = frontmatterMarkdown();
-    for (int index = 0; index < 16; ++index) {
+    for (int index = 0; index < 20; ++index) {
         markdown += QStringLiteral("\nline %1\n").arg(index);
     }
+    markdown += QStringLiteral("\n## Target\n");
+    for (int index = 0; index < 40; ++index) {
+        markdown += QStringLiteral("\ntail %1\n").arg(index);
+    }
     widget_->setContent(renderFrontmatter(markdown, markdown_, dir_->path()));
-    // A short panel keeps the removed front matter block a sizeable part of the
-    // document height, so a lost scroll ratio is visible.
-    widget_->resize(900, 300);
+    widget_->resize(900, 400);
     widget_->show();
 
     const QString displayScript =
@@ -837,32 +841,44 @@ void TestPreviewWidget::frontmatterToggleKeepsTheScrollPosition()
     QTRY_COMPARE(evalJs(widget_->page(), QStringLiteral("String(window.__settled)")).toString(),
                  QStringLiteral("1"));
 
-    // Chromium's scroll anchoring would hide the effect by moving the scroll
-    // position itself, so it is turned off for this measurement.
-    const QString scrollScript = QStringLiteral(
-        "document.documentElement.style.setProperty(\"overflow-anchor\", \"none\");"
-        "window.scrollTo(0, Math.round(document.documentElement.scrollHeight * 0.5));"
-        "String(window.scrollY)");
-    QTRY_VERIFY(evalJs(widget_->page(), scrollScript).toInt() > 0);
-    const double before = evalJs(widget_->page(), scrollRatioScript()).toDouble();
+    // Scroll the known heading to 80 px below the viewport top. The front matter
+    // block above it is the part of the document whose height changes.
+    static_cast<void>(evalJs(
+        widget_->page(),
+        QStringLiteral("(function(){var h=document.getElementById(\"user-content-target\");"
+                       "if(!h){return 0;}"
+                       "window.scrollTo(0, Math.round(window.scrollY"
+                       "+h.getBoundingClientRect().top-80));"
+                       "return 1;})()")));
+    const auto headingTop = [this]() {
+        return evalJs(widget_->page(),
+                      headingTopScript(QStringLiteral("user-content-target")))
+            .toDouble();
+    };
+    const double before = headingTop();
     QVERIFY(before > 0.0);
+    QVERIFY(before < 200.0);
 
+    const auto isHidden = [this]() {
+        return evalJs(widget_->page(),
+                      QStringLiteral("document.getElementById(\"content\")"
+                                     ".classList.contains(\"trimark-hide-frontmatter\")"))
+            .toBool();
+    };
     QSignalSpy contentSpy(widget_->bridge(), &PreviewBridge::contentChanged);
 
     widget_->setShowFrontmatter(false);
-    QTRY_COMPARE(evalJs(widget_->page(), displayScript).toString(), QStringLiteral("none"));
+    QTRY_VERIFY(isHidden());
     QCOMPARE(contentSpy.count(), 0);
-
-    const auto keepsRatio = [this, before]() {
-        const double after = evalJs(widget_->page(), scrollRatioScript()).toDouble();
-        return std::abs(after - before) <= 0.02;
+    const auto staysInPlace = [headingTop, before]() {
+        return std::abs(headingTop() - before) <= 2.0;
     };
-    QTRY_VERIFY_WITH_TIMEOUT(keepsRatio(), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(staysInPlace(), 10000);
 
     widget_->setShowFrontmatter(true);
-    QTRY_COMPARE(evalJs(widget_->page(), displayScript).toString(), QStringLiteral("block"));
+    QTRY_VERIFY(!isHidden());
     QCOMPARE(contentSpy.count(), 0);
-    QTRY_VERIFY_WITH_TIMEOUT(keepsRatio(), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(staysInPlace(), 10000);
 }
 
 // preview-polish AC-2: a front matter update that does not change the

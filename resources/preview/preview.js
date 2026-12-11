@@ -84,6 +84,11 @@
     restoreScrollRatio(ratio);
   }
 
+  // The scroll position is deliberately left to the browser's scroll anchoring
+  // (overflow-anchor: auto, the default), which keeps the content the user is
+  // reading in place when the block appears or disappears. Restoring a scroll
+  // ratio here would move that content by the height difference and override
+  // the anchoring.
   function applyFrontmatter(show) {
     var element = article();
     if (!element) {
@@ -94,9 +99,7 @@
       return;
     }
     lastFrontmatter = visible;
-    var ratio = scrollRatio();
     element.classList.toggle(hideFrontmatterClass, !visible);
-    restoreScrollRatio(ratio);
   }
 
   // The id comes from C++ and is looked up with getElementById only, never as

@@ -7,12 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-
-- Switching "Front matter in preview" between "Collapsed" and "Hidden" keeps
-  the scroll position of the preview instead of jumping with the changed
-  document height.
-
 ## [0.2.0] - 2026-12-11
 
 ### Added
