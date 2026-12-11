@@ -11,7 +11,9 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QFileSystemModel>
+#include <QItemSelectionModel>
 #include <QModelIndex>
+#include <QScopedValueRollback>
 #include <QTreeView>
 #include <QVBoxLayout>
 
@@ -53,6 +55,16 @@ ExplorerWidget::ExplorerWidget(QWidget* parent)
             [this](const QModelIndex& index) { activateIndex(index); });
     connect(view_, &QTreeView::activated, this,
             [this](const QModelIndex& index) { activateIndex(index); });
+
+    // A selection the user makes (click, keyboard navigation) outranks a path
+    // that is still waiting for the model. Only our own selection calls keep
+    // it, so a late model update cannot pull the user away from their choice.
+    connect(view_->selectionModel(), &QItemSelectionModel::currentChanged, this,
+            [this](const QModelIndex&, const QModelIndex&) {
+                if (!selectingProgrammatically_) {
+                    pendingPath_.clear();
+                }
+            });
 
     // A path set before the model has loaded its row is selected once the row
     // appears, for example a file that was just created.
@@ -107,6 +119,7 @@ void ExplorerWidget::selectPath(const QString& path)
         return;
     }
     pendingPath_.clear();
+    const QScopedValueRollback selecting(selectingProgrammatically_, true);
     view_->setCurrentIndex(proxyIndex);
     view_->scrollTo(proxyIndex);
 }
@@ -121,6 +134,7 @@ void ExplorerWidget::resolvePendingSelection()
         return;
     }
     pendingPath_.clear();
+    const QScopedValueRollback selecting(selectingProgrammatically_, true);
     view_->setCurrentIndex(proxyIndex);
     view_->scrollTo(proxyIndex);
 }
@@ -145,6 +159,9 @@ void ExplorerWidget::activateIndex(const QModelIndex& proxyIndex)
     if (!proxyIndex.isValid()) {
         return;
     }
+    // Activating an entry is a user choice as well; it drops a pending path
+    // even when the current row does not change (for example on Return).
+    pendingPath_.clear();
     const QModelIndex sourceIndex = proxy_->mapToSource(proxyIndex);
     if (model_->isDir(sourceIndex)) {
         return;
