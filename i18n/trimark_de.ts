@@ -75,6 +75,36 @@
     </message>
 </context>
 <context>
+    <name>trimark::core::FileTrash</name>
+    <message>
+        <location filename="../src/core/FileTrash.cpp" line="42"/>
+        <location filename="../src/core/FileTrash.cpp" line="48"/>
+        <location filename="../src/core/FileTrash.cpp" line="70"/>
+        <source>Not a valid file path.</source>
+        <translation>Kein gültiger Dateipfad.</translation>
+    </message>
+    <message>
+        <location filename="../src/core/FileTrash.cpp" line="56"/>
+        <source>The folder is not available.</source>
+        <translation>Der Ordner ist nicht verfügbar.</translation>
+    </message>
+    <message>
+        <location filename="../src/core/FileTrash.cpp" line="65"/>
+        <source>Only a file can be moved to the trash.</source>
+        <translation>Nur eine Datei kann in den Papierkorb verschoben werden.</translation>
+    </message>
+    <message>
+        <location filename="../src/core/FileTrash.cpp" line="80"/>
+        <source>The file is outside the opened folder.</source>
+        <translation>Die Datei liegt außerhalb des geöffneten Ordners.</translation>
+    </message>
+    <message>
+        <location filename="../src/core/FileTrash.cpp" line="90"/>
+        <source>The file could not be moved to the trash.</source>
+        <translation>Die Datei konnte nicht in den Papierkorb verschoben werden.</translation>
+    </message>
+</context>
+<context>
     <name>trimark::extensions::FrontmatterExtension</name>
     <message>
         <location filename="../src/extensions/FrontmatterExtension.cpp" line="184"/>
@@ -409,6 +439,32 @@ cmark-gfm %3</translation>
         <source>Open Folder</source>
         <translation>Ordner öffnen</translation>
     </message>
+    <message>
+        <location filename="../src/ui/MainWindow.cpp" line="659"/>
+        <source>Move &quot;%1&quot; to the trash?</source>
+        <translation>„%1“ in den Papierkorb verschieben?</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/MainWindow.cpp" line="661"/>
+        <source>Its unsaved changes will be lost.</source>
+        <translation>Die ungespeicherten Änderungen gehen verloren.</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/MainWindow.cpp" line="674"/>
+        <location filename="../src/ui/MainWindow.cpp" line="677"/>
+        <source>Move to Trash</source>
+        <translation>In den Papierkorb verschieben</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/MainWindow.cpp" line="1079"/>
+        <source>The file is being saved or loaded. Try again in a moment.</source>
+        <translation>Die Datei wird gerade gespeichert oder geladen. Bitte in einem Moment erneut versuchen.</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/MainWindow.cpp" line="1128"/>
+        <source>Moved &quot;%1&quot; to the trash.</source>
+        <translation>„%1“ in den Papierkorb verschoben.</translation>
+    </message>
 </context>
 <context>
     <name>trimark::ui::PreferencesDialog</name>
@@ -572,6 +628,11 @@ cmark-gfm %3</translation>
         <location filename="../src/widgets/ExplorerWidget.cpp" line="178"/>
         <source>New Markdown File…</source>
         <translation>Neue Markdown-Datei…</translation>
+    </message>
+    <message>
+        <location filename="../src/widgets/ExplorerWidget.cpp" line="210"/>
+        <source>Move to Trash</source>
+        <translation>In den Papierkorb verschieben</translation>
     </message>
 </context>
 <context>

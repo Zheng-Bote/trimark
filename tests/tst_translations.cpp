@@ -96,6 +96,7 @@ private Q_SLOTS:
     void germanTranslatesAppearanceStrings();
     void germanTranslatesFileCreationStrings();
     void germanTranslatesNewFileAccessStrings();
+    void germanTranslatesFileDeletionStrings();
     void germanLocaleInstallsTheGermanTranslator();
     void unknownLocaleFallsBackToEnglish();
 
@@ -355,6 +356,48 @@ void TestTranslations::germanTranslatesNewFileAccessStrings()
     QCOMPARE(translate(QStringLiteral("trimark::widgets::ExplorerWidget"),
                        QStringLiteral("New Markdown File…")),
              QStringLiteral("Neue Markdown-Datei…"));
+
+    QCoreApplication::removeTranslator(&translator);
+}
+
+// file-deletion AC-5: the context entry, the confirmation, the status messages
+// and the trash refusals are translated into German.
+void TestTranslations::germanTranslatesFileDeletionStrings()
+{
+    QTranslator translator;
+    QVERIFY(translator.load(QStringLiteral(":/i18n/trimark_de.qm")));
+    QVERIFY(QCoreApplication::installTranslator(&translator));
+
+    QCOMPARE(translate(QStringLiteral("trimark::widgets::ExplorerWidget"),
+                       QStringLiteral("Move to Trash")),
+             QStringLiteral("In den Papierkorb verschieben"));
+
+    const QString window = QStringLiteral("trimark::ui::MainWindow");
+    QCOMPARE(translate(window, QStringLiteral("Move to Trash")),
+             QStringLiteral("In den Papierkorb verschieben"));
+    QCOMPARE(translate(window, QStringLiteral("Move \"%1\" to the trash?")),
+             QStringLiteral("„%1“ in den Papierkorb verschieben?"));
+    QCOMPARE(translate(window, QStringLiteral("Its unsaved changes will be lost.")),
+             QStringLiteral("Die ungespeicherten Änderungen gehen verloren."));
+    QCOMPARE(translate(window, QStringLiteral("Moved \"%1\" to the trash.")),
+             QStringLiteral("„%1“ in den Papierkorb verschoben."));
+    QCOMPARE(translate(window,
+                       QStringLiteral("The file is being saved or loaded. Try again in a "
+                                      "moment.")),
+             QStringLiteral("Die Datei wird gerade gespeichert oder geladen. Bitte in einem "
+                            "Moment erneut versuchen."));
+
+    const QString trash = QStringLiteral("trimark::core::FileTrash");
+    QCOMPARE(translate(trash, QStringLiteral("Not a valid file path.")),
+             QStringLiteral("Kein gültiger Dateipfad."));
+    QCOMPARE(translate(trash, QStringLiteral("The folder is not available.")),
+             QStringLiteral("Der Ordner ist nicht verfügbar."));
+    QCOMPARE(translate(trash, QStringLiteral("Only a file can be moved to the trash.")),
+             QStringLiteral("Nur eine Datei kann in den Papierkorb verschoben werden."));
+    QCOMPARE(translate(trash, QStringLiteral("The file is outside the opened folder.")),
+             QStringLiteral("Die Datei liegt außerhalb des geöffneten Ordners."));
+    QCOMPARE(translate(trash, QStringLiteral("The file could not be moved to the trash.")),
+             QStringLiteral("Die Datei konnte nicht in den Papierkorb verschoben werden."));
 
     QCoreApplication::removeTranslator(&translator);
 }
