@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- README: Windows (MSVC) build section (#45) — Release build without tests
+  with the Visual Studio generator (`-DBUILD_TESTING=OFF`,
+  `--config Release`), executable path and Qt runtime deployment with
+  `windeployqt`.
+
 - Linux AppImage (#43): `build_appimage.sh` builds
   `TriMark-<version>-x86_64.AppImage` with linuxdeploy and
   linuxdeploy-plugin-qt (Qt from `QT_ROOT`, default `~/Qt/6.12.0/gcc_64`) and
