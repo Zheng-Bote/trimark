@@ -8,7 +8,7 @@ archive-after:
 
 Reihenfolge der Umsetzung. Jede Task nennt das Akzeptanzkriterium, auf das sie einzahlt.
 
-One issue, one branch `feat/macos-dmg`, one pull request together with ADR 0004 (status `proposed`; the owner accepts it before the merge). The PR passes `ctest` and `sdd gate pre-merge` and is reviewed before the human merges.
+One issue, one branch `feat/macos-dmg`, one pull request together with ADR 0004 (accepted by the owner on 2026-12-11). The PR passes `ctest` and `sdd gate pre-merge` and is reviewed before the human merges.
 
 - [x] AC-1 Script skeleton: options, checks, `--help`, `--dry-run`; test script registered in ctest on APPLE.
 - [x] AC-2 Build, staging, `macdeployqt`, self-containment check (as a testable function).

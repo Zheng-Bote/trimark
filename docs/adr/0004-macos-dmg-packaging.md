@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-11
 supersedes: []
 references: [docs/adr/0002-tech-stack.md, docs/prd/macos-dmg.md, docs/design/macos-dmg.md, constitution.md]

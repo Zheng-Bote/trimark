@@ -3,6 +3,7 @@
   "entries": {
     "docs/adr/0001-sdd-governance.md": "ae8216d5305747abfe48de0cbf14778a74cede534fa5b73411b1bffbbca91769",
     "docs/adr/0002-tech-stack.md": "90bc1e351b92eab3c976b6fccf355cf154011e1749602a7f609a4941e4d7deac",
-    "docs/adr/0003-preview-images-and-svg.md": "a78142d346eae2de7f088436a7dc5bb14b83c80a9b474122c0348575f79d85cb"
+    "docs/adr/0003-preview-images-and-svg.md": "a78142d346eae2de7f088436a7dc5bb14b83c80a9b474122c0348575f79d85cb",
+    "docs/adr/0004-macos-dmg-packaging.md": "442aa323369972af4c1dbf01d32b8c8964a06b2371ccdc2f78c81a6ce9d04a80"
   }
 }
