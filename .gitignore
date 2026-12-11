@@ -1,8 +1,12 @@
 # Build trees
 build/
 build-*/
+build-release-macos/
 cmake-build-*/
 data/
+
+# Release output of tools/package-macos-dmg.sh (ADR 0004)
+dist/
 out/
 .cache/
 

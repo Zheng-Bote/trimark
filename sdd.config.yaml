@@ -28,6 +28,9 @@ tests:
   # Leer = Fallback-Liste aus dem Handbuch (SDD-022), z. B. **/*_test.go, **/*.spec.ts.
   include:
     - "tests/**/tst_*.cpp"
+    # Shell-Tests der Release-Werkzeuge (macos-dmg); jeder Test nennt sein
+    # Kriterium im Kommentar direkt über der Funktion.
+    - "tests/**/test_*.sh"
 
 thresholds:
   # Layer des Projekts als Pfad-Globs, z. B.:
