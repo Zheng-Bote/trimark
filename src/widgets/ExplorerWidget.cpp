@@ -7,6 +7,7 @@
 
 #include "widgets/MarkdownFileFilterProxy.hpp"
 
+#include <QAbstractItemModel>
 #include <QDir>
 #include <QFileInfo>
 #include <QFileSystemModel>
@@ -52,6 +53,15 @@ ExplorerWidget::ExplorerWidget(QWidget* parent)
             [this](const QModelIndex& index) { activateIndex(index); });
     connect(view_, &QTreeView::activated, this,
             [this](const QModelIndex& index) { activateIndex(index); });
+
+    // A path set before the model has loaded its row is selected once the row
+    // appears, for example a file that was just created.
+    connect(model_, &QFileSystemModel::directoryLoaded, this,
+            [this](const QString&) { resolvePendingSelection(); });
+    connect(proxy_, &QAbstractItemModel::rowsInserted, this,
+            [this](const QModelIndex&, int, int) { resolvePendingSelection(); });
+    connect(proxy_, &QAbstractItemModel::modelReset, this,
+            [this] { resolvePendingSelection(); });
 }
 
 ExplorerWidget::~ExplorerWidget() = default;
@@ -63,11 +73,56 @@ void ExplorerWidget::openFolder(const QString& path)
     proxy_->sort(0, Qt::AscendingOrder);
     view_->setRootIndex(proxy_->mapFromSource(sourceRoot));
     activePath_.clear();
+    pendingPath_.clear();
 }
 
 void ExplorerWidget::setActivePath(const QString& path)
 {
     activePath_ = path.isEmpty() ? QString() : QFileInfo(path).absoluteFilePath();
+    if (activePath_.isEmpty()) {
+        pendingPath_.clear();
+        return;
+    }
+    selectPath(activePath_);
+}
+
+QString ExplorerWidget::selectedPath() const
+{
+    const QModelIndex current = view_->currentIndex();
+    if (!current.isValid()) {
+        return {};
+    }
+    const QModelIndex sourceIndex = proxy_->mapToSource(current);
+    if (!sourceIndex.isValid()) {
+        return {};
+    }
+    return model_->filePath(sourceIndex);
+}
+
+void ExplorerWidget::selectPath(const QString& path)
+{
+    const QModelIndex proxyIndex = proxy_->mapFromSource(model_->index(path));
+    if (!proxyIndex.isValid()) {
+        pendingPath_ = path;
+        return;
+    }
+    pendingPath_.clear();
+    view_->setCurrentIndex(proxyIndex);
+    view_->scrollTo(proxyIndex);
+}
+
+void ExplorerWidget::resolvePendingSelection()
+{
+    if (pendingPath_.isEmpty()) {
+        return;
+    }
+    const QModelIndex proxyIndex = proxy_->mapFromSource(model_->index(pendingPath_));
+    if (!proxyIndex.isValid()) {
+        return;
+    }
+    pendingPath_.clear();
+    view_->setCurrentIndex(proxyIndex);
+    view_->scrollTo(proxyIndex);
 }
 
 QTreeView* ExplorerWidget::view() const noexcept

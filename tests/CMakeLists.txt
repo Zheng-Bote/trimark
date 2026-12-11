@@ -88,6 +88,7 @@ trimark_add_extension_test(tst_frontmatter)
 trimark_add_extension_test(tst_outline)
 
 trimark_add_widget_test(tst_markdownfilefilterproxy)
+trimark_add_widget_test(tst_explorerwidget)
 trimark_add_widget_test(tst_sourceeditorwidget)
 trimark_add_widget_test(tst_outlinewidget)
 trimark_add_widget_test(tst_previewschemehandler)
