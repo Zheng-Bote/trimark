@@ -73,8 +73,8 @@ public:
     /**
      * @brief The default pair of @p target, used for missing colours and the hint.
      *
-     * The preview passes the GitHub theme colours, the editor the captured
-     * system palette.
+     * The preview passes the GitHub theme colours, the editor the palette it
+     * inherits.
      */
     void setDefaultColours(core::ColourTarget target, const QColor& background,
                            const QColor& text);

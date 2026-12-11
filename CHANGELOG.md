@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   colours, keeps every derived text colour at 4.5:1 and borders at 1.5:1, paints
   the whole page including the scrollbar scheme and never flashes the theme
   background. The source editor sets background, text, selection and cursor and
-  keeps selection text at 4.5:1; without custom colours it uses the captured
+  keeps selection text at 4.5:1; without custom colours it uses the inherited
   system palette, and a system light/dark switch still reaches it. Changes
   apply immediately without re-rendering and keep the scroll position. The
   dialog warns when the effective pair is below 4.5:1 and still applies it. The
