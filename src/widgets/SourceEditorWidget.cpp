@@ -5,6 +5,8 @@
  */
 #include "widgets/SourceEditorWidget.hpp"
 
+#include "core/SettingsManager.hpp"
+
 #include <QApplication>
 #include <QColor>
 #include <QDragEnterEvent>
@@ -53,6 +55,18 @@ protected:
 [[nodiscard]] bool carriesUrls(const QMimeData* mimeData)
 {
     return mimeData != nullptr && mimeData->hasUrls();
+}
+
+/**
+ * @brief The point size @p font really uses.
+ *
+ * A font defined in pixels (some Linux systems define the fixed font that way)
+ * reports -1 points; QFontInfo resolves it to the size the font is rendered at.
+ */
+[[nodiscard]] int effectivePointSize(const QFont& font)
+{
+    const int points = font.pointSize();
+    return points > 0 ? points : QFontInfo(font).pointSize();
 }
 
 } // namespace
@@ -114,9 +128,12 @@ void SourceEditorWidget::revealLine(int line)
 
 void SourceEditorWidget::setFontSize(int points)
 {
-    const QFont systemFont = QFontDatabase::systemFont(QFontDatabase::FixedFont);
-    const int requested = points > 0 ? points : QFontInfo(systemFont).pointSize();
-    if (requested <= 0 || editor_->font().pointSize() == requested) {
+    const int requested =
+        points > 0
+            ? std::clamp(points, core::SettingsManager::kEditorFontSizeMin,
+                         core::SettingsManager::kEditorFontSizeMax)
+            : effectivePointSize(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    if (requested <= 0 || fontSize() == requested) {
         return;
     }
 
@@ -133,7 +150,7 @@ void SourceEditorWidget::setFontSize(int points)
 
 int SourceEditorWidget::fontSize() const
 {
-    return editor_->font().pointSize();
+    return effectivePointSize(editor_->font());
 }
 
 void SourceEditorWidget::setReadOnly(bool readOnly)

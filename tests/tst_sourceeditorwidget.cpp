@@ -6,6 +6,7 @@
 #include "widgets/SourceEditorWidget.hpp"
 
 #include "core/ColourScheme.hpp"
+#include "core/SettingsManager.hpp"
 
 #include <QApplication>
 #include <QFontDatabase>
@@ -52,6 +53,8 @@ private Q_SLOTS:
     void revealLineClampsAndKeepsTheFocus();
     void fontSizeAppliesAndKeepsCursorAndScroll();
     void fontSizeZeroAppliesThePlatformDefault();
+    void fontSizeClampsToTheConfiguredRange();
+    void fontSizeResolvesPixelBasedFonts();
     void customColoursSetTheEditorPalette();
     void partialEditorColoursKeepTheDefaultForTheOther();
     void resettingEditorColoursRestoresTheDefaultPalette();
@@ -185,6 +188,42 @@ void TestSourceEditorWidget::fontSizeZeroAppliesThePlatformDefault()
 
     widget.setFontSize(0);
     QCOMPARE(widget.fontSize(), platformDefault);
+}
+
+// appearance AC-5: positive sizes stay inside the configured 8-32 pt range.
+void TestSourceEditorWidget::fontSizeClampsToTheConfiguredRange()
+{
+    SourceEditorWidget widget;
+
+    widget.setFontSize(1);
+    QCOMPARE(widget.fontSize(), trimark::core::SettingsManager::kEditorFontSizeMin);
+
+    widget.setFontSize(200);
+    QCOMPARE(widget.fontSize(), trimark::core::SettingsManager::kEditorFontSizeMax);
+
+    widget.setFontSize(trimark::core::SettingsManager::kEditorFontSizeMin - 1);
+    QCOMPARE(widget.fontSize(), trimark::core::SettingsManager::kEditorFontSizeMin);
+}
+
+// appearance AC-5: a font defined in pixels (some Linux systems) reports a
+// positive point size instead of -1, both for the editor and for setFontSize(0).
+void TestSourceEditorWidget::fontSizeResolvesPixelBasedFonts()
+{
+    SourceEditorWidget widget;
+    QFont pixelFont = widget.editor()->font();
+    pixelFont.setPixelSize(20);
+    widget.editor()->setFont(pixelFont);
+    QCOMPARE(widget.editor()->font().pointSize(), -1);
+
+    const int resolved = QFontInfo(widget.editor()->font()).pointSize();
+    QVERIFY(resolved > 0);
+    QCOMPARE(widget.fontSize(), resolved);
+
+    // 0 resolves the platform fixed font the same way and keeps the editor at a
+    // real point size.
+    widget.setFontSize(0);
+    QVERIFY(widget.fontSize() > 0);
+    QVERIFY(widget.editor()->font().pointSize() > 0);
 }
 
 // custom-colours AC-6: background, text, selection and (through
