@@ -356,8 +356,8 @@ cmark-gfm %3</translation>
     </message>
     <message>
         <location filename="../src/ui/MainWindow.cpp" line="1058"/>
-        <source>The name must not contain / \ : * ? &quot; &lt; &gt; | or control characters, and must not be &quot;.&quot; or &quot;..&quot;.</source>
-        <translation>Der Name darf kein / \ : * ? &quot; &lt; &gt; | und keine Steuerzeichen enthalten und nicht &quot;.&quot; oder &quot;..&quot; sein.</translation>
+        <source>The name must not contain / \ : * ? &quot; &lt; &gt; | or control characters, must not be &quot;.&quot; or &quot;..&quot;, and must not be a reserved name such as CON or COM1.</source>
+        <translation>Der Name darf kein / \ : * ? &quot; &lt; &gt; | und keine Steuerzeichen enthalten, nicht &quot;.&quot; oder &quot;..&quot; sein und kein reservierter Name wie CON oder COM1.</translation>
     </message>
     <message>
         <location filename="../src/ui/MainWindow.cpp" line="1061"/>

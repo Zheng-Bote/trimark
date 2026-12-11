@@ -1056,7 +1056,8 @@ QString MainWindow::newFileErrorMessage(core::NewFileError error) const
         return tr("Enter a file name.");
     case core::NewFileError::InvalidName:
         return tr("The name must not contain / \\ : * ? \" < > | or control characters, "
-                  "and must not be \".\" or \"..\".");
+                  "must not be \".\" or \"..\", and must not be a reserved name such as "
+                  "CON or COM1.");
     case core::NewFileError::OutsideRoot:
         return tr("The file would be created outside the opened folder.");
     case core::NewFileError::AlreadyExists:

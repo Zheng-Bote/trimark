@@ -60,6 +60,9 @@ private Q_SLOTS:
     void keepsSpacesAsTyped();
     void rejectsEmptyAndWhitespaceOnlyNames();
     void rejectsDotNames();
+    void rejectsAnEmptyMarkdownStem();
+    void rejectsWindowsReservedDeviceNames();
+    void acceptsNamesThatOnlyLookReserved();
     void rejectsForbiddenCharacters();
     void acceptsASubfolderInsideTheRoot();
     void rejectsPathsOutsideTheRoot();
@@ -139,6 +142,48 @@ void TestFileCreation::rejectsDotNames()
         const auto path = newMarkdownFilePath(root, root, name);
         QVERIFY(!path.has_value());
         QCOMPARE(path.error(), NewFileError::InvalidName);
+    }
+}
+
+// file-creation AC-2: a name that is only a Markdown suffix has no stem and
+// would be a hidden file, so it is refused.
+void TestFileCreation::rejectsAnEmptyMarkdownStem()
+{
+    const QString root = dir_->path();
+    for (const QString& name :
+         {QStringLiteral(".md"), QStringLiteral(".markdown"), QStringLiteral(".MD")}) {
+        const auto path = newMarkdownFilePath(root, root, name);
+        QVERIFY2(!path.has_value(), qPrintable(name));
+        QCOMPARE(path.error(), NewFileError::InvalidName);
+    }
+}
+
+// file-creation AC-2: Windows reserved device names are refused on every
+// platform, with or without a Markdown suffix and regardless of case.
+void TestFileCreation::rejectsWindowsReservedDeviceNames()
+{
+    const QString root = dir_->path();
+    const QStringList names{QStringLiteral("CON"),  QStringLiteral("con"),
+                            QStringLiteral("Nul.md"), QStringLiteral("prn"),
+                            QStringLiteral("AUX.markdown"), QStringLiteral("COM1"),
+                            QStringLiteral("com9.md"), QStringLiteral("LPT1.markdown"),
+                            QStringLiteral("lpt9")};
+    for (const QString& name : names) {
+        const auto path = newMarkdownFilePath(root, root, name);
+        QVERIFY2(!path.has_value(), qPrintable(name));
+        QCOMPARE(path.error(), NewFileError::InvalidName);
+    }
+}
+
+// file-creation AC-2: names that only start like a device name stay valid.
+void TestFileCreation::acceptsNamesThatOnlyLookReserved()
+{
+    const QString root = dir_->path();
+    for (const QString& name : {QStringLiteral("console.md"), QStringLiteral("com10.md"),
+                                QStringLiteral("aux-notes.md")}) {
+        const auto path = newMarkdownFilePath(root, root, name);
+        QVERIFY2(path.has_value(), qPrintable(name));
+        QCOMPARE(*path, canonical(root) + QLatin1Char('/') + name);
     }
 }
 

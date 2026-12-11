@@ -10,10 +10,43 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QSet>
 
 namespace trimark::core {
 
 namespace {
+
+/** @brief Part of @p name before its Markdown suffix, or @p name itself. */
+[[nodiscard]] QString markdownStem(const QString& name)
+{
+    if (name.endsWith(QStringLiteral(".markdown"), Qt::CaseInsensitive)) {
+        return name.chopped(9);
+    }
+    if (name.endsWith(QStringLiteral(".md"), Qt::CaseInsensitive)) {
+        return name.chopped(3);
+    }
+    return name;
+}
+
+/**
+ * @brief True when @p stem is a Windows reserved device name.
+ *
+ * Such a name cannot be created on Windows even with a Markdown suffix, so it
+ * is refused on every platform to keep documentation folders portable.
+ */
+[[nodiscard]] bool isWindowsReservedName(const QString& stem)
+{
+    static const QSet<QString> reserved = [] {
+        QSet<QString> names{QStringLiteral("CON"), QStringLiteral("PRN"),
+                            QStringLiteral("AUX"), QStringLiteral("NUL")};
+        for (int number = 1; number <= 9; ++number) {
+            names.insert(QStringLiteral("COM%1").arg(number));
+            names.insert(QStringLiteral("LPT%1").arg(number));
+        }
+        return names;
+    }();
+    return reserved.contains(stem.toUpper());
+}
 
 /** @brief True when @p name already ends in .md or .markdown. */
 [[nodiscard]] bool hasMarkdownSuffix(const QString& name)
@@ -65,6 +98,12 @@ std::expected<QString, NewFileError> newMarkdownFilePath(const QString& rootFold
         if (isForbiddenCharacter(character)) {
             return std::unexpected(NewFileError::InvalidName);
         }
+    }
+    // An empty stem (".md") and a Windows device name ("con", "Nul.md") are
+    // rejected on every platform so the folder stays usable on Windows.
+    const QString stem = markdownStem(name);
+    if (stem.isEmpty() || isWindowsReservedName(stem)) {
+        return std::unexpected(NewFileError::InvalidName);
     }
 
     const QString fileName = hasMarkdownSuffix(name) ? name : name + QStringLiteral(".md");
