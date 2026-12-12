@@ -14,4 +14,4 @@ One issue, one branch `feat/windows-installer` (after PR #56 is merged, because 
 - [ ] AC-2, AC-3, AC-4 `packaging/windows/trimark.iss.in` from the owner's script; `configure_file`; `tests/tools/test_windows_installer_script.sh` on the generated script.
 - [ ] AC-5 `packaging/windows/CMakeLists.txt` with the `windows-installer` target (Windows only).
 - [ ] AC-6 README, arc42 (agy), CHANGELOG.
-- [ ] Owner on Windows: build the installer, install per user, Explorer "Open with" lists TriMark for `.md`, uninstall removes the entries.
+- [ ] AC-3, AC-4, AC-5 Owner on Windows: build the installer, install per user, Explorer "Open with" lists TriMark for `.md`, uninstall removes the entries.
