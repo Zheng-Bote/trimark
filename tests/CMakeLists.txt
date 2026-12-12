@@ -124,7 +124,8 @@ target_compile_definitions(tst_translations
                            PRIVATE TRIMARK_I18N_DIR="${PROJECT_SOURCE_DIR}/i18n")
 
 # Shell tests of the release tooling (feature macos-dmg). They need neither Qt
-# nor a build, but the tools of tools/package-macos-dmg.sh exist only on macOS.
+# nor a build, but the tools of packaging/macos/package-macos-dmg.sh exist only
+# on macOS.
 if(APPLE)
   add_test(NAME test_package_macos_dmg
            COMMAND /bin/bash
@@ -148,5 +149,20 @@ if(UNIX AND TRIMARK_BASH)
                      "${PROJECT_SOURCE_DIR}/tests/tools/test_open_with_registration.sh")
   endif()
   set_tests_properties(test_open_with_registration
+                       PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+endif()
+
+# Packaging layout and the Windows installer script (feature windows-installer,
+# ADR 0006). The script is generated on every platform; the installer itself is
+# built on Windows only.
+if(TRIMARK_BASH AND NOT WIN32)
+  add_test(NAME test_packaging_layout
+           COMMAND "${TRIMARK_BASH}"
+                   "${PROJECT_SOURCE_DIR}/tests/tools/test_packaging_layout.sh")
+  add_test(NAME test_windows_installer_script
+           COMMAND "${TRIMARK_BASH}"
+                   "${PROJECT_SOURCE_DIR}/tests/tools/test_windows_installer_script.sh"
+                   "${PROJECT_BINARY_DIR}/packaging/trimark.iss" "${PROJECT_VERSION}")
+  set_tests_properties(test_packaging_layout test_windows_installer_script
                        PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
 endif()

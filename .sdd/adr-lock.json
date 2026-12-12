@@ -5,6 +5,7 @@
     "docs/adr/0002-tech-stack.md": "90bc1e351b92eab3c976b6fccf355cf154011e1749602a7f609a4941e4d7deac",
     "docs/adr/0003-preview-images-and-svg.md": "a78142d346eae2de7f088436a7dc5bb14b83c80a9b474122c0348575f79d85cb",
     "docs/adr/0004-macos-dmg-packaging.md": "442aa323369972af4c1dbf01d32b8c8964a06b2371ccdc2f78c81a6ce9d04a80",
-    "docs/adr/0005-open-with-single-instance.md": "e3b76aff577b11f52dca2424e0dfc1601b388270394943c1acf6db071d8f2a54"
+    "docs/adr/0005-open-with-single-instance.md": "e3b76aff577b11f52dca2424e0dfc1601b388270394943c1acf6db071d8f2a54",
+    "docs/adr/0006-packaging-layout-and-windows-installer.md": "1d1e1a9b39e24109d1a03d2a8ee7449494576d844c866178e106bc57d9d622d6"
   }
 }
