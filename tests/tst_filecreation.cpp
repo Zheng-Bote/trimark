@@ -184,7 +184,8 @@ void TestFileCreation::acceptsNamesThatOnlyLookReserved()
 {
     const QString root = dir_->path();
     for (const QString& name : {QStringLiteral("console.md"), QStringLiteral("com10.md"),
-                                QStringLiteral("aux-notes.md"), QStringLiteral("notes.con.md")}) {
+                                QStringLiteral("aux-notes.md"), QStringLiteral("notes.con.md"),
+                                QStringLiteral("notes .md")}) {
         const auto path = newMarkdownFilePath(root, root, name);
         QVERIFY2(path.has_value(), qPrintable(name));
         QCOMPARE(*path, canonical(root) + QLatin1Char('/') + name);

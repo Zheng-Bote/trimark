@@ -3495,7 +3495,6 @@ void TestMainWindow::trashingASymlinkToAnOutsideFileMovesTheLink()
 #endif
 }
 
-
 // trash-symlinks AC-3: on a case-insensitive volume a path that differs from
 // the open document only in case still counts as the open document.
 void TestMainWindow::trashingTheOpenDocumentInAnotherCaseClosesIt()
@@ -3535,7 +3534,6 @@ void TestMainWindow::trashingTheOpenDocumentInAnotherCaseClosesIt()
     QCOMPARE(application_->documentManager().currentPath(), QString());
     QVERIFY(window->sourceEditor()->isReadOnly());
 }
-
 
 // file-deletion AC-4: while a save of the open document runs, the entry does
 // nothing but say so in the status bar.
