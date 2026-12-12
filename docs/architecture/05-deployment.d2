@@ -21,17 +21,17 @@ direction: right
 dev: "Build (CMake ≥ 3.28, C++23)" {
   class: layer
   direction: down
-  src: "Sources + resources\n(app & UI icons, CSS, preview shell,\ntranslations .qm, trimark.desktop)" {class: internal}
+  src: "Sources + resources\n(app & UI icons, CSS, preview shell,\ntranslations .qm, Info.plist.in)" {class: internal}
   fetch: "cmark-gfm 0.29.0.gfm.13\nvia FetchContent" {class: external}
   qtsdk: "Qt 6 (≥ 6.10, dev 6.12)\n(installer / system)" {class: external}
 }
 
-pkg: "Packaging (v0.4.0)" {
+pkg: "Packaging (packaging/<platform>/)" {
   class: layer
   direction: down
-  linux: "Linux AppImage\nbuild_appimage.sh (linuxdeploy +\nWayland/X11 AppRun hook)" {class: internal}
-  win: "Windows 11 (MSVC x64)\nwindeployqt + setup.exe" {class: internal}
-  mac: "macOS: package-macos-dmg.sh\nRelease build + macdeployqt,\nad-hoc signed DMG (+ .sha256)" {class: internal}
+  linux: "Linux AppImage\npackaging/linux/build_appimage.sh\n(linuxdeploy, trimark.desktop,\nWayland/X11 AppRun hook)" {class: internal}
+  win: "Windows 11 (MSVC x64)\nInno Setup installer (windows-installer)\nwindeployqt + packaging/windows/trimark.iss.in\n(Open with registration)" {class: internal}
+  mac: "macOS: packaging/macos/package-macos-dmg.sh\nRelease build + macdeployqt,\nad-hoc signed DMG (+ .sha256)" {class: internal}
 }
 
 machine: "User machine: Linux, macOS or Windows 11" {

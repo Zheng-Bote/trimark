@@ -94,4 +94,7 @@ set(CPACK_PACKAGE_VENDOR "${PROG_ORGANIZATION_NAME}")
 set(CPACK_RESOURCE_FILE_LICENSE "${PROJECT_SOURCE_DIR}/LICENSE")
 include(CPack)
 
+# Windows installer script and target (ADR 0006).
+add_subdirectory(packaging/windows)
+
 message(STATUS "TriMark ${PROJECT_VERSION}: Qt ${Qt6_VERSION}, C++${CMAKE_CXX_STANDARD}")

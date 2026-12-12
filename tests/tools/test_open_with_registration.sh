@@ -13,7 +13,7 @@ set -uo pipefail
 harness_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 readonly harness_dir
 readonly repo_root="${harness_dir}/../.."
-readonly desktop_file="${repo_root}/trimark.desktop"
+readonly desktop_file="${repo_root}/packaging/linux/trimark.desktop"
 readonly bundle_plist="${1:-}"
 
 failures=0

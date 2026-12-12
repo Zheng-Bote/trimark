@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # @file tests/tools/test_package_macos_dmg.sh
-# @brief Tests of tools/package-macos-dmg.sh (feature macos-dmg).
+# @brief Tests of packaging/macos/package-macos-dmg.sh (feature macos-dmg).
 #
 # Covers what can run without Qt and without a build: --help, --dry-run, the
 # option errors, a missing tool, the self-containment check against a fake
@@ -13,12 +13,12 @@ set -uo pipefail
 
 harness_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 readonly harness_dir
-readonly package_script="${harness_dir}/../../tools/package-macos-dmg.sh"
+readonly package_script="${harness_dir}/../../packaging/macos/package-macos-dmg.sh"
 readonly docs_root="${harness_dir}/../.."
 
 # The packaging script defines the functions under test; sourcing it does not
 # run main because BASH_SOURCE and $0 differ.
-# shellcheck source=../../tools/package-macos-dmg.sh
+# shellcheck source=../../packaging/macos/package-macos-dmg.sh
 . "${package_script}"
 # Sourcing sets -e; the harness checks every status itself.
 set +e
@@ -278,8 +278,8 @@ test_documentation()
     for file in README.md docs/arc42.md CHANGELOG.md; do
         [[ -f ${docs_root}/${file} ]] || { printf '%s is missing\n' "${file}" >&2; return 1; }
     done
-    if ! grep -q 'tools/package-macos-dmg.sh' "${docs_root}/README.md"; then
-        printf 'README does not mention tools/package-macos-dmg.sh\n' >&2
+    if ! grep -q 'packaging/macos/package-macos-dmg.sh' "${docs_root}/README.md"; then
+        printf 'README does not mention packaging/macos/package-macos-dmg.sh\n' >&2
         return 1
     fi
     if ! grep -q 'ADR 0004' "${docs_root}/docs/arc42.md"; then

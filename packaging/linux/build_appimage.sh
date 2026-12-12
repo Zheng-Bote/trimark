@@ -3,15 +3,19 @@
 #
 # Baut TriMark als AppImage (Linux x86_64) mit linuxdeploy + linuxdeploy-plugin-qt.
 #
-#   ./build_appimage.sh
+#   packaging/linux/build_appimage.sh   (from any working directory)
+#
+# Ergebnis: TriMark-<version>-x86_64.AppImage im Wurzelverzeichnis des Repos.
 #
 # Qt kommt aus dem Qt-Installer (nie über Conan, ADR 0002). Pfad über QT_ROOT
-# überschreibbar, z. B.:  QT_ROOT=~/Qt/6.12.1/gcc_64 ./build_appimage.sh
+# überschreibbar, z. B.:  QT_ROOT=~/Qt/6.12.1/gcc_64 packaging/linux/build_appimage.sh
 set -euo pipefail
 
 # --- 1. Konfiguration ---
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "$SCRIPT_DIR"
+# packaging/linux/ -> Wurzel des Repos; alle Pfade unten sind relativ dazu.
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+cd "$REPO_ROOT"
 
 QT_ROOT="${QT_ROOT:-$HOME/Qt/6.12.0/gcc_64}"
 if [ ! -x "$QT_ROOT/bin/qmake" ]; then
@@ -56,7 +60,7 @@ cmake -S . -B "$BUILD_DIR" \
 cmake --build "$BUILD_DIR" -j"$(nproc)"
 
 # Installation in das AppDir (simuliert das Root-Dateisystem)
-DESTDIR="$SCRIPT_DIR/$APP_DIR" cmake --install "$BUILD_DIR"
+DESTDIR="$REPO_ROOT/$APP_DIR" cmake --install "$BUILD_DIR"
 
 # --- 4. Icons und Desktop-Datei ins AppDir ---
 echo "Deploying icons and desktop file..."
@@ -70,7 +74,7 @@ mkdir -p "$APP_DIR/usr/share/icons/hicolor/scalable/apps"
 cp "$ICON_SRC/${APP_ID}.svg" "$APP_DIR/usr/share/icons/hicolor/scalable/apps/${APP_ID}.svg"
 
 mkdir -p "$APP_DIR/usr/share/applications"
-cp "${APP_ID}.desktop" "$APP_DIR/usr/share/applications/"
+cp "$SCRIPT_DIR/${APP_ID}.desktop" "$APP_DIR/usr/share/applications/"
 
 # --- 5. AppImage erstellen ---
 echo "Generating AppImage..."

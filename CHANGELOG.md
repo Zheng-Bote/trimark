@@ -37,6 +37,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   New tests: `tst_updateinfo`, `tst_updatechecker`,
   `tests/tools/test_update_check_docs.sh`, plus new cases in
   `tst_settingsmanager`, `tst_preferencesdialog` and `tst_translations`.
+- Windows installer (`windows-installer`, ADR 0006): `packaging/windows/trimark.iss.in`
+  and `packaging/windows/CMakeLists.txt` generate `<build>/packaging/trimark.iss`
+  from CMake with the project version, application name ("TriMark Markdown
+  Viewer and Editor"), publisher, URL, staging directory and source-tree paths
+  for `LICENSE`, `resources/app-icon/trimark.ico` and
+  `resources/licenses/THIRD_PARTY_NOTICES.md`, keeping the existing `AppId` so
+  newer installers update earlier installations in place. On Windows,
+  `cmake --build <build> --config Release --target windows-installer` runs
+  `packaging/windows/BuildInstaller.cmake`, which builds from the `Release`
+  configuration only and stops with a message for any other configuration, a
+  missing `windeployqt` (`CMAKE_PREFIX_PATH` or `-DTRIMARK_WINDEPLOYQT=<path>`),
+  or a missing Inno Setup 6.3 or later `ISCC.exe` (needed for `x64compatible`;
+  auto-detected or passed via `-DTRIMARK_ISCC=<path>`, naming the generated
+  `.iss`); otherwise it installs `TriMark.exe` into `<build>/installer-stage/bin`,
+  runs `windeployqt --release` and compiles
+  `<build>/dist/TriMark-<version>-windows-x64-setup.exe`. The installer defaults to a
+  per-user install (all-users selectable), offers English and German, creates a
+  Start-menu entry and an optional desktop icon, installs `LICENSE` and
+  `THIRD_PARTY_NOTICES.md`, and registers "Open with" for `.md`, `.markdown` and
+  `.mdown` (ProgID `TriMark.Markdown`, `OpenWithProgids`,
+  `Applications\TriMark.exe\SupportedTypes`, `ChangesAssociations=yes`) under
+  `HKA` (`HKCU` per user or `HKLM` for all users), never setting TriMark as the
+  default application and removing every entry on uninstall. New tests:
+  `tests/tools/test_windows_installer_script.sh` and
+  `tests/tools/test_packaging_layout.sh`.
 - Open with TriMark (`open-with`, ADR 0005): Markdown files can now be opened
   with TriMark from the file manager and the command line (`TriMark <file>…`,
   ignoring options starting with `-` and resolving relative paths against the
@@ -77,6 +102,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   script. New tests: `tst_openrequest`, `tst_singleinstance`,
   `tests/tools/test_open_with_registration.sh` (`test_open_with_registration`),
   plus new cases in `tst_mainwindow` and `tst_translations`.
+
+### Changed
+
+- Packaging layout (`windows-installer`, ADR 0006): all release packaging
+  tooling now lives under `packaging/<platform>/` —
+  `packaging/linux/build_appimage.sh` and `packaging/linux/trimark.desktop`,
+  `packaging/macos/package-macos-dmg.sh`, and `packaging/windows/`
+  (`trimark.iss.in`, `CMakeLists.txt`, `BuildInstaller.cmake`). `tools/` keeps developer tools only
+  (`tools/render-app-icon.sh`). Both shell scripts derive the repository root
+  from their own location and work from any working directory.
+
+### Fixed
+
+- "Move to Trash" judges a symlink by its own location: trashing a link to the
+  open document moves only the link and keeps the document and its unsaved
+  changes; a link to a file outside the opened folder is moved instead of being
+  silently ignored (#57).
+- "New Markdown File" rejects names that Windows treats as a device name before
+  a further dot or trailing spaces, such as `COM1.txt.md` or `CON .md` (#57).
 
 ## [0.4.0] - 2026-12-12
 

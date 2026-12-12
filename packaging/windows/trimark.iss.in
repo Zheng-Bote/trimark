@@ -1,0 +1,89 @@
+; SPDX-License-Identifier: Apache-2.0
+;
+; @file packaging/windows/trimark.iss.in
+; @brief Inno Setup script of the TriMark Windows installer (ADR 0006);
+;        needs Inno Setup 6.3 or later (x64compatible).
+;
+; This is a template: CMake replaces the placeholders and writes
+; <build>/packaging/trimark.iss; build it with
+;   cmake --build <build> --config Release --target windows-installer
+; Nothing in here may name a machine-specific path or a fixed version.
+
+#define AppName "@TRIMARK_INSTALLER_APP_NAME@"
+#define ProgName "@PROJECT_NAME@"
+#define AppVersion "@PROJECT_VERSION@"
+#define AppPublisher "@TRIMARK_INSTALLER_PUBLISHER@"
+#define AppURL "@TRIMARK_INSTALLER_URL@"
+#define AppExeName "@PROJECT_NAME@.exe"
+#define ProgId "TriMark.Markdown"
+#define StageDir "@TRIMARK_INSTALLER_STAGE_DIR_NATIVE@"
+#define SourceDir "@TRIMARK_INSTALLER_SOURCE_DIR_NATIVE@"
+#define OutputDir "@TRIMARK_INSTALLER_OUTPUT_DIR_NATIVE@"
+
+[Setup]
+; The AppId identifies TriMark to Windows: never change it, or a new installer
+; no longer updates an existing installation.
+AppId={{AE85B325-792A-42DB-A0B8-EDF06262A1B1}
+AppName={#AppName}
+AppVersion={#AppVersion}
+AppVerName={#AppName} {#AppVersion}
+AppPublisher={#AppPublisher}
+AppPublisherURL={#AppURL}
+AppSupportURL={#AppURL}/issues
+AppUpdatesURL={#AppURL}/releases
+VersionInfoVersion={#AppVersion}
+DefaultDirName={autopf}\{#ProgName}
+DisableProgramGroupPage=yes
+; x64 and Windows 11 on Arm (x64 emulation); 64-bit Program Files and registry.
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+; Per-user installation by default; the dialog offers an installation for all users.
+PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=dialog
+LicenseFile={#SourceDir}\LICENSE
+SetupIconFile={#SourceDir}\resources\app-icon\trimark.ico
+UninstallDisplayIcon={app}\{#AppExeName}
+OutputDir={#OutputDir}
+OutputBaseFilename={#ProgName}-{#AppVersion}-windows-x64-setup
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+; Explorer reloads the "Open with" lists after install and uninstall.
+ChangesAssociations=yes
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "german"; MessagesFile: "compiler:Languages\German.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+
+[Files]
+; The staging folder holds TriMark.exe and everything windeployqt added.
+Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceDir}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\resources\licenses\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+; TriMark.exe carries the application icon (resources/app-icon/trimark.rc).
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExeName}"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon
+
+[Registry]
+; "Open with" only (ADR 0005, ADR 0006): TriMark is offered for Markdown files
+; but never becomes the default; the (Default) value of an extension key is
+; never written. HKA is HKCU for a per-user and HKLM for an all-users install.
+Root: HKA; Subkey: "Software\Classes\{#ProgId}"; ValueType: string; ValueName: ""; ValueData: "Markdown document"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\{#ProgId}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExeName},0"
+Root: HKA; Subkey: "Software\Classes\{#ProgId}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\.md\OpenWithProgids"; ValueType: none; ValueName: "{#ProgId}"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.markdown\OpenWithProgids"; ValueType: none; ValueName: "{#ProgId}"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.mdown\OpenWithProgids"; ValueType: none; ValueName: "{#ProgId}"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\Applications\{#AppExeName}"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "{#AppName}"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Applications\{#AppExeName}\SupportedTypes"; ValueType: none; ValueName: ".md"
+Root: HKA; Subkey: "Software\Classes\Applications\{#AppExeName}\SupportedTypes"; ValueType: none; ValueName: ".markdown"
+Root: HKA; Subkey: "Software\Classes\Applications\{#AppExeName}\SupportedTypes"; ValueType: none; ValueName: ".mdown"
+Root: HKA; Subkey: "Software\Classes\Applications\{#AppExeName}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}"" ""%1"""
+
+[Run]
+Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(AppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
