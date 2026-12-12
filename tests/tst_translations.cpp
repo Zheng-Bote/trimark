@@ -97,6 +97,7 @@ private Q_SLOTS:
     void germanTranslatesFileCreationStrings();
     void germanTranslatesNewFileAccessStrings();
     void germanTranslatesFileDeletionStrings();
+    void germanTranslatesOpenWithStrings();
     void germanLocaleInstallsTheGermanTranslator();
     void unknownLocaleFallsBackToEnglish();
 
@@ -432,6 +433,21 @@ void TestTranslations::unknownLocaleFallsBackToEnglish()
     QVERIFY(!application.installTranslators(QLocale(QStringLiteral("zz_ZZ"))));
     QCOMPARE(translate(QStringLiteral("trimark::ui::MainWindow"), QStringLiteral("&Reload")),
              QStringLiteral("&Reload"));
+}
+
+// open-with AC-7: the message for a file that cannot be opened from outside is
+// translated into German.
+void TestTranslations::germanTranslatesOpenWithStrings()
+{
+    QTranslator translator;
+    QVERIFY(translator.load(QStringLiteral(":/i18n/trimark_de.qm")));
+    QVERIFY(QCoreApplication::installTranslator(&translator));
+
+    QCOMPARE(translate(QStringLiteral("trimark::ui::MainWindow"),
+                       QStringLiteral("Cannot open \"%1\": not an existing Markdown file.")),
+             QStringLiteral("„%1“ kann nicht geöffnet werden: keine vorhandene Markdown-Datei."));
+
+    QCoreApplication::removeTranslator(&translator);
 }
 
 int main(int argc, char* argv[])
