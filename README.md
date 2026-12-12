@@ -126,10 +126,16 @@ Pre-built binaries for **v0.4.0** are available on the
 ## Open with TriMark
 
 TriMark accepts Markdown file paths on the command line and from the system file
-manager. Only one TriMark instance runs per user: if TriMark is already open, a
-second start hands the file over to the running window and brings it to the
-front (saving any pending edits of the current document first, and switching the
-folder root when the file lies outside it).
+manager. TriMark reuses a running instance per user over a local channel (a
+socket in the user's runtime directory on Linux — usually `/run/user/<uid>`,
+mode `0700`, never `/tmp` — the per-user `$TMPDIR` on macOS, or a named pipe on
+Windows): if TriMark is already open, a second start hands the file over to the
+running window and brings it to the front (saving any pending edits of the
+current document first, and switching the folder root when the file lies outside
+it). If a request cannot be forwarded (for example a path containing a newline
+or NUL byte, or a request larger than 64 KiB), or if simultaneous starts race
+and the live instance keeps the channel, the new process opens the file itself
+instead of exiting.
 
 - **macOS (Finder):** right-click a Markdown file (`.md`, `.markdown`, `.mdown`)
   → **Open With** → **TriMark** (or drop it onto the Dock icon). TriMark is
@@ -326,7 +332,7 @@ src/core/          documents, rendering, outline, layout, settings, theme, colou
 src/extensions/    built-in extensions: GitHub Markdown CSS assets, YAML front matter block
 src/widgets/       Explorer (Files/Contents), Preview and Source panels
 src/ui/            main window, layout, appearance, menus, dialogs and icon provider
-src/app/           composition root (Application)
+src/app/           composition root (Application, OpenRequest, SingleInstance)
 resources/         preview shell, script and stylesheet, vendored/page CSS, toolbar & app icons, third-party notices
 i18n/              translations (German and English)
 tools/             packaging & generator scripts (macOS DMG packager, application icon renderer)
