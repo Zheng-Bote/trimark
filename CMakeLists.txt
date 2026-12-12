@@ -13,7 +13,7 @@ cmake_minimum_required(VERSION 3.28)
 
 project(
   TriMark
-  VERSION 0.4.0
+  VERSION 0.5.0
   DESCRIPTION "Markdown reader and editor: Explorer | Preview | Source"
   HOMEPAGE_URL "https://github.com/Zheng-Bote/trimark"
   LANGUAGES C CXX) # C: cmark-gfm is written in C

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-12
+
 ### Added
 
 - Update check (`update-check`, ADR 0007): after start TriMark asynchronously
@@ -112,6 +114,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`trimark.iss.in`, `CMakeLists.txt`, `BuildInstaller.cmake`). `tools/` keeps developer tools only
   (`tools/render-app-icon.sh`). Both shell scripts derive the repository root
   from their own location and work from any working directory.
+- Release preparation: the features `open-with`, `trash-symlinks`,
+  `windows-installer` and `update-check` are archived under `docs/archive/`
+  (released in 0.5.0, archived with `release: 0.5.0`).
 
 ### Fixed
 
