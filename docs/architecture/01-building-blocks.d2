@@ -20,7 +20,9 @@ direction: down
 
 app: "app (trimark_app)" {
   class: layer
-  Application: "Application\nwires objects, translators,\nsession restore" {class: internal}
+  grid-columns: 2
+  Application: "Application\nwires objects, translators,\nsession restore, QFileOpenEvent" {class: internal}
+  SingleInstance: "SingleInstance, OpenRequest\nper-user local socket (Qt6::Network),\nCLI paths & trimark-open/1" {class: internal}
 }
 
 ui: "ui (trimark_ui)" {

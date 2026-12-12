@@ -9,6 +9,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Open with TriMark (`open-with`, ADR 0005): Markdown files can now be opened
+  with TriMark from the file manager and the command line (`TriMark <file>…`,
+  ignoring options starting with `-` and resolving relative paths against the
+  working directory) as well as via `QFileOpenEvent` on macOS (Finder "Open
+  With" and Dock drops, both at launch and while running). On Linux and Windows
+  a single running instance per user is maintained over a local socket
+  (`QLocalServer`/`QLocalSocket`, adding `Qt6::Network` privately to
+  `trimark_app` only): a second start forwards its paths in a `trimark-open/1`
+  UTF-8 message (max 64 KiB; 2 s per-connection timeout on the receiver;
+  per-user hashed server name and `QLocalServer::UserAccessOption`; stale socket
+  removed and retried once) and exits with code 0 without showing a window,
+  while an empty path list only raises and activates the running window. Every
+  received path is treated as untrusted input and validated with
+  `MainWindow::canOpenExternally` (shared with drag and drop: absolute, not
+  lexically rejected by `PathGuard`, existing regular Markdown file); the first
+  valid file opens via the existing save-before-switch flow (including the
+  save-failure dialog where Cancel keeps the current document and root) and
+  switches the folder root when the file lies outside it, while invalid paths
+  before it show a translated status-bar message naming the first rejected path.
+  TriMark registers only as a candidate ("Open with", never changing the default
+  association): macOS adds `resources/macos/Info.plist.in` (keeping Qt's default
+  bundle keys plus `CFBundleDocumentTypes` for `net.daringfireball.markdown`
+  with role `Editor` and rank `Alternate` and `UTImportedTypeDeclarations` for
+  `md`, `markdown`, `mdown`), Linux updates `trimark.desktop` with
+  `Exec=TriMark %F` and `MimeType=text/markdown;text/x-markdown;`, and Windows
+  installer registry entries (`OpenWithProgids` /
+  `Applications\TriMark.exe\SupportedTypes`) follow later with the installer
+  script. New tests: `tst_openrequest`, `tst_singleinstance`,
+  `tests/tools/test_open_with_registration.sh` (`test_open_with_registration`),
+  plus new cases in `tst_mainwindow` and `tst_translations`.
+
 - macOS DMG (`macos-dmg`, ADR 0004): `tools/package-macos-dmg.sh` builds
   TriMark in Release from the current checkout (tests off; `--build-dir` and
   `--skip-build` choose or reuse the build tree), stages the bundle in a
