@@ -41,14 +41,14 @@ text with atomic auto-save, and see a live, sandboxed GitHub-Flavored Markdown
 
 ## Downloads
 
-Pre-built binaries for **v0.4.0** are available on the
+Pre-built binaries for **v0.5.0** are available on the
 [GitHub Releases](https://github.com/Zheng-Bote/trimark/releases/latest) page:
 
 | Platform | Artifact | Notes |
 |---|---|---|
-| **Windows 11** (`x64`) | `TriMark.Markdown.Viewer.and.Editor_x86_amd64_v0.4.0_setup.exe` | Self-contained installer (from the next release: `TriMark-<version>-windows-x64-setup.exe`); or [build with MSVC](#windows-msvc) |
-| **Linux** (`x86_64`) | `TriMark-0.4.0-x86_64.AppImage` | `chmod +x` and run; native Wayland + X11/XWayland fallback; or [build AppImage](#linux-appimage) |
-| **macOS** (`arm64` / `x86_64`) | `TriMark-0.4.0-macos-<arch>.dmg` (+ `.sha256`) | Self-contained, ad-hoc signed DMG (see [Gatekeeper note](#macos-release-dmg)); or [build DMG](#macos-release-dmg) |
+| **Windows 11** (`x64`) | `TriMark-0.5.0-windows-x64-setup.exe` | Self-contained Inno Setup installer (`windows-installer` target, ADR 0006); or [build with MSVC](#windows-msvc) |
+| **Linux** (`x86_64`) | `TriMark-0.5.0-x86_64.AppImage` | `chmod +x` and run; native Wayland + X11/XWayland fallback; or [build AppImage](#linux-appimage) |
+| **macOS** (`arm64` / `x86_64`) | `TriMark-0.5.0-macos-<arch>.dmg` (+ `.sha256`) | Self-contained, ad-hoc signed DMG (see [Gatekeeper note](#macos-release-dmg)); or [build DMG](#macos-release-dmg) |
 
 ## Features
 

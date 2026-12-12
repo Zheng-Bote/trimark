@@ -2,7 +2,7 @@
 
 Index of the diagrams of TriMark. The explanations are in the arc42 documentation [`docs/arc42.md`](../arc42.md); this page only lists the diagrams, their sources and how to render them.
 
-Stand: 2026-12-12, release 0.4.0.
+Stand: 2026-12-12, release 0.5.0.
 
 | No. | Diagram | Focus | arc42 section | SVG |
 |---|---|---|---|---|

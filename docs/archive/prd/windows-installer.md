@@ -1,6 +1,6 @@
 ---
 feature: windows-installer
-status: draft
+status: archived
 archive-after:
 touches:
   - packaging/**
@@ -16,6 +16,7 @@ touches:
   - CHANGELOG.md
   - docs/arc42.md
   - docs/architecture/**
+release: 0.5.0
 ---
 
 # PRD — Packaging layout and the Windows installer (`windows-installer`)

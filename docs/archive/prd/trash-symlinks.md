@@ -1,6 +1,6 @@
 ---
 feature: trash-symlinks
-status: draft
+status: archived
 archive-after:
 touches:
   - src/ui/MainWindow.cpp
@@ -9,6 +9,7 @@ touches:
   - tests/tst_filecreation.cpp
   - docs/archive/**
   - CHANGELOG.md
+release: 0.5.0
 ---
 
 # PRD — Trash judges a symlink by its own location (`trash-symlinks`)

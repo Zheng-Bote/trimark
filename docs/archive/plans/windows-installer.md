@@ -1,7 +1,8 @@
 ---
 feature: windows-installer
-status: draft
+status: archived
 archive-after:
+release: 0.5.0
 ---
 
 # Plan — Packaging layout and the Windows installer (`windows-installer`)
@@ -14,4 +15,4 @@ One issue, one branch `feat/windows-installer` (after PR #56 is merged, because 
 - [x] AC-2, AC-3, AC-4 `packaging/windows/trimark.iss.in` from the owner's script; `configure_file`; `tests/tools/test_windows_installer_script.sh` on the generated script.
 - [x] AC-5 `packaging/windows/CMakeLists.txt` with the `windows-installer` target (Windows only).
 - [x] AC-6 README, arc42 (agy), CHANGELOG.
-- [ ] AC-3, AC-4, AC-5 Owner on Windows: build the installer, install per user, Explorer "Open with" lists TriMark for `.md`, uninstall removes the entries.
+- [x] AC-3, AC-4, AC-5 Owner on Windows: build the installer, install per user, Explorer "Open with" lists TriMark for `.md`, uninstall removes the entries. (owner, 2026-12-12: installer build with CMake and installation on Windows OK)
