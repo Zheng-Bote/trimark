@@ -10,4 +10,4 @@ Branch `fix/trash-symlinks`, issue #57, PR #58. Code and tests by the architect,
 
 - [x] AC-1, AC-2, AC-3 `MainWindow`: `entryPath`, `sameEntry`, `entryInsideRoot`; tests in `tst_mainwindow`.
 - [x] AC-4 `isWindowsReservedName` on the first dot section; tests in `tst_filecreation`.
-- [ ] AC-1, AC-2, AC-3, AC-4 CHANGELOG entry under [Unreleased].
+- [x] AC-1, AC-2, AC-3, AC-4 CHANGELOG entry under [Unreleased].
