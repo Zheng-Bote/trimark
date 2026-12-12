@@ -41,6 +41,7 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
+#include <QFileOpenEvent>
 #include <QIcon>
 #include <QImage>
 #include <QLabel>
@@ -197,6 +198,14 @@ private Q_SLOTS:
     void dropsOpenOneMarkdownFileAndSwitchRoot();
     void dropsRefuseFoldersMultipleAndOtherFiles();
     void dropsAreForwardedByEditorAndPreview();
+    void externalFileOutsideRootSwitchesRootAndSelects();
+    void externalFileInsideRootKeepsRoot();
+    void externalFilesOpenTheFirstMarkdownFile();
+    void externalFilesRejectInvalidPaths();
+    void externalFileSavesPendingEditsFirst();
+    void externalFileFailedSaveCancelKeepsDocumentAndRoot();
+    void fileOpenEventOpensTheFile();
+    void openFilesBringsTheWindowToFront();
     void saveAsAppendsSuffixAndSwitchesRoot();
     void onlyOneConflictDialogAtATime();
 
@@ -1818,6 +1827,188 @@ void TestMainWindow::dropsRefuseFoldersMultipleAndOtherFiles()
     QCOMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
     QCOMPARE(QFileInfo(window->rootPath()).absoluteFilePath(),
              QFileInfo(dir_->path()).absoluteFilePath());
+}
+
+// open-with AC-1: a file from outside the root makes its folder the root, is
+// loaded into the editor and selected in the Explorer.
+void TestMainWindow::externalFileOutsideRootSwitchesRootAndSelects()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+
+    QTemporaryDir outside;
+    QVERIFY(outside.isValid());
+    const QString external = outside.path() + QStringLiteral("/external.md");
+    QVERIFY(trimark::test::writeFile(external, QByteArray("# External\n")));
+
+    window->openExternalFiles({external});
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# External\n"));
+    QCOMPARE(QFileInfo(window->rootPath()).canonicalFilePath(),
+             QFileInfo(outside.path()).canonicalFilePath());
+    QCOMPARE(QFileInfo(application_->documentManager().currentPath()).canonicalFilePath(),
+             QFileInfo(external).canonicalFilePath());
+    QTRY_COMPARE_WITH_TIMEOUT(QFileInfo(window->explorer()->selectedPath()).canonicalFilePath(),
+                              QFileInfo(external).canonicalFilePath(), 10000);
+}
+
+// open-with AC-1: a file inside the current root opens without changing the root.
+void TestMainWindow::externalFileInsideRootKeepsRoot()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    const QString nested = dir_->path() + QStringLiteral("/chapter/nested.md");
+    QVERIFY(trimark::test::writeFile(nested, QByteArray("# Nested\n")));
+
+    window->openExternalFiles({nested});
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Nested\n"));
+    QCOMPARE(QFileInfo(window->rootPath()).canonicalFilePath(),
+             QFileInfo(dir_->path()).canonicalFilePath());
+}
+
+// open-with AC-1: of several paths the first Markdown file opens; a rejected
+// path before it is named in the status bar.
+void TestMainWindow::externalFilesOpenTheFirstMarkdownFile()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    const QString text = dir_->path() + QStringLiteral("/ignore.txt");
+
+    window->openExternalFiles({text, dir_->path() + QStringLiteral("/a.md"),
+                               dir_->path() + QStringLiteral("/b.md")});
+    QVERIFY(window->statusBar()->currentMessage().contains(text));
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# A\n"));
+}
+
+// open-with AC-1, AC-5: missing, non-Markdown, relative and lexically rejected
+// paths open nothing, keep the document and name the first rejected path.
+void TestMainWindow::externalFilesRejectInvalidPaths()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    window->openFile(markdown_);
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+
+    const QString missing = dir_->path() + QStringLiteral("/missing.md");
+    window->openExternalFiles({missing, QStringLiteral("a.md"), dir_->path(),
+                               dir_->path() + QStringLiteral("/ignore.txt"),
+                               QStringLiteral("//server/share/remote.md")});
+    QVERIFY(window->statusBar()->currentMessage().contains(missing));
+    window->openExternalFiles({});
+    drainEvents(100);
+
+    QCOMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+    QCOMPARE(QFileInfo(window->rootPath()).canonicalFilePath(),
+             QFileInfo(dir_->path()).canonicalFilePath());
+    QVERIFY(!trimark::ui::MainWindow::canOpenExternally(QStringLiteral("a.md")));
+    QVERIFY(!trimark::ui::MainWindow::canOpenExternally(QStringLiteral("//server/share/remote.md")));
+    QVERIFY(!trimark::ui::MainWindow::canOpenExternally(dir_->path()));
+    QVERIFY(trimark::ui::MainWindow::canOpenExternally(markdown_));
+}
+
+// open-with AC-4: pending edits are saved before the external file opens,
+// exactly as for a switch in the Explorer.
+void TestMainWindow::externalFileSavesPendingEditsFirst()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    window->openFile(markdown_);
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+    makeDirty(QStringLiteral("kept"));
+    const QString edited = window->sourceEditor()->text();
+
+    QTemporaryDir outside;
+    QVERIFY(outside.isValid());
+    const QString external = outside.path() + QStringLiteral("/external.md");
+    QVERIFY(trimark::test::writeFile(external, QByteArray("# External\n")));
+
+    window->openExternalFiles({external});
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# External\n"));
+    QCOMPARE(readBytes(markdown_), edited.toUtf8());
+}
+
+// open-with AC-4: when saving before the switch fails, "Cancel" keeps the
+// document, its edits and the root; "Discard changes" opens the external file.
+void TestMainWindow::externalFileFailedSaveCancelKeepsDocumentAndRoot()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    window->openFile(markdown_);
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+    makeDirty(QStringLiteral("held"));
+    const QString edited = window->sourceEditor()->text();
+
+    // An external change puts the document into conflict, so the save before
+    // the switch fails.
+    int conflictCalls = 0;
+    window->setConflictHandler([&conflictCalls] {
+        ++conflictCalls;
+        return trimark::ui::MainWindow::ConflictChoice::Cancel;
+    });
+    QVERIFY(trimark::test::writeFile(markdown_, QByteArray("external\n")));
+    QTRY_COMPARE_WITH_TIMEOUT(conflictCalls, 1, 10000);
+
+    QTemporaryDir outside;
+    QVERIFY(outside.isValid());
+    const QString external = outside.path() + QStringLiteral("/external.md");
+    QVERIFY(trimark::test::writeFile(external, QByteArray("# External\n")));
+
+    int failureCalls = 0;
+    window->setSaveFailureHandler([&failureCalls] {
+        ++failureCalls;
+        return trimark::ui::MainWindow::SaveFailureChoice::Cancel;
+    });
+    window->openExternalFiles({external});
+    QTRY_COMPARE(failureCalls, 1);
+    QCOMPARE(window->sourceEditor()->text(), edited);
+    QCOMPARE(QFileInfo(window->rootPath()).canonicalFilePath(),
+             QFileInfo(dir_->path()).canonicalFilePath());
+
+    window->setSaveFailureHandler([&failureCalls] {
+        ++failureCalls;
+        return trimark::ui::MainWindow::SaveFailureChoice::Discard;
+    });
+    window->openExternalFiles({external});
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# External\n"));
+    QCOMPARE(QFileInfo(window->rootPath()).canonicalFilePath(),
+             QFileInfo(outside.path()).canonicalFilePath());
+    QCOMPARE(readBytes(markdown_), QByteArray("external\n"));
+}
+
+// open-with AC-2: a QFileOpenEvent sent to the application (macOS Finder,
+// Dock) opens a Markdown file and ignores anything else.
+void TestMainWindow::fileOpenEventOpensTheFile()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+
+    QFileOpenEvent textEvent(dir_->path() + QStringLiteral("/ignore.txt"));
+    QVERIFY(QCoreApplication::sendEvent(QCoreApplication::instance(), &textEvent));
+    drainEvents(50);
+    QVERIFY(application_->documentManager().currentPath().isEmpty());
+
+    QFileOpenEvent event(dir_->path() + QStringLiteral("/b.md"));
+    QVERIFY(QCoreApplication::sendEvent(QCoreApplication::instance(), &event));
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# B\n"));
+}
+
+// open-with AC-3: a request from another start brings the window to the front,
+// also from the minimized state, and opens the file.
+void TestMainWindow::openFilesBringsTheWindowToFront()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    window->showMinimized();
+    QTRY_VERIFY(window->isMinimized());
+
+    application_->openFiles({dir_->path() + QStringLiteral("/a.md")});
+    QTRY_VERIFY(!window->isMinimized());
+    QVERIFY(window->isVisible());
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# A\n"));
+
+    window->showMinimized();
+    QTRY_VERIFY(window->isMinimized());
+    application_->openFiles({});
+    QTRY_VERIFY(!window->isMinimized());
 }
 
 // mvp-reader-4-persistence AC-3: the source editor refuses URL drops and

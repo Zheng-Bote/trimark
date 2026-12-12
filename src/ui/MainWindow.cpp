@@ -11,6 +11,7 @@
 #include "core/DocumentManager.hpp"
 #include "core/FileCreation.hpp"
 #include "core/FileTrash.hpp"
+#include "core/PathGuard.hpp"
 #include "core/RenderScheduler.hpp"
 #include "core/SettingsManager.hpp"
 #include "core/ThemeManager.hpp"
@@ -1006,12 +1007,55 @@ void MainWindow::dropUrls(const QList<QUrl>& urls)
         statusBar()->showMessage(tr("Only a local Markdown file can be opened."), 5000);
         return;
     }
-    const QFileInfo info(url.toLocalFile());
-    if (!info.exists() || !info.isFile() || !hasMarkdownSuffix(info.fileName())) {
+    const QString path = QFileInfo(url.toLocalFile()).absoluteFilePath();
+    if (!canOpenExternally(path)) {
         statusBar()->showMessage(tr("Only a local Markdown file can be opened."), 5000);
         return;
     }
-    requestOpenFile(info.absoluteFilePath(), true);
+    requestOpenFile(path, true);
+}
+
+bool MainWindow::canOpenExternally(const QString& path)
+{
+    if (path.isEmpty() || !QDir::isAbsolutePath(path)
+        || core::PathGuard::isLexicallyRejected(path)) {
+        return false;
+    }
+    const QFileInfo info(path);
+    return info.exists() && info.isFile() && hasMarkdownSuffix(info.fileName());
+}
+
+void MainWindow::openExternalFiles(const QStringList& paths)
+{
+    QString accepted;
+    QString firstRejected;
+    for (const QString& path : paths) {
+        if (canOpenExternally(path)) {
+            accepted = QFileInfo(path).absoluteFilePath();
+            break;
+        }
+        if (firstRejected.isEmpty()) {
+            firstRejected = path;
+        }
+    }
+    if (!firstRejected.isEmpty()) {
+        statusBar()->showMessage(
+            tr("Cannot open \"%1\": not an existing Markdown file.").arg(firstRejected), 5000);
+    }
+    if (!accepted.isEmpty()) {
+        requestOpenFile(accepted, true);
+    }
+}
+
+void MainWindow::bringToFront()
+{
+    if (isMinimized()) {
+        showNormal();
+    } else if (!isVisible()) {
+        show();
+    }
+    raise();
+    activateWindow();
 }
 
 void MainWindow::openFolder(const QString& path)

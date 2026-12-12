@@ -13,9 +13,11 @@
 
 #include <QLocale>
 #include <QObject>
+#include <QStringList>
 
 #include <memory>
 
+class QEvent;
 class QSettings;
 class QTranslator;
 
@@ -73,6 +75,19 @@ public:
 
     /** @brief Shows the window, applying the restored layout to its real size. */
     void show();
+
+    /**
+     * @brief Opens a file handed over from outside and brings the window to front.
+     *
+     * Used for command-line paths, the single-instance channel and the
+     * QFileOpenEvent of macOS (feature open-with). An empty list only brings
+     * the window to front.
+     */
+    void openFiles(const QStringList& paths);
+
+protected:
+    /** @brief Turns a QEvent::FileOpen sent to the application into openFiles(). */
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
     std::unique_ptr<core::SettingsManager> settingsManager_;
