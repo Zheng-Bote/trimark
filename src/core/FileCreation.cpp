@@ -45,7 +45,9 @@ namespace {
         }
         return names;
     }();
-    return reserved.contains(stem.toUpper());
+    // Windows takes the part before the first dot as the device name, so
+    // "COM1.txt" names the device COM1 just like "COM1" does.
+    return reserved.contains(stem.section(QLatin1Char('.'), 0, 0).toUpper());
 }
 
 /** @brief True when @p name already ends in .md or .markdown. */
@@ -99,7 +101,8 @@ std::expected<QString, NewFileError> newMarkdownFilePath(const QString& rootFold
             return std::unexpected(NewFileError::InvalidName);
         }
     }
-    // An empty stem (".md") and a Windows device name ("con", "Nul.md") are
+    // An empty stem (".md") and a Windows device name ("con", "Nul.md",
+    // "COM1.txt.md") are
     // rejected on every platform so the folder stays usable on Windows.
     const QString stem = markdownStem(name);
     if (stem.isEmpty() || isWindowsReservedName(stem)) {
