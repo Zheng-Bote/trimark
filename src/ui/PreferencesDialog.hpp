@@ -18,6 +18,7 @@
 #include <cstddef>
 #include <optional>
 
+class QCheckBox;
 class QComboBox;
 class QGroupBox;
 class QLabel;
@@ -70,6 +71,10 @@ public:
     [[nodiscard]] int editorFontSize() const;
     void setEditorFontSize(int points);
 
+    /** @brief "Check for updates at start" (feature update-check); set without reporting it. */
+    [[nodiscard]] bool checkForUpdates() const;
+    void setCheckForUpdates(bool enabled);
+
     /** @brief Shows a stored choice without reporting it. */
     void setCustomColours(core::ColourTarget target, const core::CustomColours& colours);
     [[nodiscard]] core::CustomColours customColours(core::ColourTarget target) const;
@@ -92,6 +97,7 @@ Q_SIGNALS:
     void previewFontSizeChanged(int pixels);
     void frontmatterDisplayChanged(trimark::core::FrontmatterDisplay display);
     void editorFontSizeChanged(int points);
+    void checkForUpdatesChanged(bool enabled);
     /** @brief A picker or reset changed the custom colours of @p target. */
     void customColoursChanged(trimark::core::ColourTarget target,
                               trimark::core::CustomColours colours);
@@ -128,6 +134,7 @@ private:
     QSpinBox* debounceSpin_{};
     QSpinBox* fontSizeSpin_{};
     QSpinBox* editorFontSizeSpin_{};
+    QCheckBox* checkForUpdatesCheck_{};
     QComboBox* frontmatterCombo_{};
     std::array<ColourGroup, 2> colourGroups_{};
     bool updating_{false};

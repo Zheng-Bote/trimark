@@ -142,6 +142,14 @@ cmark-gfm %3</translation>
 <context>
     <name>trimark::ui::MainWindow</name>
     <message>
+        <source>Version %1 available</source>
+        <translation>Version %1 verfügbar</translation>
+    </message>
+    <message>
+        <source>Open the latest release in the browser</source>
+        <translation>Neueste Version im Browser öffnen</translation>
+    </message>
+    <message>
         <location filename="../src/ui/MainWindow.cpp" line="279"/>
         <source>&amp;New Markdown File…</source>
         <translation>Neue &amp;Markdown-Datei…</translation>
@@ -473,6 +481,18 @@ cmark-gfm %3</translation>
 </context>
 <context>
     <name>trimark::ui::PreferencesDialog</name>
+    <message>
+        <source>Updates</source>
+        <translation>Aktualisierungen</translation>
+    </message>
+    <message>
+        <source>Check for updates at start</source>
+        <translation>Beim Start nach Aktualisierungen suchen</translation>
+    </message>
+    <message>
+        <source>Asks GitHub at most once a day whether a newer TriMark release exists.</source>
+        <translation>Fragt höchstens einmal am Tag bei GitHub nach, ob es eine neuere TriMark-Version gibt.</translation>
+    </message>
     <message>
         <location filename="../src/ui/PreferencesDialog.cpp" line="69"/>
         <source>Preferences</source>

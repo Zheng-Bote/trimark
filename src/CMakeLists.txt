@@ -34,6 +34,7 @@ qt_add_library(
   core/Outline.cpp
   core/SettingsManager.cpp
   core/BuildInfo.cpp
+  core/UpdateInfo.cpp
   core/extensions/ExtensionRegistry.cpp)
 target_include_directories(trimark_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
                            PRIVATE ${PROJECT_BINARY_DIR}/generated)
@@ -137,7 +138,8 @@ qt_add_resources(
 
 # --- trimark_app ------------------------------------------------------------
 qt_add_library(trimark_app STATIC app/Application.cpp app/OpenRequest.cpp
-                                   app/SingleInstance.cpp)
+                                   app/SingleInstance.cpp
+                                   app/UpdateChecker.cpp)
 target_include_directories(trimark_app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(trimark_app
                       PUBLIC trimark_ui trimark_widgets trimark_extensions trimark_core

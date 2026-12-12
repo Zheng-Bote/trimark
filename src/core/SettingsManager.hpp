@@ -10,8 +10,10 @@
 #include "core/Theme.hpp"
 
 #include <QByteArray>
+#include <QDateTime>
 #include <QMetaType>
 #include <QString>
+#include <QVersionNumber>
 
 #include <memory>
 
@@ -97,6 +99,18 @@ public:
      */
     [[nodiscard]] CustomColours customColours(ColourTarget target) const;
     void setCustomColours(ColourTarget target, const CustomColours& colours);
+
+    /** @brief Whether TriMark checks for a newer release at start, default true (ADR 0007). */
+    [[nodiscard]] bool checkForUpdates() const;
+    void setCheckForUpdates(bool enabled);
+
+    /** @brief Time of the last update check attempt; invalid if unset or unreadable. */
+    [[nodiscard]] QDateTime lastUpdateCheck() const;
+    void setLastUpdateCheck(const QDateTime& time);
+
+    /** @brief Newest release version seen; null if unset or not `x.y.z`. */
+    [[nodiscard]] QVersionNumber latestKnownVersion() const;
+    void setLatestKnownVersion(const QVersionNumber& version);
 
     /** @brief Flushes pending writes to the backend. */
     void sync();

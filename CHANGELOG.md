@@ -9,6 +9,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Update check (`update-check`, ADR 0007): after start TriMark asynchronously
+  queries the GitHub REST API
+  (`https://api.github.com/repos/Zheng-Bote/trimark/releases/latest`,
+  `Accept: application/vnd.github+json`, `User-Agent: TriMark/<version>`, no
+  token, no cookies, 10 s transfer timeout, HTTPS-only redirects via
+  `NoLessSafeRedirectPolicy`, 256 KiB response limit) at most once per 24 hours
+  in the background to check whether a newer release exists. `core::UpdateInfo`
+  (QtCore only) strictly parses the untrusted JSON response (`tag_name` as
+  `x.y.z` with optional `v`, ignoring drafts and pre-releases), compares
+  versions with `QVersionNumber`, and decides when a check is due;
+  `app::UpdateChecker` owns `QNetworkAccessManager` (`Qt6::Network` remains
+  private to `trimark_app` among production targets), aborts an in-flight
+  request on destruction, and handles every failure (offline, timeout, HTTP
+  error including the 60/hour per-IP unauthenticated rate limit, oversize or
+  invalid answer) silently with info-level logging only.
+  `Application::startUpdateCheck` is scheduled from `main()` via
+  `QTimer::singleShot(0, …)` so tests never touch the network, persists
+  `updates/checkAtStart` (default `true`), `updates/lastCheck` (ISO 8601 UTC)
+  and `updates/latestVersion` via `SettingsManager`, and shows a
+  keyboard-accessible permanent status-bar button ("Version X.Y.Z available")
+  next to the running version in `MainWindow` that opens the fixed URL
+  `https://github.com/Zheng-Bote/trimark/releases/latest` in the default browser
+  (`QDesktopServices::openUrl`). Preferences → Updates adds the "Check for
+  updates at start" checkbox (default on; switching it off sends no request and
+  hides the status-bar entry), with German translations in `i18n/trimark_de.ts`.
+  New tests: `tst_updateinfo`, `tst_updatechecker`,
+  `tests/tools/test_update_check_docs.sh`, plus new cases in
+  `tst_settingsmanager`, `tst_preferencesdialog` and `tst_translations`.
 - Windows installer (`windows-installer`, ADR 0006): `packaging/windows/trimark.iss.in`
   and `packaging/windows/CMakeLists.txt` generate `<build>/packaging/trimark.iss`
   from CMake with the project version, application name ("TriMark Markdown
@@ -22,7 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   missing `windeployqt` (`CMAKE_PREFIX_PATH` or `-DTRIMARK_WINDEPLOYQT=<path>`),
   or a missing Inno Setup 6.3 or later `ISCC.exe` (needed for `x64compatible`;
   auto-detected or passed via `-DTRIMARK_ISCC=<path>`, naming the generated
-  `.iss`); otherwise it installs `TriMark.exe` into `<build>/installer-stage`,
+  `.iss`); otherwise it installs `TriMark.exe` into `<build>/installer-stage/bin`,
   runs `windeployqt --release` and compiles
   `<build>/dist/TriMark-<version>-windows-x64-setup.exe`. The installer defaults to a
   per-user install (all-users selectable), offers English and German, creates a

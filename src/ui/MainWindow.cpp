@@ -12,6 +12,7 @@
 #include "core/FileCreation.hpp"
 #include "core/FileTrash.hpp"
 #include "core/PathGuard.hpp"
+#include "core/UpdateInfo.hpp"
 #include "core/RenderScheduler.hpp"
 #include "core/SettingsManager.hpp"
 #include "core/ThemeManager.hpp"
@@ -31,6 +32,7 @@
 #include <QActionGroup>
 #include <QApplication>
 #include <QCloseEvent>
+#include <QDesktopServices>
 #include <QDir>
 #include <QDragEnterEvent>
 #include <QDropEvent>
@@ -53,6 +55,7 @@
 #include <QStatusBar>
 #include <QStyleHints>
 #include <QToolBar>
+#include <QToolButton>
 
 #include <array>
 #include <optional>
@@ -213,6 +216,7 @@ MainWindow::MainWindow(core::DocumentManager& documentManager,
     , aboutAction_(nullptr)
     , extensionsMenu_(nullptr)
     , versionLabel_(nullptr)
+    , updateButton_(nullptr)
 {
     // The whole application follows the stored theme preference before the
     // panels exist, so they inherit the final palette and no restart is needed.
@@ -236,6 +240,7 @@ MainWindow::MainWindow(core::DocumentManager& documentManager,
     trashFunction_ = [](const QString& root, const QString& path) {
         return core::moveFileToTrash(root, path);
     };
+    urlOpener_ = [](const QUrl& url) { QDesktopServices::openUrl(url); };
 
     previewWidget_->setAssetProviders(extensionRegistry_.assetProviders());
     previewWidget_->applyTheme(themeManager_.theme());
@@ -549,7 +554,40 @@ void MainWindow::createStatusBar()
     versionLabel_ = new QLabel(this);
     versionLabel_->setObjectName(QStringLiteral("versionLabel"));
     versionLabel_->setText(tr("TriMark %1").arg(core::applicationVersion()));
+    // Feature update-check: hidden until a newer release is known; a flat
+    // button so it can be clicked and reached with the keyboard.
+    updateButton_ = new QToolButton(this);
+    updateButton_->setObjectName(QStringLiteral("updateButton"));
+    updateButton_->setAutoRaise(true);
+    updateButton_->setFocusPolicy(Qt::StrongFocus);
+    updateButton_->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    updateButton_->setToolTip(tr("Open the latest release in the browser"));
+    updateButton_->hide();
+    connect(updateButton_, &QToolButton::clicked, this,
+            [this] { urlOpener_(QUrl(QString::fromLatin1(core::kLatestReleasePageUrl))); });
+    statusBar()->addPermanentWidget(updateButton_);
     statusBar()->addPermanentWidget(versionLabel_);
+}
+
+void MainWindow::setAvailableUpdate(const QString& version)
+{
+    if (version.isEmpty()) {
+        updateButton_->hide();
+        updateButton_->setText(QString());
+        return;
+    }
+    updateButton_->setText(tr("Version %1 available").arg(version));
+    updateButton_->show();
+}
+
+QToolButton* MainWindow::updateButton() const noexcept
+{
+    return updateButton_;
+}
+
+void MainWindow::setUrlOpener(UrlOpener opener)
+{
+    urlOpener_ = std::move(opener);
 }
 
 void MainWindow::applyLayout(const core::LayoutState& state)
@@ -1898,6 +1936,9 @@ PreferencesDialog* MainWindow::createPreferencesDialog()
                 settingsManager_.setFrontmatterDisplay(display);
                 previewWidget_->setShowFrontmatter(display == core::FrontmatterDisplay::Collapsed);
             });
+    dialog->setCheckForUpdates(settingsManager_.checkForUpdates());
+    connect(dialog, &PreferencesDialog::checkForUpdatesChanged, this,
+            &MainWindow::checkForUpdatesChanged);
     connect(dialog, &PreferencesDialog::customColoursChanged, this,
             [this](core::ColourTarget target, const core::CustomColours& colours) {
                 settingsManager_.setCustomColours(target, colours);

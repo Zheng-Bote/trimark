@@ -21,6 +21,9 @@ workspace "TriMark" "C4 system context of the TriMark Markdown reader and editor
         os = softwareSystem "Operating system" "Colour scheme, locale and file-change notifications." {
             tags "External"
         }
+        github = softwareSystem "GitHub REST API" "Release metadata of TriMark." {
+            tags "External"
+        }
         web = softwareSystem "Remote web resources" "Never loaded by the preview." {
             tags "Blocked"
         }
@@ -30,6 +33,7 @@ workspace "TriMark" "C4 system context of the TriMark Markdown reader and editor
         trimark -> settings "Stores layout, theme, session, preferences" "QSettings"
         trimark -> browser "Hands over external links" "QDesktopServices"
         os -> trimark "Notifies theme, locale and file changes" "Qt platform integration"
+        trimark -> github "Asks for the latest release (optional HTTPS GET, at most once a day)" "HTTPS/JSON"
         trimark -> web "Never loads (blocked by CSP and link policy)" "none"
     }
 

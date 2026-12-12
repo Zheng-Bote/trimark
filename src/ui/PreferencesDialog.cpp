@@ -8,6 +8,7 @@
 #include "core/SettingsManager.hpp"
 
 #include <QColorDialog>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -160,6 +161,19 @@ void PreferencesDialog::createUi(core::ThemePreference theme)
     createColourGroup(core::ColourTarget::Preview, coloursGroup, coloursLayout);
     createColourGroup(core::ColourTarget::Editor, coloursGroup, coloursLayout);
     form->addRow(coloursGroup);
+
+    auto* updatesGroup = new QGroupBox(tr("Updates"), this);
+    updatesGroup->setObjectName(QStringLiteral("updatesGroup"));
+    auto* updatesLayout = new QVBoxLayout(updatesGroup);
+    checkForUpdatesCheck_ = new QCheckBox(tr("Check for updates at start"), updatesGroup);
+    checkForUpdatesCheck_->setObjectName(QStringLiteral("checkForUpdatesCheck"));
+    checkForUpdatesCheck_->setChecked(true);
+    checkForUpdatesCheck_->setToolTip(
+        tr("Asks GitHub at most once a day whether a newer TriMark release exists."));
+    updatesLayout->addWidget(checkForUpdatesCheck_);
+    connect(checkForUpdatesCheck_, &QCheckBox::toggled, this,
+            [this](bool checked) { Q_EMIT checkForUpdatesChanged(checked); });
+    form->addRow(updatesGroup);
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::close);
@@ -441,6 +455,17 @@ void PreferencesDialog::updateColourButton(QPushButton* button,
     swatch.fill(*colour);
     button->setIcon(QIcon(swatch));
     button->setText(core::toHex(*colour));
+}
+
+bool PreferencesDialog::checkForUpdates() const
+{
+    return checkForUpdatesCheck_->isChecked();
+}
+
+void PreferencesDialog::setCheckForUpdates(bool enabled)
+{
+    const QSignalBlocker blocker(checkForUpdatesCheck_);
+    checkForUpdatesCheck_->setChecked(enabled);
 }
 
 } // namespace trimark::ui
