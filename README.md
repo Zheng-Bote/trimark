@@ -272,9 +272,9 @@ cmake --build build-release --config Release --parallel
 
 #### Windows Installer
 
-**Prerequisite:** [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`ISCC.exe`,
-auto-detected in standard Inno Setup 6 locations, or pass
-`-DTRIMARK_ISCC=<path>` when configuring CMake).
+**Prerequisite:** [Inno Setup 6.3 or later](https://jrsoftware.org/isinfo.php)
+(required for `x64compatible`; `ISCC.exe` is auto-detected in standard
+locations, or pass `-DTRIMARK_ISCC=<path>` when configuring CMake).
 
 CMake generates `build-release\packaging\trimark.iss` from
 `packaging/windows/trimark.iss.in` with the project version from
@@ -285,11 +285,14 @@ CMake generates `build-release\packaging\trimark.iss` from
 cmake --build build-release --config Release --target windows-installer
 ```
 
-The target stages `TriMark.exe` into `build-release\installer-stage`, deploys
-the Qt runtime (including Qt WebEngine and translations) with
-`windeployqt --release`, and compiles
-`build-release\dist\TriMark-<version>-windows-x64-setup.exe` (if `ISCC.exe` is
-not found, it stops with a message naming the generated `.iss`).
+The target runs `packaging/windows/BuildInstaller.cmake`, which builds from the
+`Release` configuration only and stops with a message for any other
+configuration, a missing `windeployqt` (set `CMAKE_PREFIX_PATH` or pass
+`-DTRIMARK_WINDEPLOYQT=<path>`), or a missing `ISCC.exe` (pass
+`-DTRIMARK_ISCC=<path>`; the message names the generated `.iss`). It stages
+`TriMark.exe` into `build-release\installer-stage`, deploys the Qt runtime
+(including Qt WebEngine and translations) with `windeployqt --release`, and
+compiles `build-release\dist\TriMark-<version>-windows-x64-setup.exe`.
 
 The installer uses the display name "TriMark Markdown Viewer and Editor", keeps
 the existing `AppId` so newer installers update earlier installations in place,
@@ -375,7 +378,7 @@ resources/         preview shell, script and stylesheet, vendored/page CSS, tool
 i18n/              translations (German and English)
 packaging/linux/   Linux x86_64 AppImage build script (build_appimage.sh) and desktop entry (trimark.desktop)
 packaging/macos/   macOS release DMG packager (package-macos-dmg.sh)
-packaging/windows/ Windows Inno Setup 6 installer template (trimark.iss.in) and CMake target (windows-installer)
+packaging/windows/ Windows Inno Setup 6.3+ installer template (trimark.iss.in), BuildInstaller.cmake and CMake target (windows-installer)
 tools/             developer tools (application icon renderer render-app-icon.sh)
 tests/             Qt Test suites (one executable per tst_*.cpp)
 docs/              arc42, D2/Structurizr diagrams, ADRs, screenshots, PRDs, Tech Specs and plans

@@ -16,12 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for `LICENSE`, `resources/app-icon/trimark.ico` and
   `resources/licenses/THIRD_PARTY_NOTICES.md`, keeping the existing `AppId` so
   newer installers update earlier installations in place. On Windows,
-  `cmake --build <build> --config Release --target windows-installer` installs
-  `TriMark.exe` into `<build>/installer-stage`, runs `windeployqt --release`
-  and, when Inno Setup 6 (`ISCC.exe`, auto-detected or passed via
-  `-DTRIMARK_ISCC=<path>`) is available, compiles
-  `<build>/dist/TriMark-<version>-windows-x64-setup.exe` (without `ISCC.exe` it
-  stops with a message naming the generated `.iss`). The installer defaults to a
+  `cmake --build <build> --config Release --target windows-installer` runs
+  `packaging/windows/BuildInstaller.cmake`, which builds from the `Release`
+  configuration only and stops with a message for any other configuration, a
+  missing `windeployqt` (`CMAKE_PREFIX_PATH` or `-DTRIMARK_WINDEPLOYQT=<path>`),
+  or a missing Inno Setup 6.3 or later `ISCC.exe` (needed for `x64compatible`;
+  auto-detected or passed via `-DTRIMARK_ISCC=<path>`, naming the generated
+  `.iss`); otherwise it installs `TriMark.exe` into `<build>/installer-stage`,
+  runs `windeployqt --release` and compiles
+  `<build>/dist/TriMark-<version>-windows-x64-setup.exe`. The installer defaults to a
   per-user install (all-users selectable), offers English and German, creates a
   Start-menu entry and an optional desktop icon, installs `LICENSE` and
   `THIRD_PARTY_NOTICES.md`, and registers "Open with" for `.md`, `.markdown` and
@@ -78,7 +81,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tooling now lives under `packaging/<platform>/` —
   `packaging/linux/build_appimage.sh` and `packaging/linux/trimark.desktop`,
   `packaging/macos/package-macos-dmg.sh`, and `packaging/windows/`
-  (`trimark.iss.in`, `CMakeLists.txt`). `tools/` keeps developer tools only
+  (`trimark.iss.in`, `CMakeLists.txt`, `BuildInstaller.cmake`). `tools/` keeps developer tools only
   (`tools/render-app-icon.sh`). Both shell scripts derive the repository root
   from their own location and work from any working directory.
 
