@@ -7,7 +7,8 @@
 #   cmake --build <build> --config Release --target windows-installer
 #
 # It installs TriMark.exe into <build>/installer-stage/bin, runs windeployqt on
-# it and compiles the installer with Inno Setup 6 (ISCC.exe) into <build>/dist.
+# it and compiles the installer with Inno Setup 6.3 or later (ISCC.exe) into
+# <build>/dist (steps in BuildInstaller.cmake).
 
 set(TRIMARK_INSTALLER_APP_NAME
     "TriMark Markdown Viewer and Editor"
@@ -50,7 +51,7 @@ find_program(
   NAMES ISCC iscc
   PATHS "$ENV{ProgramFiles\(x86\)}/Inno Setup 6" "$ENV{ProgramFiles}/Inno Setup 6"
         "$ENV{LOCALAPPDATA}/Programs/Inno Setup 6"
-  DOC "Inno Setup 6 command-line compiler (ISCC.exe)")
+  DOC "Inno Setup 6.3 or later: command-line compiler ISCC.exe")
 
 if(TARGET Qt6::windeployqt)
   set(_windeployqt "$<TARGET_FILE:Qt6::windeployqt>")
@@ -63,27 +64,18 @@ else()
   set(_windeployqt "${TRIMARK_WINDEPLOYQT}")
 endif()
 
-if(TRIMARK_ISCC)
-  set(_compile_installer
-      COMMAND "${TRIMARK_ISCC}" /Q "${TRIMARK_INSTALLER_SCRIPT}"
-      COMMAND "${CMAKE_COMMAND}" -E echo
-              "Installer written to ${TRIMARK_INSTALLER_OUTPUT_DIR}")
-else()
-  set(_compile_installer
-      COMMAND "${CMAKE_COMMAND}" -E echo
-              "Inno Setup 6 (ISCC.exe) not found: install it or pass -DTRIMARK_ISCC=<path>. The script is ${TRIMARK_INSTALLER_SCRIPT}."
-      COMMAND "${CMAKE_COMMAND}" -E false)
-endif()
-
+# The steps and their checks (Release only, tools present) live in
+# BuildInstaller.cmake, so a wrong configuration or a missing tool stops with a
+# message instead of producing a broken installer.
 add_custom_target(
   windows-installer
-  COMMAND "${CMAKE_COMMAND}" -E rm -rf "${TRIMARK_INSTALLER_STAGE_DIR}"
-  COMMAND "${CMAKE_COMMAND}" --install "${PROJECT_BINARY_DIR}" --config $<CONFIG>
-          --prefix "${TRIMARK_INSTALLER_STAGE_DIR}"
-  COMMAND "${_windeployqt}" --release
-          "${TRIMARK_INSTALLER_STAGE_DIR}/${CMAKE_INSTALL_BINDIR}/${PROJECT_NAME}.exe"
-  COMMAND "${CMAKE_COMMAND}" -E make_directory "${TRIMARK_INSTALLER_OUTPUT_DIR}"
-  ${_compile_installer}
+  COMMAND
+    "${CMAKE_COMMAND}" -DCONFIG=$<CONFIG> "-DBUILD_DIR=${PROJECT_BINARY_DIR}"
+    "-DSTAGE_DIR=${TRIMARK_INSTALLER_STAGE_DIR}"
+    "-DEXE=${TRIMARK_INSTALLER_STAGE_DIR}/${CMAKE_INSTALL_BINDIR}/${PROJECT_NAME}.exe"
+    "-DWINDEPLOYQT=${_windeployqt}" "-DISCC=${TRIMARK_ISCC}"
+    "-DSCRIPT=${TRIMARK_INSTALLER_SCRIPT}" "-DOUTPUT_DIR=${TRIMARK_INSTALLER_OUTPUT_DIR}" -P
+    "${CMAKE_CURRENT_SOURCE_DIR}/BuildInstaller.cmake"
   DEPENDS ${PROJECT_NAME}
   COMMENT "Building the Windows installer of ${PROJECT_NAME} ${PROJECT_VERSION}"
   VERBATIM)

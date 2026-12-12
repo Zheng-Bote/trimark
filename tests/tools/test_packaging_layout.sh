@@ -39,7 +39,8 @@ test_files_moved()
         fi
     done
     for file in packaging/linux/trimark.desktop packaging/windows/trimark.iss.in \
-                packaging/windows/CMakeLists.txt tools/render-app-icon.sh; do
+                packaging/windows/CMakeLists.txt packaging/windows/BuildInstaller.cmake \
+                tools/render-app-icon.sh; do
         if [[ ! -f "${repo_root}/${file}" ]]; then
             printf '%s is missing\n' "${file}" >&2
             return 1

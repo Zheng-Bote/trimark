@@ -57,6 +57,33 @@ test_generated_values()
         printf 'unfilled placeholders\n' >&2
         return 1
     fi
+    # configure_file replaces an unknown placeholder with nothing: every
+    # #define of the template must therefore come out non-empty.
+    local placeholder
+    for placeholder in $(grep -oE '@[A-Za-z_]+@' "${template}" | sort -u); do
+        case "${placeholder}" in
+            @TRIMARK_INSTALLER_APP_NAME@|@PROJECT_NAME@|@PROJECT_VERSION@|\
+            @TRIMARK_INSTALLER_PUBLISHER@|@TRIMARK_INSTALLER_URL@|\
+            @TRIMARK_INSTALLER_STAGE_DIR_NATIVE@|@TRIMARK_INSTALLER_SOURCE_DIR_NATIVE@|\
+            @TRIMARK_INSTALLER_OUTPUT_DIR_NATIVE@) ;;
+            *) printf 'unknown placeholder in the template: %s\n' "${placeholder}" >&2; return 1 ;;
+        esac
+    done
+    if tr -d '\r' < "${script}" | grep -nE '^#define [A-Za-z]+ ""$'; then
+        printf 'a #define came out empty\n' >&2
+        return 1
+    fi
+    if ! tr -d '\r' < "${script}" | grep -qE '^#define StageDir ".+installer-stage[/\\]bin"$' ||
+       ! tr -d '\r' < "${script}" | grep -qE '^#define OutputDir ".+[/\\]dist"$'; then
+        printf 'StageDir or OutputDir do not point into the build folder\n' >&2
+        return 1
+    fi
+    local source_dir
+    source_dir=$(tr -d '\r' < "${script}" | sed -n 's/^#define SourceDir "\(.*\)"$/\1/p')
+    if [[ -z "${source_dir}" || ! -f "${source_dir}/LICENSE" ]]; then
+        printf 'SourceDir is not the source tree: %s\n' "${source_dir}" >&2
+        return 1
+    fi
     expect_line "#define AppVersion \"${version}\"" &&
     expect_line '#define AppName "TriMark Markdown Viewer and Editor"' &&
     expect_line 'AppId={{AE85B325-792A-42DB-A0B8-EDF06262A1B1}' &&
@@ -91,8 +118,8 @@ test_open_with_registry()
     expect_line 'Root: HKA; Subkey: "Software\Classes\{#ProgId}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}"" ""%1"""' &&
     expect_line 'Root: HKA; Subkey: "Software\Classes\Applications\{#AppExeName}"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "{#AppName}"; Flags: uninsdeletekey' || return 1
     for extension in md markdown mdown; do
-        expect_line "Root: HKA; Subkey: \"Software\\Classes\\.${extension}\\OpenWithProgids\"; ValueType: string; ValueName: \"{#ProgId}\"; ValueData: \"\"; Flags: uninsdeletevalue" || return 1
-        expect_line "Root: HKA; Subkey: \"Software\\Classes\\Applications\\{#AppExeName}\\SupportedTypes\"; ValueType: string; ValueName: \".${extension}\"; ValueData: \"\"" || return 1
+        expect_line "Root: HKA; Subkey: \"Software\\Classes\\.${extension}\\OpenWithProgids\"; ValueType: none; ValueName: \"{#ProgId}\"; Flags: uninsdeletevalue" || return 1
+        expect_line "Root: HKA; Subkey: \"Software\\Classes\\Applications\\{#AppExeName}\\SupportedTypes\"; ValueType: none; ValueName: \".${extension}\"" || return 1
     done
     # The (Default) value of an extension key would make TriMark the default.
     if tr -d '\r' < "${script}" | grep -nE 'Subkey: "Software\\Classes\\\.[a-z]+"'; then
@@ -106,27 +133,37 @@ test_open_with_registry()
     fi
 }
 
-# windows-installer AC-5: the target exists on Windows only and stages, deploys
-# and compiles in this order; without ISCC it fails with a message naming the
-# script; the output folder dist/ is ignored by git. (The target itself runs on
-# Windows only; the owner builds the installer there.)
+# windows-installer AC-5: the target exists on Windows only and hands its
+# steps to BuildInstaller.cmake, which refuses a configuration other than
+# Release and a missing windeployqt or ISCC.exe with a message, then installs,
+# deploys and compiles in this order; dist/ is ignored by git. (The target
+# itself runs on Windows only; the owner builds the installer there.)
 test_installer_target()
 {
     local cmake_file="${repo_root}/packaging/windows/CMakeLists.txt"
-    local steps
-    if ! grep -q '^if(NOT WIN32)$' "${cmake_file}" ||
-       ! grep -q '^add_custom_target($' "${cmake_file}" ||
-       ! grep -q '^  windows-installer$' "${cmake_file}"; then
-        printf 'the windows-installer target is missing or not Windows-only\n' >&2
+    local steps="${repo_root}/packaging/windows/BuildInstaller.cmake"
+    if ! grep -qx 'if(NOT WIN32)' "${cmake_file}" ||
+       ! grep -qx '  windows-installer' "${cmake_file}" ||
+       ! grep -qF '"${CMAKE_CURRENT_SOURCE_DIR}/BuildInstaller.cmake"' "${cmake_file}" ||
+       ! grep -qF -- '-DCONFIG=$<CONFIG>' "${cmake_file}" ||
+       ! grep -qF 'NAMES ISCC iscc' "${cmake_file}"; then
+        printf 'the windows-installer target is missing, not Windows-only or not wired to BuildInstaller.cmake\n' >&2
         return 1
     fi
-    steps=$(grep -nE -- '--install|--release|/Q|not found' "${cmake_file}" | cut -d: -f1 | tr '\n' ' ')
-    if [[ $(wc -w <<< "${steps}") -ne 4 ]]; then
-        printf 'expected install, windeployqt, ISCC and the not-found message: %s\n' "${steps}" >&2
+    if ! grep -qx 'if(NOT CONFIG STREQUAL "Release")' "${steps}" ||
+       ! grep -qx 'if(NOT WINDEPLOYQT OR NOT EXISTS "${WINDEPLOYQT}")' "${steps}" ||
+       ! grep -qx 'if(NOT ISCC OR NOT EXISTS "${ISCC}")' "${steps}"; then
+        printf 'BuildInstaller.cmake misses a check (Release, windeployqt, ISCC)\n' >&2
         return 1
     fi
-    if ! grep -q 'NAMES ISCC iscc' "${cmake_file}" || ! grep -q 'TRIMARK_ISCC' "${cmake_file}"; then
-        printf 'ISCC.exe lookup or the TRIMARK_ISCC override is missing\n' >&2
+    local install deploy compile
+    install=$(grep -n '^run_step("${CMAKE_COMMAND}" --install' "${steps}" | cut -d: -f1)
+    deploy=$(grep -n '^run_step("${WINDEPLOYQT}" --release' "${steps}" | cut -d: -f1)
+    compile=$(grep -n '^run_step("${ISCC}" /Q "${SCRIPT}")' "${steps}" | cut -d: -f1)
+    if [[ -z "${install}" || -z "${deploy}" || -z "${compile}" ]] ||
+       (( install >= deploy || deploy >= compile )); then
+        printf 'steps missing or out of order: install=%s deploy=%s compile=%s\n' \
+            "${install}" "${deploy}" "${compile}" >&2
         return 1
     fi
     if ! (cd "${repo_root}" && git check-ignore -q dist/TriMark-0.0.0-windows-x64-setup.exe); then
