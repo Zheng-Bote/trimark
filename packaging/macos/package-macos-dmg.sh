@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 #
-# @file tools/package-macos-dmg.sh
+# @file packaging/macos/package-macos-dmg.sh
 # @brief Release DMG for macOS (feature macos-dmg, ADR 0004).
 #
 # Builds TriMark in Release from the current checkout, makes the app bundle
@@ -13,9 +13,9 @@
 # the DMG is notarized and stapled. Credentials never live in this repository:
 # they are passed as arguments or read from the keychain.
 #
-#   tools/package-macos-dmg.sh                       # ad-hoc signed, dist/
-#   tools/package-macos-dmg.sh --dry-run             # print the plan
-#   tools/package-macos-dmg.sh --qt ~/Qt/6.12.1/macos
+#   packaging/macos/package-macos-dmg.sh                       # ad-hoc signed, dist/
+#   packaging/macos/package-macos-dmg.sh --dry-run             # print the plan
+#   packaging/macos/package-macos-dmg.sh --qt ~/Qt/6.12.1/macos
 #
 # Needs macOS with the Xcode Command Line Tools and the Qt installation used
 # for the build. Relative --build-dir and --output paths are taken from the
@@ -24,7 +24,7 @@ set -euo pipefail
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 readonly script_dir
-project_root=$(cd "${script_dir}/.." && pwd)
+project_root=$(cd "${script_dir}/../.." && pwd)
 readonly project_root
 
 qt_prefix=""
@@ -41,7 +41,7 @@ dmg_staging=""
 usage()
 {
     cat <<'EOF'
-Usage: tools/package-macos-dmg.sh [options]
+Usage: packaging/macos/package-macos-dmg.sh [options]
 
 Builds a self-contained, signed release disk image of TriMark for macOS
 (ADR 0004). The result is <output>/TriMark-<version>-macos-<arch>.dmg plus a
@@ -66,9 +66,9 @@ Options:
 Relative --build-dir and --output paths are taken from the project root.
 
 Examples:
-  tools/package-macos-dmg.sh
-  tools/package-macos-dmg.sh --dry-run
-  tools/package-macos-dmg.sh --sign "Developer ID Application: ..." \
+  packaging/macos/package-macos-dmg.sh
+  packaging/macos/package-macos-dmg.sh --dry-run
+  packaging/macos/package-macos-dmg.sh --sign "Developer ID Application: ..." \
       --notarize trimark-notary
 
 Tools: cmake, macdeployqt (from the Qt installation), codesign, hdiutil,

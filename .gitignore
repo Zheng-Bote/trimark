@@ -5,7 +5,8 @@ build-release-macos/
 cmake-build-*/
 data/
 
-# Release output of tools/package-macos-dmg.sh (ADR 0004)
+# Release output of packaging/macos/package-macos-dmg.sh (ADR 0004) and of
+# the windows-installer target (ADR 0006)
 dist/
 out/
 .cache/
