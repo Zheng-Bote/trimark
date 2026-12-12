@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-12
 supersedes: []
 references: [docs/adr/0002-tech-stack.md, docs/adr/0005-open-with-single-instance.md, docs/prd/update-check.md, docs/design/update-check.md, constitution.md]
