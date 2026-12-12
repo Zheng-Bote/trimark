@@ -141,14 +141,18 @@ instead of exiting.
   → **Open With** → **TriMark** (or drop it onto the Dock icon). TriMark is
   offered as an alternate editor and never made the default automatically; to
   make it the default, use **Get Info** → **Open with** → **Change All…**.
-- **Linux (Dolphin and other file managers):** `trimark.desktop` declares
-  `MimeType=text/markdown;text/x-markdown;` and `Exec=TriMark %F`. For an
-  AppImage, the desktop entry must be installed first (for example by an
+- **Linux (Dolphin and other file managers):** `packaging/linux/trimark.desktop`
+  declares `MimeType=text/markdown;text/x-markdown;` and `Exec=TriMark %F`. For
+  an AppImage, the desktop entry must be installed first (for example by an
   AppImage integration tool or by placing `trimark.desktop` in
   `~/.local/share/applications/`).
-- **Windows:** for now, right-click a Markdown file → **Open with** → **Choose
-  another app** → `TriMark.exe`. Automatic "Open with" registration will follow
-  with the Windows installer script.
+- **Windows:** the Inno Setup installer registers TriMark under **Open with**
+  for `.md`, `.markdown` and `.mdown` (ProgID `TriMark.Markdown`,
+  `OpenWithProgids`, `Applications\TriMark.exe\SupportedTypes`) under `HKCU`
+  (per-user install) or `HKLM` (all-users install), never as the default
+  application, and removes every entry on uninstall. When running without the
+  installer, use right-click → **Open with** → **Choose another app** →
+  `TriMark.exe`.
 - **Command line:** run `TriMark <file.md>` (relative paths are resolved against
   the current working directory; when several paths are given, the first valid
   Markdown file opens).
@@ -198,11 +202,12 @@ cmake --build build -j
 #### macOS Release DMG
 
 Build a self-contained, signed `TriMark-<version>-macos-<arch>.dmg` with
-`tools/package-macos-dmg.sh` (ADR 0004):
+`packaging/macos/package-macos-dmg.sh` (ADR 0004, moved in ADR 0006; works from
+any working directory):
 
 ```sh
-tools/package-macos-dmg.sh            # ad-hoc signed, output in dist/
-tools/package-macos-dmg.sh --dry-run  # print every step, change nothing
+packaging/macos/package-macos-dmg.sh            # ad-hoc signed, output in dist/
+packaging/macos/package-macos-dmg.sh --dry-run  # print every step, change nothing
 ```
 
 The script builds TriMark in Release without tests into
@@ -239,12 +244,14 @@ cmake --build build -j
 
 #### Linux AppImage
 
-Build a portable `TriMark-<version>-x86_64.AppImage` with `linuxdeploy` and
-`linuxdeploy-plugin-qt` (bundles the Wayland platform + `wayland-egl` plugins
-and an AppRun hook for X11/XWayland):
+Build a portable `TriMark-<version>-x86_64.AppImage` with
+`packaging/linux/build_appimage.sh` (bundles `packaging/linux/trimark.desktop`,
+the Wayland platform + `wayland-egl` plugins and an AppRun hook for X11/XWayland
+using `linuxdeploy` and `linuxdeploy-plugin-qt`; works from any working
+directory):
 
 ```bash
-QT_ROOT="$HOME/Qt/6.12.1/gcc_64" ./build_appimage.sh
+QT_ROOT="$HOME/Qt/6.12.1/gcc_64" packaging/linux/build_appimage.sh
 ```
 
 `QT_ROOT` defaults to `$HOME/Qt/6.12.0/gcc_64` when unset.
@@ -263,9 +270,40 @@ cmake -S . -B build-release -G "Visual Studio 18 2026" -A x64 `
 cmake --build build-release --config Release --parallel
 ```
 
-The executable is `build-release\src\Release\TriMark.exe`. To run it outside
-the build environment, deploy the Qt runtime (including Qt WebEngine) next to
-it:
+#### Windows Installer
+
+**Prerequisite:** [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`ISCC.exe`,
+auto-detected in standard Inno Setup 6 locations, or pass
+`-DTRIMARK_ISCC=<path>` when configuring CMake).
+
+CMake generates `build-release\packaging\trimark.iss` from
+`packaging/windows/trimark.iss.in` with the project version from
+`CMakeLists.txt`. Build the installer with the `windows-installer` target
+(ADR 0006):
+
+```powershell
+cmake --build build-release --config Release --target windows-installer
+```
+
+The target stages `TriMark.exe` into `build-release\installer-stage`, deploys
+the Qt runtime (including Qt WebEngine and translations) with
+`windeployqt --release`, and compiles
+`build-release\dist\TriMark-<version>-windows-x64-setup.exe` (if `ISCC.exe` is
+not found, it stops with a message naming the generated `.iss`).
+
+The installer uses the display name "TriMark Markdown Viewer and Editor", keeps
+the existing `AppId` so newer installers update earlier installations in place,
+installs per user by default (all-users install selectable), offers English and
+German, creates a Start-menu entry and an optional desktop icon, and installs
+`LICENSE` and `THIRD_PARTY_NOTICES.md`. It registers **Open with** for `.md`,
+`.markdown` and `.mdown` (ProgID `TriMark.Markdown`, `OpenWithProgids`,
+`Applications\TriMark.exe\SupportedTypes`) under `HKCU` (per user) or `HKLM`
+(all users), never as the default application, and removes every entry on
+uninstall.
+
+**Running without the installer:** `TriMark.exe` is built at
+`build-release\src\Release\TriMark.exe`. To run it directly outside the build
+environment, deploy the Qt runtime next to it with `windeployqt`:
 
 ```powershell
 C:\Qt\6.12.1\msvc2022_64\bin\windeployqt.exe --release build-release\src\Release\TriMark.exe
@@ -335,10 +373,12 @@ src/ui/            main window, layout, appearance, menus, dialogs and icon prov
 src/app/           composition root (Application, OpenRequest, SingleInstance)
 resources/         preview shell, script and stylesheet, vendored/page CSS, toolbar & app icons, third-party notices
 i18n/              translations (German and English)
-tools/             packaging & generator scripts (macOS DMG packager, application icon renderer)
+packaging/linux/   Linux x86_64 AppImage build script (build_appimage.sh) and desktop entry (trimark.desktop)
+packaging/macos/   macOS release DMG packager (package-macos-dmg.sh)
+packaging/windows/ Windows Inno Setup 6 installer template (trimark.iss.in) and CMake target (windows-installer)
+tools/             developer tools (application icon renderer render-app-icon.sh)
 tests/             Qt Test suites (one executable per tst_*.cpp)
 docs/              arc42, D2/Structurizr diagrams, ADRs, screenshots, PRDs, Tech Specs and plans
-build_appimage.sh  Linux x86_64 AppImage build script (with trimark.desktop)
 ```
 
 ## Licence
