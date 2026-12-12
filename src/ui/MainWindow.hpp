@@ -15,6 +15,7 @@
 #include <QList>
 #include <QMainWindow>
 #include <QString>
+#include <QStringList>
 #include <QUrl>
 
 #include <expected>
@@ -127,6 +128,23 @@ public:
     void openFolder(const QString& path);
     /** @brief Saves the current document first, then loads @p path. */
     void openFile(const QString& path);
+
+    /**
+     * @brief Opens a file handed over from outside (feature open-with).
+     *
+     * The first path that canOpenExternally() accepts is opened like a dropped
+     * file: unsaved changes are asked about, and the file's folder becomes the
+     * root when it lies outside the current one. When paths before it are
+     * rejected, the status bar names the first of them.
+     */
+    void openExternalFiles(const QStringList& paths);
+    /** @brief Shows, raises and activates the window (also when minimized). */
+    void bringToFront();
+    /**
+     * @brief True for an absolute, not lexically rejected path of an existing
+     *        regular file with a Markdown suffix.
+     */
+    [[nodiscard]] static bool canOpenExternally(const QString& path);
 
     /** @brief Applies @p state to the splitter, updates the actions and stores it. */
     void applyLayout(const core::LayoutState& state);

@@ -360,6 +360,11 @@ cmark-gfm %3</translation>
         <translation>Es kann nur eine lokale Markdown-Datei geöffnet werden.</translation>
     </message>
     <message>
+        <location filename="../src/ui/MainWindow.cpp" line="1043"/>
+        <source>Cannot open &quot;%1&quot;: not an existing Markdown file.</source>
+        <translation>„%1“ kann nicht geöffnet werden: keine vorhandene Markdown-Datei.</translation>
+    </message>
+    <message>
         <location filename="../src/ui/MainWindow.cpp" line="946"/>
         <source>Not a folder: %1</source>
         <translation>Kein Ordner: %1</translation>

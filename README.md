@@ -123,6 +123,36 @@ Pre-built binaries for **v0.4.0** are available on the
   (`IconProvider`), dedicated cross-platform application icon, and automatic
   system-locale UI in **English** and **German** (`i18n/trimark_de.ts`).
 
+## Open with TriMark
+
+TriMark accepts Markdown file paths on the command line and from the system file
+manager. TriMark reuses a running instance per user over a local channel (a
+socket in the user's runtime directory on Linux — usually `/run/user/<uid>`,
+mode `0700`, never `/tmp` — the per-user `$TMPDIR` on macOS, or a named pipe on
+Windows): if TriMark is already open, a second start hands the file over to the
+running window and brings it to the front (saving any pending edits of the
+current document first, and switching the folder root when the file lies outside
+it). If a request cannot be forwarded (for example a path containing a newline
+or NUL byte, or a request larger than 64 KiB), or if simultaneous starts race
+and the live instance keeps the channel, the new process opens the file itself
+instead of exiting.
+
+- **macOS (Finder):** right-click a Markdown file (`.md`, `.markdown`, `.mdown`)
+  → **Open With** → **TriMark** (or drop it onto the Dock icon). TriMark is
+  offered as an alternate editor and never made the default automatically; to
+  make it the default, use **Get Info** → **Open with** → **Change All…**.
+- **Linux (Dolphin and other file managers):** `trimark.desktop` declares
+  `MimeType=text/markdown;text/x-markdown;` and `Exec=TriMark %F`. For an
+  AppImage, the desktop entry must be installed first (for example by an
+  AppImage integration tool or by placing `trimark.desktop` in
+  `~/.local/share/applications/`).
+- **Windows:** for now, right-click a Markdown file → **Open with** → **Choose
+  another app** → `TriMark.exe`. Automatic "Open with" registration will follow
+  with the Windows installer script.
+- **Command line:** run `TriMark <file.md>` (relative paths are resolved against
+  the current working directory; when several paths are given, the first valid
+  Markdown file opens).
+
 ## Keyboard Shortcuts
 
 | Action | Shortcut |
@@ -142,8 +172,8 @@ Pre-built binaries for **v0.4.0** are available on the
   because Qt WebEngine requires MSVC on Windows)
 - **Qt 6.10 or newer** (developed with Qt 6.12.1), installed via the Qt online
   installer or system packages, including **Widgets**, **WebEngineWidgets**,
-  **WebChannel**, **Svg**, **Concurrent**, **LinguistTools**, and **Test**
-  (Qt is never fetched through Conan)
+  **WebChannel**, **Svg**, **Concurrent**, **Network**, **LinguistTools**, and
+  **Test** (Qt is never fetched through Conan)
 - **Git**, to fetch `cmark-gfm` (`0.29.0.gfm.13`, BSD-2-Clause, linked
   statically) via CMake `FetchContent`
 
@@ -302,7 +332,7 @@ src/core/          documents, rendering, outline, layout, settings, theme, colou
 src/extensions/    built-in extensions: GitHub Markdown CSS assets, YAML front matter block
 src/widgets/       Explorer (Files/Contents), Preview and Source panels
 src/ui/            main window, layout, appearance, menus, dialogs and icon provider
-src/app/           composition root (Application)
+src/app/           composition root (Application, OpenRequest, SingleInstance)
 resources/         preview shell, script and stylesheet, vendored/page CSS, toolbar & app icons, third-party notices
 i18n/              translations (German and English)
 tools/             packaging & generator scripts (macOS DMG packager, application icon renderer)
