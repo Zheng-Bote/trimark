@@ -46,7 +46,7 @@ Pre-built binaries for **v0.4.0** are available on the
 
 | Platform | Artifact | Notes |
 |---|---|---|
-| **Windows 11** (`x64`) | `TriMark.Markdown.Viewer.and.Editor_x86_amd64_v0.4.0_setup.exe` | Self-contained installer; or [build with MSVC](#windows-msvc) |
+| **Windows 11** (`x64`) | `TriMark.Markdown.Viewer.and.Editor_x86_amd64_v0.4.0_setup.exe` | Self-contained installer (from the next release: `TriMark-<version>-windows-x64-setup.exe`); or [build with MSVC](#windows-msvc) |
 | **Linux** (`x86_64`) | `TriMark-0.4.0-x86_64.AppImage` | `chmod +x` and run; native Wayland + X11/XWayland fallback; or [build AppImage](#linux-appimage) |
 | **macOS** (`arm64` / `x86_64`) | `TriMark-0.4.0-macos-<arch>.dmg` (+ `.sha256`) | Self-contained, ad-hoc signed DMG (see [Gatekeeper note](#macos-release-dmg)); or [build DMG](#macos-release-dmg) |
 
@@ -180,6 +180,7 @@ instead of exiting.
   **Test** (Qt is never fetched through Conan)
 - **Git**, to fetch `cmark-gfm` (`0.29.0.gfm.13`, BSD-2-Clause, linked
   statically) via CMake `FetchContent`
+- **Inno Setup 6.3 or later** (Windows installer only)
 
 ## Build & Packaging
 
@@ -258,59 +259,116 @@ QT_ROOT="$HOME/Qt/6.12.1/gcc_64" packaging/linux/build_appimage.sh
 
 ### Windows (MSVC)
 
-Use the MSVC Qt kit (for example `C:/Qt/6.12.1/msvc2022_64`) as
-`CMAKE_PREFIX_PATH`. The Visual Studio generator is multi-config, so select the
-build type with `--config` (`CMAKE_BUILD_TYPE` has no effect). A Release build
-without tests in PowerShell:
+Follow these steps to build TriMark and its Windows installer from a clean
+Windows 11 x64 machine:
 
-```powershell
-cmake -S . -B build-release -G "Visual Studio 18 2026" -A x64 `
-  -DCMAKE_PREFIX_PATH="C:/Qt/6.12.1/msvc2022_64" `
-  -DBUILD_TESTING=OFF
-cmake --build build-release --config Release --parallel
-```
+1. **Prerequisites:**
+   - **Windows 11** (`x64`)
+   - **Visual Studio 2026** (or Visual Studio 2026 Build Tools) with the
+     workload **Desktop development with C++** (MSVC v14x, Windows SDK)
+   - **CMake 3.28+** (the copy bundled with Visual Studio is fine)
+   - **Git**
+   - **Qt 6.12.1 MSVC kit (`msvc2022_64`)** from the Qt online installer,
+     including **Qt WebEngine**, **Qt WebChannel**, **Qt Positioning**
+     (WebEngine dependency), and **Qt Svg** / **Qt Network** included in the
+     kit
+   - **[Inno Setup 6.3 or later](https://jrsoftware.org/isinfo.php)** (only
+     required to build the installer; needed for `x64compatible`)
 
-#### Windows Installer
+2. **Open a developer shell:** start **Developer PowerShell for VS 2026** (or
+   an **x64 Native Tools** command prompt).
 
-**Prerequisite:** [Inno Setup 6.3 or later](https://jrsoftware.org/isinfo.php)
-(required for `x64compatible`; `ISCC.exe` is auto-detected in standard
-locations, or pass `-DTRIMARK_ISCC=<path>` when configuring CMake).
+3. **Clone the repository:**
 
-CMake generates `build-release\packaging\trimark.iss` from
-`packaging/windows/trimark.iss.in` with the project version from
-`CMakeLists.txt`. Build the installer with the `windows-installer` target
-(ADR 0006):
+   ```powershell
+   git clone https://github.com/Zheng-Bote/trimark.git; cd trimark
+   ```
 
-```powershell
-cmake --build build-release --config Release --target windows-installer
-```
+4. **Configure CMake:** the Visual Studio generator is multi-config, so select
+   the build type later with `--config` (`CMAKE_BUILD_TYPE` has no effect):
 
-The target runs `packaging/windows/BuildInstaller.cmake`, which builds from the
-`Release` configuration only and stops with a message for any other
-configuration, a missing `windeployqt` (set `CMAKE_PREFIX_PATH` or pass
-`-DTRIMARK_WINDEPLOYQT=<path>`), or a missing `ISCC.exe` (pass
-`-DTRIMARK_ISCC=<path>`; the message names the generated `.iss`). It stages
-`TriMark.exe` into `build-release\installer-stage`, deploys the Qt runtime
-(including Qt WebEngine and translations) with `windeployqt --release`, and
-compiles `build-release\dist\TriMark-<version>-windows-x64-setup.exe`.
+   ```powershell
+   cmake -S . -B build-release -G "Visual Studio 18 2026" -A x64 `
+     -DCMAKE_PREFIX_PATH="C:/Qt/6.12.1/msvc2022_64" `
+     -DBUILD_TESTING=OFF
+   ```
 
-The installer uses the display name "TriMark Markdown Viewer and Editor", keeps
-the existing `AppId` so newer installers update earlier installations in place,
-installs per user by default (all-users install selectable), offers English and
-German, creates a Start-menu entry and an optional desktop icon, and installs
-`LICENSE` and `THIRD_PARTY_NOTICES.md`. It registers **Open with** for `.md`,
-`.markdown` and `.mdown` (ProgID `TriMark.Markdown`, `OpenWithProgids`,
-`Applications\TriMark.exe\SupportedTypes`) under `HKCU` (per user) or `HKLM`
-(all users), never as the default application, and removes every entry on
-uninstall.
+   `ISCC.exe` is auto-detected in standard folders; if Inno Setup is installed
+   elsewhere, also pass:
 
-**Running without the installer:** `TriMark.exe` is built at
-`build-release\src\Release\TriMark.exe`. To run it directly outside the build
-environment, deploy the Qt runtime next to it with `windeployqt`:
+   ```powershell
+   -DTRIMARK_ISCC="C:/Program Files (x86)/Inno Setup 6/ISCC.exe"
+   ```
 
-```powershell
-C:\Qt\6.12.1\msvc2022_64\bin\windeployqt.exe --release build-release\src\Release\TriMark.exe
-```
+   CMake generates `build-release\packaging\trimark.iss` from
+   `packaging/windows/trimark.iss.in` with the project version from
+   `CMakeLists.txt`.
+
+5. **Build TriMark:**
+
+   ```powershell
+   cmake --build build-release --config Release --parallel
+   ```
+
+   This produces `build-release\src\Release\TriMark.exe`.
+
+6. **Run without the installer (optional):** to run `TriMark.exe` directly
+   outside the build environment, deploy the Qt runtime next to it with
+   `windeployqt`:
+
+   ```powershell
+   C:\Qt\6.12.1\msvc2022_64\bin\windeployqt.exe --release build-release\src\Release\TriMark.exe
+   ```
+
+   Then launch `build-release\src\Release\TriMark.exe`.
+
+7. **Build the installer:** run the `windows-installer` target (ADR 0006):
+
+   ```powershell
+   cmake --build build-release --config Release --target windows-installer
+   ```
+
+   This writes `build-release\dist\TriMark-<version>-windows-x64-setup.exe`.
+
+   The target runs `packaging/windows/BuildInstaller.cmake`, which builds from
+   the `Release` configuration only and stops with a message for any other
+   configuration, a missing `windeployqt` (set `CMAKE_PREFIX_PATH` or pass
+   `-DTRIMARK_WINDEPLOYQT=<path>`), or a missing `ISCC.exe` (pass
+   `-DTRIMARK_ISCC=<path>`; the message names the generated `.iss`). It stages
+   `TriMark.exe` into `build-release\installer-stage`, deploys the Qt runtime
+   (including Qt WebEngine and translations) with `windeployqt --release`, and
+   compiles `build-release\dist\TriMark-<version>-windows-x64-setup.exe`.
+
+   The installer uses the display name "TriMark Markdown Viewer and Editor",
+   keeps the existing `AppId` so newer installers update earlier installations
+   in place, installs per user by default (all-users install selectable), offers
+   English and German, creates a Start-menu entry and an optional desktop icon,
+   and installs `LICENSE` and `THIRD_PARTY_NOTICES.md`. It registers **Open
+   with** for `.md`, `.markdown` and `.mdown` (ProgID `TriMark.Markdown`,
+   `OpenWithProgids`, `Applications\TriMark.exe\SupportedTypes`) under `HKCU`
+   (per user) or `HKLM` (all users), never as the default application, and
+   removes every entry on uninstall.
+
+8. **Install and check:** run
+   `build-release\dist\TriMark-<version>-windows-x64-setup.exe` (installs per
+   user by default; choosing "for all users" asks for administrator rights).
+   After setup finishes, right-click a `.md` file in Explorer → **Open with** →
+   **TriMark**. Uninstalling via **Settings → Apps** removes the Open-with
+   entries.
+
+9. **Optional tests:** configure a second build folder with `-DBUILD_TESTING=ON`,
+   build it, and run CTest:
+
+   ```powershell
+   cmake -S . -B build -G "Visual Studio 18 2026" -A x64 `
+     -DCMAKE_PREFIX_PATH="C:/Qt/6.12.1/msvc2022_64" `
+     -DBUILD_TESTING=ON
+   cmake --build build --config Release --parallel
+   ctest --test-dir build --build-config Release
+   ```
+
+   Note: the shell tests under `tests/tools/` need `bash` and are skipped on
+   Windows.
 
 ### Build Notes
 
