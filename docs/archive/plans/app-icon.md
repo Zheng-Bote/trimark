@@ -1,7 +1,8 @@
 ---
 feature: app-icon
-status: active
+status: archived
 archive-after:
+release: 0.4.0
 ---
 
 # Plan — Application icon (`app-icon`)
