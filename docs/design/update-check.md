@@ -11,6 +11,7 @@ touches:
   - src/app/UpdateChecker.cpp
   - src/app/Application.hpp
   - src/app/Application.cpp
+  - src/main.cpp
   - src/ui/MainWindow.hpp
   - src/ui/MainWindow.cpp
   - src/ui/PreferencesDialog.hpp
