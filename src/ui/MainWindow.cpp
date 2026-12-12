@@ -118,6 +118,60 @@ namespace {
     return !firstCanonical.isEmpty() && firstCanonical == secondCanonical;
 }
 
+/**
+ * @brief The path of the entry itself, with only its folder canonicalised.
+ *
+ * A symlink keeps its own name: the final component is never resolved to the
+ * target, matching core::moveFileToTrash, which moves the link itself.
+ */
+[[nodiscard]] QString entryPath(const QString& path)
+{
+    if (path.isEmpty()) {
+        return {};
+    }
+    const QFileInfo info(path);
+    const QString folder = QFileInfo(info.absolutePath()).canonicalFilePath();
+    if (folder.isEmpty()) {
+        return {}; // like core::moveFileToTrash: a vanished folder is refused
+    }
+    return QDir::cleanPath(folder + QLatin1Char('/') + info.fileName());
+}
+
+/**
+ * @brief True when the two paths name the same directory entry.
+ *
+ * A symlink is never resolved: a link and its target are different entries.
+ * Two paths without a link at the end are compared like samePath, so a
+ * spelling that differs only in case on a case-insensitive volume still names
+ * the same file.
+ */
+[[nodiscard]] bool sameEntry(const QString& first, const QString& second)
+{
+    const QString firstEntry = entryPath(first);
+    if (firstEntry.isEmpty() || second.isEmpty()) {
+        return false;
+    }
+    if (firstEntry == entryPath(second)) {
+        return true;
+    }
+    return !QFileInfo(first).isSymLink() && !QFileInfo(second).isSymLink()
+           && samePath(first, second);
+}
+
+/** @brief True when the entry @p path itself (not a link target) lies inside @p root. */
+[[nodiscard]] bool entryInsideRoot(const QString& root, const QString& path)
+{
+    if (root.isEmpty() || path.isEmpty()) {
+        return false;
+    }
+    const QString rootCanonical = QFileInfo(root).canonicalFilePath();
+    const QDir directory(rootCanonical.isEmpty() ? QFileInfo(root).absoluteFilePath()
+                                                 : rootCanonical);
+    const QString relative = directory.relativeFilePath(entryPath(path));
+    return !relative.isEmpty() && QDir::isRelativePath(relative)
+           && relative != QStringLiteral("..") && !relative.startsWith(QStringLiteral("../"));
+}
+
 } // namespace
 
 MainWindow::MainWindow(core::DocumentManager& documentManager,
@@ -1123,7 +1177,9 @@ void MainWindow::createNewMarkdownFileIn(const QString& folder)
 
 void MainWindow::moveFileToTrash(const QString& path)
 {
-    if (rootPath_.isEmpty() || path.isEmpty() || !isInsideRoot(path)) {
+    // The entry itself is judged, never a symlink's target: the trash moves the
+    // link, so containment and "is this the open document" follow the link too.
+    if (rootPath_.isEmpty() || path.isEmpty() || !entryInsideRoot(rootPath_, path)) {
         return;
     }
 
@@ -1135,7 +1191,7 @@ void MainWindow::moveFileToTrash(const QString& path)
     };
 
     const QString dialogRoot = rootPath_;
-    const bool isOpen = samePath(path, documentManager_.currentPath());
+    const bool isOpen = sameEntry(path, documentManager_.currentPath());
     if (isOpen
         && (documentManager_.isSaveInFlight() || documentManager_.isLoadInFlight())) {
         reportBusy();
@@ -1152,9 +1208,9 @@ void MainWindow::moveFileToTrash(const QString& path)
     }
     // The menu captured a path: the root or the document may have changed while
     // the dialog was open.
-    if (rootPath_ != dialogRoot || !isInsideRoot(path)
+    if (rootPath_ != dialogRoot || !entryInsideRoot(rootPath_, path)
         || (isOpen
-            && (!samePath(path, documentManager_.currentPath())
+            && (!sameEntry(path, documentManager_.currentPath())
                 || documentManager_.isSaveInFlight() || documentManager_.isLoadInFlight()))) {
         reportBusy();
         return;

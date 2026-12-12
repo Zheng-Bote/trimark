@@ -159,7 +159,9 @@ void TestFileCreation::rejectsAnEmptyMarkdownStem()
 }
 
 // file-creation AC-2: Windows reserved device names are refused on every
-// platform, with or without a Markdown suffix and regardless of case.
+// platform, with or without a Markdown suffix, regardless of case and also
+// before a further dot ("COM1.txt.md" names the device COM1 on Windows).
+// trash-symlinks AC-4: the part before the first dot, without trailing spaces, is checked.
 void TestFileCreation::rejectsWindowsReservedDeviceNames()
 {
     const QString root = dir_->path();
@@ -167,7 +169,9 @@ void TestFileCreation::rejectsWindowsReservedDeviceNames()
                             QStringLiteral("Nul.md"), QStringLiteral("prn"),
                             QStringLiteral("AUX.markdown"), QStringLiteral("COM1"),
                             QStringLiteral("com9.md"), QStringLiteral("LPT1.markdown"),
-                            QStringLiteral("lpt9")};
+                            QStringLiteral("lpt9"), QStringLiteral("COM1.txt.md"),
+                            QStringLiteral("nul.tar.gz"), QStringLiteral("Aux.notes"),
+                            QStringLiteral("CON .md"), QStringLiteral("NUL..md")};
     for (const QString& name : names) {
         const auto path = newMarkdownFilePath(root, root, name);
         QVERIFY2(!path.has_value(), qPrintable(name));
@@ -180,7 +184,8 @@ void TestFileCreation::acceptsNamesThatOnlyLookReserved()
 {
     const QString root = dir_->path();
     for (const QString& name : {QStringLiteral("console.md"), QStringLiteral("com10.md"),
-                                QStringLiteral("aux-notes.md")}) {
+                                QStringLiteral("aux-notes.md"), QStringLiteral("notes.con.md"),
+                                QStringLiteral("notes .md")}) {
         const auto path = newMarkdownFilePath(root, root, name);
         QVERIFY2(path.has_value(), qPrintable(name));
         QCOMPARE(*path, canonical(root) + QLatin1Char('/') + name);

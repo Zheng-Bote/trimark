@@ -182,6 +182,9 @@ private Q_SLOTS:
     void trashFailureKeepsFileAndDocument();
     void trashingTheOpenDirtyDocumentClosesIt();
     void trashWhileTheDocumentIsBusyOnlyShowsTheMessage();
+    void trashingASymlinkKeepsTheOpenTarget();
+    void trashingASymlinkToAnOutsideFileMovesTheLink();
+    void trashingTheOpenDocumentInAnotherCaseClosesIt();
 
     void statusBarShowsTheVersionPermanently();
 
@@ -3558,6 +3561,8 @@ void TestMainWindow::trashingTheOpenDirtyDocumentClosesIt()
     QCOMPARE(application_->documentManager().currentPath(), QString());
     QVERIFY(window->sourceEditor()->text().isEmpty());
     QVERIFY(window->sourceEditor()->isReadOnly());
+    // AC-3: the moved file disappears from the Explorer.
+    QTRY_VERIFY_WITH_TIMEOUT(!indexOfFile(QStringLiteral("note.md")).isValid(), 20000);
     QVERIFY(!window->findChild<QAction*>(QStringLiteral("actionSave"))->isEnabled());
     QVERIFY(!window->findChild<QAction*>(QStringLiteral("actionSaveAs"))->isEnabled());
     QVERIFY(!window->findChild<QAction*>(QStringLiteral("actionReload"))->isEnabled());
@@ -3587,6 +3592,138 @@ void TestMainWindow::trashingTheOpenDirtyDocumentClosesIt()
                  QStringLiteral("a.md"));
     QVERIFY(!window->sourceEditor()->isReadOnly());
     QCOMPARE(window->sourceEditor()->text(), QStringLiteral("# A\n"));
+}
+
+// file-deletion AC-4: trashing a symlink to the open document moves only the
+// link; the open document, its unsaved text and its target file stay.
+// trash-symlinks AC-1: the link is judged by its own location, not its target.
+void TestMainWindow::trashingASymlinkKeepsTheOpenTarget()
+{
+#ifdef Q_OS_WIN
+    QSKIP("symlinks need extra privileges on Windows");
+#else
+    const QString link = dir_->path() + QStringLiteral("/link.md");
+    QVERIFY(QFile::link(markdown_, link));
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    QTRY_VERIFY_WITH_TIMEOUT(indexOfFile(QStringLiteral("link.md")).isValid(), 20000);
+    window->openFile(markdown_);
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+    makeDirty(QStringLiteral("unsaved"));
+
+    QTemporaryDir trashDir;
+    QVERIFY(trashDir.isValid());
+    QStringList trashed;
+    window->setTrashFunction(
+        [&trashed, &trashDir](const QString&, const QString& path) -> std::expected<void, QString> {
+            trashed.append(path);
+            // rename() moves the link itself, like QFile::moveToTrash.
+            if (!QFile::rename(path, trashDir.path() + QStringLiteral("/link.md"))) {
+                return std::unexpected(QStringLiteral("could not move the link"));
+            }
+            return {};
+        });
+    bool askedAboutUnsavedChanges = true;
+    window->setTrashConfirmationHandler(
+        [&askedAboutUnsavedChanges](const QString&, bool dirtyOpenDocument) {
+            askedAboutUnsavedChanges = dirtyOpenDocument;
+            return true;
+        });
+
+    trashFile(QStringLiteral("link.md"));
+
+    QCOMPARE(trashed.size(), 1);
+    QCOMPARE(QFileInfo(trashed.first()).fileName(), QStringLiteral("link.md"));
+    QVERIFY(!askedAboutUnsavedChanges);
+    QVERIFY(!QFileInfo(link).isSymLink());
+    QVERIFY(QFileInfo::exists(markdown_));
+    QCOMPARE(QFileInfo(application_->documentManager().currentPath()).fileName(),
+             QStringLiteral("note.md"));
+    QVERIFY(application_->documentManager().isDirty());
+    QVERIFY(window->sourceEditor()->text().contains(QStringLiteral("unsaved")));
+    QVERIFY(!window->sourceEditor()->isReadOnly());
+#endif
+}
+
+// file-deletion AC-3: a symlink inside the opened folder whose target lies
+// outside is judged by its own location: the link is moved, the target stays.
+// trash-symlinks AC-2: the link inside the folder is moved, the outside target stays.
+void TestMainWindow::trashingASymlinkToAnOutsideFileMovesTheLink()
+{
+#ifdef Q_OS_WIN
+    QSKIP("symlinks need extra privileges on Windows");
+#else
+    QTemporaryDir outside;
+    QVERIFY(outside.isValid());
+    const QString target = outside.path() + QStringLiteral("/outside.md");
+    QVERIFY(trimark::test::writeFile(target, QByteArray("# Outside\n")));
+    const QString link = dir_->path() + QStringLiteral("/outside-link.md");
+    QVERIFY(QFile::link(target, link));
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    QTRY_VERIFY_WITH_TIMEOUT(indexOfFile(QStringLiteral("outside-link.md")).isValid(), 20000);
+
+    QTemporaryDir trashDir;
+    QVERIFY(trashDir.isValid());
+    QStringList trashed;
+    window->setTrashFunction(
+        [&trashed, &trashDir](const QString&, const QString& path) -> std::expected<void, QString> {
+            trashed.append(path);
+            if (!QFile::rename(path, trashDir.path() + QStringLiteral("/outside-link.md"))) {
+                return std::unexpected(QStringLiteral("could not move the link"));
+            }
+            return {};
+        });
+    window->setTrashConfirmationHandler([](const QString&, bool) { return true; });
+
+    trashFile(QStringLiteral("outside-link.md"));
+
+    QCOMPARE(trashed.size(), 1);
+    QCOMPARE(QFileInfo(trashed.first()).fileName(), QStringLiteral("outside-link.md"));
+    QVERIFY(!QFileInfo(link).isSymLink());
+    QVERIFY(QFileInfo::exists(target));
+    QTRY_VERIFY_WITH_TIMEOUT(!indexOfFile(QStringLiteral("outside-link.md")).isValid(), 20000);
+#endif
+}
+
+// trash-symlinks AC-3: on a case-insensitive volume a path that differs from
+// the open document only in case still counts as the open document.
+void TestMainWindow::trashingTheOpenDocumentInAnotherCaseClosesIt()
+{
+    const QString otherCase = dir_->path() + QStringLiteral("/NOTE.md");
+    if (!QFileInfo::exists(otherCase)) {
+        QSKIP("the temporary folder is on a case-sensitive volume");
+    }
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    QTRY_VERIFY_WITH_TIMEOUT(indexOfFile(QStringLiteral("note.md")).isValid(), 20000);
+    window->openFile(markdown_);
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+    makeDirty(QStringLiteral("unsaved"));
+
+    QTemporaryDir trashDir;
+    QVERIFY(trashDir.isValid());
+    window->setTrashFunction(
+        [&trashDir](const QString&, const QString& path) -> std::expected<void, QString> {
+            if (!QFile::rename(path, trashDir.path() + QStringLiteral("/note.md"))) {
+                return std::unexpected(QStringLiteral("could not move the file"));
+            }
+            return {};
+        });
+    bool warnedAboutUnsavedChanges = false;
+    window->setTrashConfirmationHandler(
+        [&warnedAboutUnsavedChanges](const QString&, bool dirtyOpenDocument) {
+            warnedAboutUnsavedChanges = dirtyOpenDocument;
+            return true;
+        });
+
+    QVERIFY(QMetaObject::invokeMethod(window, "moveFileToTrash", Qt::DirectConnection,
+                                      Q_ARG(QString, otherCase)));
+
+    QVERIFY(warnedAboutUnsavedChanges);
+    QVERIFY(!QFileInfo::exists(markdown_));
+    QCOMPARE(application_->documentManager().currentPath(), QString());
+    QVERIFY(window->sourceEditor()->isReadOnly());
 }
 
 // file-deletion AC-4: while a save of the open document runs, the entry does
