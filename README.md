@@ -171,13 +171,15 @@ instead of exiting.
 
 ## Requirements
 
-- **CMake** 3.28 or newer
+- **CMake** 3.28 or newer (4.2 or later for the Visual Studio 2026 generator on
+  Windows)
 - **C++23 compiler:** Apple Clang, Clang, GCC, or MSVC (MinGW is excluded
   because Qt WebEngine requires MSVC on Windows)
 - **Qt 6.10 or newer** (developed with Qt 6.12.1), installed via the Qt online
   installer or system packages, including **Widgets**, **WebEngineWidgets**,
-  **WebChannel**, **Svg**, **Concurrent**, **Network**, **LinguistTools**, and
-  **Test** (Qt is never fetched through Conan)
+  **WebChannel**, **Positioning** (WebEngine dependency), **Svg**,
+  **Concurrent**, **Network**, **LinguistTools**, and **Test** (Qt is never
+  fetched through Conan)
 - **Git**, to fetch `cmark-gfm` (`0.29.0.gfm.13`, BSD-2-Clause, linked
   statically) via CMake `FetchContent`
 - **Inno Setup 6.3 or later** (Windows installer only)
@@ -265,13 +267,15 @@ Windows 11 x64 machine:
 1. **Prerequisites:**
    - **Windows 11** (`x64`)
    - **Visual Studio 2026** (or Visual Studio 2026 Build Tools) with the
-     workload **Desktop development with C++** (MSVC v14x, Windows SDK)
-   - **CMake 3.28+** (the copy bundled with Visual Studio is fine)
+     workload **Desktop development with C++** (MSVC v145 toolset, Windows SDK)
+   - **CMake 4.2 or later** for the Visual Studio 2026 generator (the copy
+     bundled with Visual Studio 2026 qualifies)
    - **Git**
    - **Qt 6.12.1 MSVC kit (`msvc2022_64`)** from the Qt online installer,
-     including **Qt WebEngine**, **Qt WebChannel**, **Qt Positioning**
-     (WebEngine dependency), and **Qt Svg** / **Qt Network** included in the
-     kit
+     including **Widgets**, **WebEngineWidgets** (Qt WebEngine),
+     **WebChannel**, **Positioning** (WebEngine dependency), **Svg**,
+     **Concurrent**, **Network**, and **LinguistTools** (plus **Test** if
+     building the optional tests)
    - **[Inno Setup 6.3 or later](https://jrsoftware.org/isinfo.php)** (only
      required to build the installer; needed for `x64compatible`)
 
@@ -335,9 +339,11 @@ Windows 11 x64 machine:
    configuration, a missing `windeployqt` (set `CMAKE_PREFIX_PATH` or pass
    `-DTRIMARK_WINDEPLOYQT=<path>`), or a missing `ISCC.exe` (pass
    `-DTRIMARK_ISCC=<path>`; the message names the generated `.iss`). It stages
-   `TriMark.exe` into `build-release\installer-stage`, deploys the Qt runtime
-   (including Qt WebEngine and translations) with `windeployqt --release`, and
-   compiles `build-release\dist\TriMark-<version>-windows-x64-setup.exe`.
+   `TriMark.exe` to `build-release\installer-stage\bin\TriMark.exe` (the
+   install rule puts the executable into `bin`), deploys the Qt runtime
+   (including Qt WebEngine and, by windeployqt's default, the Qt translations)
+   with `windeployqt --release`, and compiles
+   `build-release\dist\TriMark-<version>-windows-x64-setup.exe`.
 
    The installer uses the display name "TriMark Markdown Viewer and Editor",
    keeps the existing `AppId` so newer installers update earlier installations
