@@ -84,6 +84,7 @@ trimark_add_test(tst_extensionregistry)
 trimark_add_test(tst_thememanager)
 trimark_add_test(tst_layoutstate)
 trimark_add_test(tst_settingsmanager)
+trimark_add_test(tst_updateinfo)
 
 trimark_add_extension_test(tst_frontmatter)
 trimark_add_extension_test(tst_outline)
@@ -119,6 +120,8 @@ trimark_add_app_test(tst_translations)
 # channel (Qt Network, ADR 0005).
 trimark_add_app_test(tst_openrequest)
 trimark_add_app_test(tst_singleinstance)
+trimark_add_app_test(tst_updatechecker)
+target_link_libraries(tst_updatechecker PRIVATE Qt6::Network)
 target_link_libraries(tst_singleinstance PRIVATE Qt6::Network)
 target_compile_definitions(tst_translations
                            PRIVATE TRIMARK_I18N_DIR="${PROJECT_SOURCE_DIR}/i18n")
@@ -149,4 +152,11 @@ if(UNIX AND TRIMARK_BASH)
   endif()
   set_tests_properties(test_open_with_registration
                        PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+endif()
+
+# Documentation of the release check (feature update-check, ADR 0007).
+if(TRIMARK_BASH AND NOT WIN32)
+  add_test(NAME test_update_check_docs
+           COMMAND "${TRIMARK_BASH}"
+                   "${PROJECT_SOURCE_DIR}/tests/tools/test_update_check_docs.sh")
 endif()

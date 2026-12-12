@@ -98,6 +98,7 @@ private Q_SLOTS:
     void germanTranslatesNewFileAccessStrings();
     void germanTranslatesFileDeletionStrings();
     void germanTranslatesOpenWithStrings();
+    void germanTranslatesUpdateCheckStrings();
     void germanLocaleInstallsTheGermanTranslator();
     void unknownLocaleFallsBackToEnglish();
 
@@ -446,6 +447,34 @@ void TestTranslations::germanTranslatesOpenWithStrings()
     QCOMPARE(translate(QStringLiteral("trimark::ui::MainWindow"),
                        QStringLiteral("Cannot open \"%1\": not an existing Markdown file.")),
              QStringLiteral("„%1“ kann nicht geöffnet werden: keine vorhandene Markdown-Datei."));
+
+    QCoreApplication::removeTranslator(&translator);
+}
+
+// update-check AC-7: the status-bar entry and the preference are German.
+void TestTranslations::germanTranslatesUpdateCheckStrings()
+{
+    QTranslator translator;
+    QVERIFY(translator.load(QStringLiteral(":/i18n/trimark_de.qm")));
+    QVERIFY(QCoreApplication::installTranslator(&translator));
+
+    QCOMPARE(translate(QStringLiteral("trimark::ui::MainWindow"),
+                       QStringLiteral("Version %1 available")),
+             QStringLiteral("Version %1 verfügbar"));
+    QCOMPARE(translate(QStringLiteral("trimark::ui::MainWindow"),
+                       QStringLiteral("Open the latest release in the browser")),
+             QStringLiteral("Neueste Version im Browser öffnen"));
+    QCOMPARE(translate(QStringLiteral("trimark::ui::PreferencesDialog"),
+                       QStringLiteral("Updates")),
+             QStringLiteral("Aktualisierungen"));
+    QCOMPARE(translate(QStringLiteral("trimark::ui::PreferencesDialog"),
+                       QStringLiteral("Check for updates at start")),
+             QStringLiteral("Beim Start nach Aktualisierungen suchen"));
+    QCOMPARE(translate(QStringLiteral("trimark::ui::PreferencesDialog"),
+                       QStringLiteral("Asks GitHub at most once a day whether a newer TriMark "
+                                      "release exists.")),
+             QStringLiteral("Fragt höchstens einmal am Tag bei GitHub nach, ob es eine neuere "
+                            "TriMark-Version gibt."));
 
     QCoreApplication::removeTranslator(&translator);
 }

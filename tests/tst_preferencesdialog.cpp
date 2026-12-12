@@ -10,6 +10,7 @@
 #include "ui/PreferencesDialog.hpp"
 
 #include <QColor>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QGroupBox>
 #include <QLabel>
@@ -54,6 +55,7 @@ private Q_SLOTS:
     void colourGroupsShowDefaultsAndChosenColours();
     void contrastHintFollowsTheEffectivePair();
     void resetReportsAnEmptyChoiceForItsTargetOnly();
+    void updateCheckPreferenceIsSetSilentlyAndReported();
 };
 
 // mvp-reader-3-layout AC-7: the dialog starts with the current layout order,
@@ -321,6 +323,28 @@ void TestPreferencesDialog::resetReportsAnEmptyChoiceForItsTargetOnly()
         dialog->findChild<QPushButton*>(QStringLiteral("previewBackgroundButton"));
     QVERIFY(background != nullptr);
     QCOMPARE(background->text(), QStringLiteral("Default"));
+}
+
+// update-check AC-6: "Check for updates at start" is on by default, can be
+// set without a signal, and reports a change.
+void TestPreferencesDialog::updateCheckPreferenceIsSetSilentlyAndReported()
+{
+    const auto dialog = makeDialog();
+    auto* group = dialog->findChild<QGroupBox*>(QStringLiteral("updatesGroup"));
+    QVERIFY(group != nullptr);
+    auto* check = dialog->findChild<QCheckBox*>(QStringLiteral("checkForUpdatesCheck"));
+    QVERIFY(check != nullptr);
+    QVERIFY(check->isChecked());
+    QVERIFY(dialog->checkForUpdates());
+
+    QSignalSpy spy(dialog.get(), &PreferencesDialog::checkForUpdatesChanged);
+    dialog->setCheckForUpdates(false);
+    QCOMPARE(spy.count(), 0);
+    QVERIFY(!dialog->checkForUpdates());
+
+    check->setChecked(true);
+    QCOMPARE(spy.count(), 1);
+    QCOMPARE(spy.takeFirst().at(0).toBool(), true);
 }
 
 QTEST_MAIN(TestPreferencesDialog)

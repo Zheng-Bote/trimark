@@ -5,6 +5,8 @@
  */
 #include "core/SettingsManager.hpp"
 
+#include "core/UpdateInfo.hpp"
+
 #include <QMetaType>
 #include <QSettings>
 #include <QVariant>
@@ -32,6 +34,9 @@ constexpr auto kPreviewColoursPrefix = "colours/preview";
 constexpr auto kEditorColoursPrefix = "colours/editor";
 constexpr auto kColoursBackgroundSuffix = "Background";
 constexpr auto kColoursTextSuffix = "Text";
+constexpr auto kCheckForUpdatesKey = "updates/checkAtStart";
+constexpr auto kLastUpdateCheckKey = "updates/lastCheck";
+constexpr auto kLatestVersionKey = "updates/latestVersion";
 constexpr auto kSettingsVersionKey = "settings/version";
 
 constexpr int kSettingsVersion = 1;
@@ -334,6 +339,49 @@ SidePanelTab SettingsManager::sidePanelTab() const
 void SettingsManager::setSidePanelTab(SidePanelTab tab)
 {
     settings_->setValue(QString::fromLatin1(kSidePanelTabKey), sidePanelTabToString(tab));
+}
+
+bool SettingsManager::checkForUpdates() const
+{
+    return readBool(*settings_, kCheckForUpdatesKey, true);
+}
+
+void SettingsManager::setCheckForUpdates(bool enabled)
+{
+    settings_->setValue(QString::fromLatin1(kCheckForUpdatesKey), enabled);
+}
+
+QDateTime SettingsManager::lastUpdateCheck() const
+{
+    const QString text = settings_->value(QString::fromLatin1(kLastUpdateCheckKey)).toString();
+    QDateTime time = QDateTime::fromString(text, Qt::ISODate);
+    return time.isValid() ? time.toUTC() : QDateTime();
+}
+
+void SettingsManager::setLastUpdateCheck(const QDateTime& time)
+{
+    if (!time.isValid()) {
+        settings_->remove(QString::fromLatin1(kLastUpdateCheckKey));
+        return;
+    }
+    settings_->setValue(QString::fromLatin1(kLastUpdateCheckKey),
+                        time.toUTC().toString(Qt::ISODate));
+}
+
+QVersionNumber SettingsManager::latestKnownVersion() const
+{
+    const std::optional<QVersionNumber> version = parseReleaseVersion(
+        settings_->value(QString::fromLatin1(kLatestVersionKey)).toString());
+    return version.value_or(QVersionNumber());
+}
+
+void SettingsManager::setLatestKnownVersion(const QVersionNumber& version)
+{
+    if (version.isNull()) {
+        settings_->remove(QString::fromLatin1(kLatestVersionKey));
+        return;
+    }
+    settings_->setValue(QString::fromLatin1(kLatestVersionKey), version.toString());
 }
 
 CustomColours SettingsManager::customColours(ColourTarget target) const

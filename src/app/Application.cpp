@@ -5,6 +5,10 @@
  */
 #include "app/Application.hpp"
 
+#include "app/UpdateChecker.hpp"
+#include "core/BuildInfo.hpp"
+#include "core/UpdateInfo.hpp"
+
 #include "core/PathGuard.hpp"
 #include "core/SettingsManager.hpp"
 #include "extensions/FrontmatterExtension.hpp"
@@ -21,6 +25,7 @@
 #include <QLibraryInfo>
 #include <QSettings>
 #include <QTranslator>
+#include <QUrl>
 
 #include <memory>
 
@@ -52,6 +57,23 @@ Application::Application(QSettings* settings, QObject* parent)
     mainWindow_ = std::make_unique<ui::MainWindow>(documentManager_, renderScheduler_,
                                                    themeManager_, extensionRegistry_,
                                                    *settingsManager_);
+
+    // Feature update-check (ADR 0007): the checker exists from the start, but
+    // only main() starts it, so no test reaches the network by accident.
+    updateChecker_ = std::make_unique<UpdateChecker>(
+        QUrl(QString::fromLatin1(core::kLatestReleaseApiUrl)));
+    connect(updateChecker_.get(), &UpdateChecker::finished, this,
+            [this](const std::optional<QVersionNumber>& version) { handleUpdateResult(version); });
+    connect(mainWindow_.get(), &ui::MainWindow::checkForUpdatesChanged, this, [this](bool enabled) {
+        settingsManager_->setCheckForUpdates(enabled);
+        if (!enabled) {
+            mainWindow_->setAvailableUpdate(QString());
+        } else if (updateChecksStarted_) {
+            startUpdateCheck();
+        } else {
+            showKnownUpdate();
+        }
+    });
 
     startLayout_ = settingsManager_->layout();
     startMaximized_ = settingsManager_->windowMaximized();
@@ -159,6 +181,48 @@ void Application::show()
     // Apply the restored layout once the splitter has its real size, so the
     // per-panel sizes keep their proportions.
     mainWindow_->applyLayout(startLayout_);
+}
+
+void Application::startUpdateCheck(const QDateTime& now)
+{
+    updateChecksStarted_ = true;
+    if (!mainWindow_ || !settingsManager_->checkForUpdates()) {
+        return;
+    }
+    showKnownUpdate();
+    if (updateChecker_->isRunning()
+        || !core::isUpdateCheckDue(settingsManager_->lastUpdateCheck(), now)) {
+        return;
+    }
+    // The attempt counts even when it fails, so an offline machine asks once a day.
+    settingsManager_->setLastUpdateCheck(now);
+    updateChecker_->start();
+}
+
+UpdateChecker& Application::updateChecker() noexcept
+{
+    return *updateChecker_;
+}
+
+void Application::showKnownUpdate()
+{
+    const QVersionNumber known = settingsManager_->latestKnownVersion();
+    const QVersionNumber running =
+        core::parseReleaseVersion(core::applicationVersion()).value_or(QVersionNumber());
+    // A development build without an x.y.z version never claims an update.
+    const bool newer = !running.isNull() && core::isNewerVersion(known, running);
+    mainWindow_->setAvailableUpdate(newer ? known.toString() : QString());
+}
+
+void Application::handleUpdateResult(const std::optional<QVersionNumber>& version)
+{
+    if (!version.has_value() || !mainWindow_) {
+        return; // AC-5: a failed check changes nothing visible
+    }
+    settingsManager_->setLatestKnownVersion(*version);
+    if (settingsManager_->checkForUpdates()) {
+        showKnownUpdate();
+    }
 }
 
 void Application::openFiles(const QStringList& paths)

@@ -11,11 +11,14 @@
 #include "core/ThemeManager.hpp"
 #include "core/extensions/ExtensionRegistry.hpp"
 
+#include <QDateTime>
 #include <QLocale>
 #include <QObject>
 #include <QStringList>
+#include <QVersionNumber>
 
 #include <memory>
+#include <optional>
 
 class QEvent;
 class QSettings;
@@ -30,6 +33,8 @@ class MainWindow;
 } // namespace trimark::ui
 
 namespace trimark::app {
+
+class UpdateChecker;
 
 /**
  * @brief Composition root of TriMark.
@@ -85,6 +90,19 @@ public:
      */
     void openFiles(const QStringList& paths);
 
+    /**
+     * @brief Shows a known newer release and asks GitHub when a check is due (ADR 0007).
+     *
+     * Called once by main() after show(); tests call it with their own clock and
+     * a local endpoint (updateChecker().setUrl). Nothing happens while the
+     * preference is off. A stored newer version is shown at once; a request is
+     * sent only when core::isUpdateCheckDue(lastUpdateCheck, @p now).
+     */
+    void startUpdateCheck(const QDateTime& now = QDateTime::currentDateTimeUtc());
+
+    /** @brief The checker used by startUpdateCheck(). */
+    [[nodiscard]] UpdateChecker& updateChecker() noexcept;
+
 protected:
     /** @brief Turns a QEvent::FileOpen sent to the application into openFiles(). */
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -99,7 +117,13 @@ private:
     bool startMaximized_{false};
     std::unique_ptr<QTranslator> appTranslator_;
     std::unique_ptr<QTranslator> qtTranslator_;
+    std::unique_ptr<UpdateChecker> updateChecker_;
+    /** @brief True once main() started the update checks of this session. */
+    bool updateChecksStarted_{false};
     std::unique_ptr<ui::MainWindow> mainWindow_;
+
+    void showKnownUpdate();
+    void handleUpdateResult(const std::optional<QVersionNumber>& version);
 };
 
 } // namespace trimark::app

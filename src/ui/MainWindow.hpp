@@ -28,6 +28,7 @@ class QCloseEvent;
 class QDragEnterEvent;
 class QDropEvent;
 class QLabel;
+class QToolButton;
 class QMenu;
 class QMessageBox;
 class QSplitter;
@@ -118,6 +119,12 @@ public:
      */
     using NewFileNameHandler =
         std::function<std::optional<QString>(const QString& folder, const QString& error)>;
+    /**
+     * @brief Opens a URL in the default browser.
+     *
+     * Replaces QDesktopServices::openUrl in tests (feature update-check).
+     */
+    using UrlOpener = std::function<void(const QUrl& url)>;
 
     MainWindow(core::DocumentManager& documentManager, core::RenderScheduler& renderScheduler,
                core::ThemeManager& themeManager, core::ExtensionRegistry& extensionRegistry,
@@ -166,6 +173,17 @@ public:
     void setNewFileNameHandler(NewFileNameHandler handler);
     void setTrashConfirmationHandler(TrashConfirmationHandler handler);
     void setTrashFunction(TrashFunction function);
+    void setUrlOpener(UrlOpener opener);
+
+    /**
+     * @brief Shows "Version X.Y.Z available" in the status bar (feature update-check).
+     *
+     * An empty @p version hides the entry. A click opens the fixed page
+     * core::kLatestReleasePageUrl, never a URL taken from a response.
+     */
+    void setAvailableUpdate(const QString& version);
+    /** @brief The status-bar entry of setAvailableUpdate(). */
+    [[nodiscard]] QToolButton* updateButton() const noexcept;
 
     /** @brief File -> Save. */
     void saveCurrentDocument();
@@ -203,6 +221,10 @@ public:
     [[nodiscard]] core::AutoSaveController& autoSaveController() const noexcept;
     [[nodiscard]] QMenu* extensionsMenu() const noexcept;
     [[nodiscard]] QString rootPath() const;
+
+Q_SIGNALS:
+    /** @brief The preference "Check for updates at start" was changed in the dialog. */
+    void checkForUpdatesChanged(bool enabled);
 
 protected:
     void closeEvent(QCloseEvent* event) override;
@@ -312,6 +334,7 @@ private:
     QAction* aboutAction_;
     QMenu* extensionsMenu_;
     QLabel* versionLabel_;
+    QToolButton* updateButton_;
 
     ConfirmationHandler confirmationHandler_;
     ConflictHandler conflictHandler_;
@@ -320,6 +343,7 @@ private:
     NewFileNameHandler newFileNameHandler_;
     TrashConfirmationHandler trashConfirmationHandler_;
     TrashFunction trashFunction_;
+    UrlOpener urlOpener_;
 
     QString rootPath_;
     PendingAction pendingAction_{PendingAction::None};

@@ -34,7 +34,7 @@ PRD `docs/prd/update-check.md`; ADR 0007 (accepted): GitHub REST API, `QNetworkA
 
 **core — `UpdateInfo` (QtCore only).**
 - `inline constexpr` URLs: `kLatestReleaseApiUrl` = `https://api.github.com/repos/Zheng-Bote/trimark/releases/latest`, `kLatestReleasePageUrl` = `https://github.com/Zheng-Bote/trimark/releases/latest`; `kMaxReleaseResponseBytes` = 256 KiB; `kUpdateCheckInterval` = 24 h.
-- `std::optional<QVersionNumber> latestReleaseVersion(const QByteArray& json)`: size limit, `QJsonDocument` object, `draft`/`prerelease` must not be `true`, `tag_name` must match `^v?(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$`.
+- `std::optional<QVersionNumber> latestReleaseVersion(const QByteArray& json)`: size limit, `QJsonDocument` object, `draft`/`prerelease` must not be `true`, `tag_name` must match the whole of `v?(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})` (`QRegularExpression::anchoredPattern`; a trailing newline is rejected).
 - `bool isNewerVersion(const QVersionNumber& candidate, const QVersionNumber& running)`.
 - `bool isUpdateCheckDue(const QDateTime& lastAttempt, const QDateTime& now)`.
 

@@ -15,6 +15,7 @@
 #include <QObject>
 #include <QString>
 #include <QStringList>
+#include <QTimer>
 #include <QWebEngineUrlScheme>
 
 int main(int argc, char* argv[])
@@ -48,5 +49,8 @@ int main(int argc, char* argv[])
     if (!paths.isEmpty()) {
         application.openFiles(paths);
     }
+    // Feature update-check (ADR 0007): asynchronous, at most once a day, and
+    // only when the preference is on; never blocks start-up.
+    QTimer::singleShot(0, &application, [&application] { application.startUpdateCheck(); });
     return QApplication::exec();
 }

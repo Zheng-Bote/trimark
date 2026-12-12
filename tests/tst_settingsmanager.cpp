@@ -5,7 +5,9 @@
  */
 #include "core/SettingsManager.hpp"
 
+#include <QDateTime>
 #include <QSettings>
+#include <QVersionNumber>
 #include <QStringList>
 #include <QTemporaryDir>
 #include <QTest>
@@ -43,6 +45,8 @@ private Q_SLOTS:
     void roundTripsCustomColours();
     void invalidStoredCustomColoursCountAsUnset();
     void resetRemovesBothKeysOfOneTargetOnly();
+    void roundTripsTheUpdateCheckValues();
+    void invalidUpdateCheckValuesFallBack();
 
 private:
     std::unique_ptr<QTemporaryDir> dir_;
@@ -417,6 +421,45 @@ void TestSettingsManager::resetRemovesBothKeysOfOneTargetOnly()
     QVERIFY(settings_->contains(QStringLiteral("colours/editorText")));
     QVERIFY(manager_->customColours(ColourTarget::Preview).isEmpty());
     QVERIFY(manager_->customColours(ColourTarget::Editor) == editor);
+}
+
+// update-check AC-2: the preference (default on), the attempt time and the
+// newest version seen survive a restart.
+void TestSettingsManager::roundTripsTheUpdateCheckValues()
+{
+    QCOMPARE(manager_->checkForUpdates(), true);
+    QVERIFY(!manager_->lastUpdateCheck().isValid());
+    QVERIFY(manager_->latestKnownVersion().isNull());
+
+    const QDateTime time =
+        QDateTime::fromString(QStringLiteral("2026-12-12T10:30:00Z"), Qt::ISODate);
+    manager_->setCheckForUpdates(false);
+    manager_->setLastUpdateCheck(time);
+    manager_->setLatestKnownVersion(QVersionNumber(0, 5, 0));
+    manager_->sync();
+
+    QSettings reread(settings_->fileName(), QSettings::IniFormat);
+    SettingsManager other(reread);
+    QCOMPARE(other.checkForUpdates(), false);
+    QCOMPARE(other.lastUpdateCheck(), time);
+    QCOMPARE(other.latestKnownVersion(), QVersionNumber(0, 5, 0));
+
+    manager_->setLastUpdateCheck(QDateTime());
+    manager_->setLatestKnownVersion(QVersionNumber());
+    QVERIFY(!manager_->lastUpdateCheck().isValid());
+    QVERIFY(manager_->latestKnownVersion().isNull());
+}
+
+// update-check AC-2: unreadable stored values count as unset.
+void TestSettingsManager::invalidUpdateCheckValuesFallBack()
+{
+    settings_->setValue(QStringLiteral("updates/checkAtStart"), QStringLiteral("maybe"));
+    settings_->setValue(QStringLiteral("updates/lastCheck"), QStringLiteral("yesterday"));
+    settings_->setValue(QStringLiteral("updates/latestVersion"), QStringLiteral("0.5.0-rc1"));
+    settings_->sync();
+    QCOMPARE(manager_->checkForUpdates(), true);
+    QVERIFY(!manager_->lastUpdateCheck().isValid());
+    QVERIFY(manager_->latestKnownVersion().isNull());
 }
 
 QTEST_MAIN(TestSettingsManager)
