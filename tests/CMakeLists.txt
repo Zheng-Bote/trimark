@@ -114,6 +114,12 @@ trimark_add_webengine_test(tst_previewwidget)
 trimark_add_webengine_test(tst_mainwindow)
 
 trimark_add_app_test(tst_translations)
+
+# Feature open-with: command-line paths, the message and the single-instance
+# channel (Qt Network, ADR 0005).
+trimark_add_app_test(tst_openrequest)
+trimark_add_app_test(tst_singleinstance)
+target_link_libraries(tst_singleinstance PRIVATE Qt6::Network)
 target_compile_definitions(tst_translations
                            PRIVATE TRIMARK_I18N_DIR="${PROJECT_SOURCE_DIR}/i18n")
 
@@ -124,5 +130,23 @@ if(APPLE)
            COMMAND /bin/bash
                    "${PROJECT_SOURCE_DIR}/tests/tools/test_package_macos_dmg.sh")
   set_tests_properties(test_package_macos_dmg
+                       PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+endif()
+
+# Registrations of "Open with TriMark" (feature open-with): the desktop entry on
+# Linux and macOS, the Info.plist of the built bundle on macOS.
+find_program(TRIMARK_BASH bash)
+if(UNIX AND TRIMARK_BASH)
+  if(APPLE)
+    add_test(NAME test_open_with_registration
+             COMMAND "${TRIMARK_BASH}"
+                     "${PROJECT_SOURCE_DIR}/tests/tools/test_open_with_registration.sh"
+                     "$<TARGET_BUNDLE_CONTENT_DIR:TriMark>/Info.plist")
+  else()
+    add_test(NAME test_open_with_registration
+             COMMAND "${TRIMARK_BASH}"
+                     "${PROJECT_SOURCE_DIR}/tests/tools/test_open_with_registration.sh")
+  endif()
+  set_tests_properties(test_open_with_registration
                        PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
 endif()
