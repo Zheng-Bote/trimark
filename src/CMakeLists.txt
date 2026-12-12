@@ -136,12 +136,13 @@ qt_add_resources(
         "${PROJECT_SOURCE_DIR}/resources/licenses/THIRD_PARTY_NOTICES.md")
 
 # --- trimark_app ------------------------------------------------------------
-qt_add_library(trimark_app STATIC app/Application.cpp)
+qt_add_library(trimark_app STATIC app/Application.cpp app/OpenRequest.cpp
+                                   app/SingleInstance.cpp)
 target_include_directories(trimark_app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(trimark_app
                       PUBLIC trimark_ui trimark_widgets trimark_extensions trimark_core
                              Qt6::Core Qt6::Gui
-                      PRIVATE Qt6::Widgets)
+                      PRIVATE Qt6::Widgets Qt6::Network)
 trimark_set_warnings(trimark_app)
 set_target_properties(trimark_app PROPERTIES AUTOMOC ON)
 
@@ -181,8 +182,12 @@ set_target_properties(
              MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
              MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
 if(APPLE)
-  set_target_properties(${PROJECT_NAME}
-                        PROPERTIES MACOSX_BUNDLE_ICON_FILE trimark.icns)
+  # Own Info.plist template (feature open-with): Qt's default keys plus the
+  # Markdown document type, so Finder offers TriMark under "Open With".
+  set_target_properties(
+    ${PROJECT_NAME}
+    PROPERTIES MACOSX_BUNDLE_ICON_FILE trimark.icns
+               MACOSX_BUNDLE_INFO_PLIST "${PROJECT_SOURCE_DIR}/resources/macos/Info.plist.in")
 endif()
 
 # lupdate sees every tr() in the executable and all libraries. The .qm files

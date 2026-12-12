@@ -1,13 +1,20 @@
 /**
  * SPDX-License-Identifier: Apache-2.0
  * @file main.cpp
- * @brief TriMark entry point: registers the trimark scheme, then starts the app.
+ * @brief TriMark entry point: registers the trimark scheme, hands files to a
+ *        running instance or starts the app.
  */
 #include "app/Application.hpp"
+#include "app/OpenRequest.hpp"
+#include "app/SingleInstance.hpp"
 #include "rz_config.hpp"
 
 #include <QApplication>
+#include <QCoreApplication>
+#include <QDir>
+#include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QWebEngineUrlScheme>
 
 int main(int argc, char* argv[])
@@ -24,7 +31,22 @@ int main(int argc, char* argv[])
     QApplication::setOrganizationName(QString::fromUtf8(trimark::config::progOrganizationName));
     QApplication::setOrganizationDomain(QString::fromUtf8(trimark::config::progOrganizationDomain));
 
+    // Feature open-with (ADR 0005): a running TriMark takes the files and this
+    // process ends before it shows anything.
+    const QStringList paths =
+        trimark::app::filePathsFromArguments(QCoreApplication::arguments(), QDir::currentPath());
+    trimark::app::SingleInstance instance(trimark::app::SingleInstance::defaultServerName());
+    if (instance.forwardToRunning(paths)) {
+        return 0;
+    }
+    instance.listen();
+
     trimark::app::Application application;
+    QObject::connect(&instance, &trimark::app::SingleInstance::openRequested, &application,
+                     &trimark::app::Application::openFiles);
     application.show();
+    if (!paths.isEmpty()) {
+        application.openFiles(paths);
+    }
     return QApplication::exec();
 }
