@@ -130,15 +130,31 @@ namespace {
     }
     const QFileInfo info(path);
     const QString folder = QFileInfo(info.absolutePath()).canonicalFilePath();
-    const QString base = folder.isEmpty() ? info.absolutePath() : folder;
-    return QDir::cleanPath(base + QLatin1Char('/') + info.fileName());
+    if (folder.isEmpty()) {
+        return {}; // like core::moveFileToTrash: a vanished folder is refused
+    }
+    return QDir::cleanPath(folder + QLatin1Char('/') + info.fileName());
 }
 
-/** @brief True when the two paths name the same directory entry (links not followed). */
+/**
+ * @brief True when the two paths name the same directory entry.
+ *
+ * A symlink is never resolved: a link and its target are different entries.
+ * Two paths without a link at the end are compared like samePath, so a
+ * spelling that differs only in case on a case-insensitive volume still names
+ * the same file.
+ */
 [[nodiscard]] bool sameEntry(const QString& first, const QString& second)
 {
     const QString firstEntry = entryPath(first);
-    return !firstEntry.isEmpty() && firstEntry == entryPath(second);
+    if (firstEntry.isEmpty() || second.isEmpty()) {
+        return false;
+    }
+    if (firstEntry == entryPath(second)) {
+        return true;
+    }
+    return !QFileInfo(first).isSymLink() && !QFileInfo(second).isSymLink()
+           && samePath(first, second);
 }
 
 /** @brief True when the entry @p path itself (not a link target) lies inside @p root. */
