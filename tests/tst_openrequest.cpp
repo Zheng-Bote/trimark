@@ -24,6 +24,7 @@ private Q_SLOTS:
     void argumentsResolveRelativePathsInOrder();
     void messageRoundTrip();
     void emptyMessageOnlyActivates();
+    void encodeRefusesMessagesTheInstanceWouldDrop();
     void invalidMessagesAreRejected();
     void oversizedMessageIsRejected();
 };
@@ -55,14 +56,15 @@ void TestOpenRequest::argumentsResolveRelativePathsInOrder()
                                  QDir::cleanPath(base + QStringLiteral("/d.mdown"))}));
 }
 
-// open-with AC-3: a message carries the paths unchanged, including non-ASCII names.
+// open-with AC-5: the protocol carries the paths unchanged, including non-ASCII names.
 void TestOpenRequest::messageRoundTrip()
 {
     const QStringList paths{QStringLiteral("/tmp/Notizen über Bäume.md"),
                             QStringLiteral("/tmp/second file.markdown")};
-    const QByteArray message = encodeOpenMessage(paths);
-    QVERIFY(message.startsWith("trimark-open/1\n"));
-    const auto decoded = decodeOpenMessage(message);
+    const auto message = encodeOpenMessage(paths);
+    QVERIFY(message.has_value());
+    QVERIFY(message->startsWith("trimark-open/1\n"));
+    const auto decoded = decodeOpenMessage(*message);
     QVERIFY(decoded.has_value());
     QCOMPARE(*decoded, paths);
 }
@@ -70,9 +72,25 @@ void TestOpenRequest::messageRoundTrip()
 // open-with AC-3: a message without paths is valid and only activates the window.
 void TestOpenRequest::emptyMessageOnlyActivates()
 {
-    const auto decoded = decodeOpenMessage(encodeOpenMessage({}));
+    const auto message = encodeOpenMessage({});
+    QVERIFY(message.has_value());
+    const auto decoded = decodeOpenMessage(*message);
     QVERIFY(decoded.has_value());
     QVERIFY(decoded->isEmpty());
+}
+
+// open-with AC-5: the sender refuses what the instance would drop (a newline or
+// NUL in a path, more than the size limit), so that start opens the file itself.
+void TestOpenRequest::encodeRefusesMessagesTheInstanceWouldDrop()
+{
+    QVERIFY(!encodeOpenMessage({QStringLiteral("/tmp/a\nb.md")}).has_value());
+    QString withNul = QStringLiteral("/tmp/a.md");
+    withNul.append(QChar(u'\0'));
+    QVERIFY(!encodeOpenMessage({withNul}).has_value());
+
+    const QString longPath = QLatin1Char('/') + QString(kMaxOpenMessageBytes / 2, QLatin1Char('a'));
+    QVERIFY(encodeOpenMessage({longPath}).has_value());
+    QVERIFY(!encodeOpenMessage({longPath, longPath}).has_value());
 }
 
 // open-with AC-5: a wrong protocol line, invalid UTF-8, a NUL character or a

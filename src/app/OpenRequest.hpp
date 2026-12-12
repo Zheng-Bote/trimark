@@ -27,8 +27,13 @@ inline constexpr qsizetype kMaxOpenMessageBytes = 64 * 1024;
 [[nodiscard]] QStringList filePathsFromArguments(const QStringList& arguments,
                                                  const QString& workingDirectory);
 
-/** @brief The message that asks a running instance to open @p paths. */
-[[nodiscard]] QByteArray encodeOpenMessage(const QStringList& paths);
+/**
+ * @brief The message that asks a running instance to open @p paths.
+ *
+ * std::nullopt when the instance would drop it: a path contains a newline or a
+ * NUL character, or the message would exceed kMaxOpenMessageBytes.
+ */
+[[nodiscard]] std::optional<QByteArray> encodeOpenMessage(const QStringList& paths);
 
 /**
  * @brief The paths of a single-instance message, or std::nullopt if it is invalid.

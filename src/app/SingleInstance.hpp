@@ -38,7 +38,14 @@ public:
     SingleInstance(const SingleInstance&) = delete;
     SingleInstance& operator=(const SingleInstance&) = delete;
 
-    /** @brief The per-user server name of this TriMark installation. */
+    /**
+     * @brief The per-user server name of this TriMark installation.
+     *
+     * `trimark-` plus 16 hex characters of a hash over the organization domain,
+     * the application name and the user. On Linux and other Unix systems except
+     * macOS it is an absolute path in the user's runtime directory, so the
+     * socket never lies in the shared /tmp.
+     */
     [[nodiscard]] static QString defaultServerName();
 
     /** @brief The server name this channel uses. */
@@ -55,9 +62,12 @@ public:
     /**
      * @brief Starts listening as the running instance.
      *
-     * A socket left behind by a crashed instance is removed and listening is
-     * retried once. @return false when the channel could not be opened; the
-     * application then runs without it.
+     * A lock file next to the socket serialises concurrent starts. If an
+     * instance already answers on the name, its socket is kept and this call
+     * fails; a socket nobody answers on (left behind by a crashed instance) is
+     * replaced.
+     * @return false when the channel could not be opened; the application then
+     *         runs without it.
      */
     bool listen();
 
@@ -69,6 +79,7 @@ Q_SIGNALS:
     void openRequested(const QStringList& paths);
 
 private:
+    [[nodiscard]] QString lockFilePath() const;
     void acceptConnections();
     void readClient(QLocalSocket* socket);
     void finishClient(QLocalSocket* socket);

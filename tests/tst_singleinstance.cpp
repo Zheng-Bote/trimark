@@ -7,15 +7,19 @@
 #include "app/SingleInstance.hpp"
 
 #include <QByteArray>
+#include <QFileInfo>
 #include <QCoreApplication>
 #include <QFile>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QString>
 #include <QStringList>
 #include <QTest>
 #include <QUuid>
+
+#include <utility>
 
 using trimark::app::SingleInstance;
 
@@ -44,6 +48,32 @@ void sendRaw(const QString& serverName, const QByteArray& bytes)
     QTRY_COMPARE(socket.state(), QLocalSocket::UnconnectedState);
 }
 
+/** @brief Restores an environment variable when the test ends, also on failure. */
+class EnvironmentGuard {
+public:
+    explicit EnvironmentGuard(QByteArray name)
+        : name_(std::move(name))
+        , wasSet_(qEnvironmentVariableIsSet(name_.constData()))
+        , value_(qgetenv(name_.constData()))
+    {
+    }
+    ~EnvironmentGuard()
+    {
+        if (wasSet_) {
+            qputenv(name_.constData(), value_);
+        } else {
+            qunsetenv(name_.constData());
+        }
+    }
+    EnvironmentGuard(const EnvironmentGuard&) = delete;
+    EnvironmentGuard& operator=(const EnvironmentGuard&) = delete;
+
+private:
+    QByteArray name_;
+    bool wasSet_;
+    QByteArray value_;
+};
+
 } // namespace
 
 class TestSingleInstance : public QObject {
@@ -56,23 +86,31 @@ private Q_SLOTS:
     void forwardWithoutFilesOnlyActivates();
     void invalidClientsAreIgnored();
     void staleSocketDoesNotBlockListening();
+    void liveInstanceKeepsItsSocket();
+    void stalledClientIsDroppedAfterTheTimeout();
+    void unsendableMessageStartsNormally();
 };
 
-// open-with AC-5: the server name is derived, not chosen by the caller, and
-// differs between users.
+// open-with AC-5: the server name is derived, not chosen by the caller, differs
+// between users and, on Linux, lies in the user's own runtime directory.
 void TestSingleInstance::defaultServerNameIsStableAndUserSpecific()
 {
     const QString name = SingleInstance::defaultServerName();
-    QVERIFY(name.startsWith(QStringLiteral("trimark-")));
-    QCOMPARE(name.size(), 8 + 16);
+    const QString fileName = QFileInfo(name).fileName();
+    QVERIFY(fileName.startsWith(QStringLiteral("trimark-")));
+    QCOMPARE(fileName.size(), 8 + 16);
     QCOMPARE(SingleInstance::defaultServerName(), name);
+#if defined(Q_OS_UNIX) && !defined(Q_OS_DARWIN)
+    QVERIFY(QFileInfo(name).isAbsolute());
+    QVERIFY(!name.startsWith(QStringLiteral("/tmp/trimark-")));
+#else
+    QCOMPARE(fileName, name);
+#endif
 
     const QByteArray userVariable = qEnvironmentVariableIsSet("USER") ? "USER" : "USERNAME";
-    const QByteArray original = qgetenv(userVariable.constData());
-    qputenv(userVariable.constData(), original + "-someone-else");
-    const QString otherUser = SingleInstance::defaultServerName();
-    qputenv(userVariable.constData(), original);
-    QVERIFY(otherUser != name);
+    const EnvironmentGuard guard(userVariable);
+    qputenv(userVariable.constData(), qgetenv(userVariable.constData()) + "-someone-else");
+    QVERIFY(SingleInstance::defaultServerName() != name);
 }
 
 // open-with AC-3: without a running instance the process starts normally.
@@ -165,6 +203,62 @@ void TestSingleInstance::staleSocketDoesNotBlockListening()
     QVERIFY(SingleInstance(name).forwardToRunning({QStringLiteral("/tmp/a.md")}));
     QTRY_COMPARE(spy.count(), 1);
 #endif
+}
+
+// open-with AC-5: a second instance that starts at the same moment never
+// removes the socket of a live instance; it runs without the channel.
+void TestSingleInstance::liveInstanceKeepsItsSocket()
+{
+    const QString name = uniqueServerName();
+    SingleInstance first(name);
+    QVERIFY(first.listen());
+    QSignalSpy spy(&first, &SingleInstance::openRequested);
+
+    SingleInstance second(name);
+    QTest::ignoreMessage(QtWarningMsg,
+                         QRegularExpression(QStringLiteral("another instance listens")));
+    QVERIFY(!second.listen());
+    QVERIFY(first.isListening());
+
+    QVERIFY(SingleInstance(name).forwardToRunning({QStringLiteral("/tmp/a.md")}));
+    QTRY_COMPARE(spy.count(), 1);
+    QCOMPARE(spy.at(0).at(0).toStringList(), QStringList{QStringLiteral("/tmp/a.md")});
+}
+
+// open-with AC-5: a client that connects and never finishes is dropped after the
+// timeout, emits nothing, and the instance keeps serving.
+void TestSingleInstance::stalledClientIsDroppedAfterTheTimeout()
+{
+    const QString name = uniqueServerName();
+    SingleInstance running(name);
+    QVERIFY(running.listen());
+    QSignalSpy spy(&running, &SingleInstance::openRequested);
+
+    QLocalSocket stalled;
+    stalled.connectToServer(name);
+    QTRY_COMPARE(stalled.state(), QLocalSocket::ConnectedState);
+    stalled.write(QByteArray("trimark-open/1\n/tmp/never-finished.md\n"));
+    // The instance closes the connection itself after its two-second timeout.
+    QTRY_COMPARE_WITH_TIMEOUT(stalled.state(), QLocalSocket::UnconnectedState, 3500);
+    QCOMPARE(spy.count(), 0);
+
+    QVERIFY(SingleInstance(name).forwardToRunning({QStringLiteral("/tmp/ok.md")}));
+    QTRY_COMPARE(spy.count(), 1);
+    QCOMPARE(spy.at(0).at(0).toStringList(), QStringList{QStringLiteral("/tmp/ok.md")});
+}
+
+// open-with AC-3, AC-5: a request the instance would drop is not handed over, so
+// the new process starts and opens the file itself instead of exiting silently.
+void TestSingleInstance::unsendableMessageStartsNormally()
+{
+    const QString name = uniqueServerName();
+    SingleInstance running(name);
+    QVERIFY(running.listen());
+    QSignalSpy spy(&running, &SingleInstance::openRequested);
+
+    QVERIFY(!SingleInstance(name).forwardToRunning({QStringLiteral("/tmp/a\nb.md")}));
+    QCoreApplication::processEvents();
+    QCOMPARE(spy.count(), 0);
 }
 
 QTEST_GUILESS_MAIN(TestSingleInstance)

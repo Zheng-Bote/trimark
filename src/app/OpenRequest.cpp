@@ -31,13 +31,19 @@ QStringList filePathsFromArguments(const QStringList& arguments, const QString& 
     return paths;
 }
 
-QByteArray encodeOpenMessage(const QStringList& paths)
+std::optional<QByteArray> encodeOpenMessage(const QStringList& paths)
 {
     QByteArray message(kProtocolLine.data(), kProtocolLine.size());
     message.append('\n');
     for (const QString& path : paths) {
+        if (path.contains(QLatin1Char('\n')) || path.contains(QChar(u'\0'))) {
+            return std::nullopt;
+        }
         message.append(path.toUtf8());
         message.append('\n');
+    }
+    if (message.size() > kMaxOpenMessageBytes) {
+        return std::nullopt;
     }
     return message;
 }
