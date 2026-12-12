@@ -107,6 +107,10 @@ Pre-built binaries for **v0.4.0** are available on the
   changes; moves to the system trash only, never deletes permanently).
 - **Status bar:** displays temporary status messages on the left and the
   running version (`TriMark <version>`) permanently on the right.
+- **Update check:** asynchronously checks GitHub at most once a day after start
+  for a newer release, shows `Version X.Y.Z available` next to the version in
+  the status bar (clicking opens the latest release page in the default
+  browser), and can be switched off in Preferences (default on).
 
 ### Appearance, Custom Colours & Localisation
 - **App-wide theme:** choose **System**, **Light**, or **Dark** in Preferences
@@ -152,6 +156,30 @@ instead of exiting.
 - **Command line:** run `TriMark <file.md>` (relative paths are resolved against
   the current working directory; when several paths are given, the first valid
   Markdown file opens).
+
+## Update check
+
+After start, TriMark asks the GitHub REST API
+(`https://api.github.com/repos/Zheng-Bote/trimark/releases/latest`) at most once
+a day (every 24 hours) in the background whether a newer release exists. Drafts
+and pre-releases are ignored, and only the version number (`tag_name`) is read
+from the response. When a newer release is available, **Version X.Y.Z
+available** appears in the status bar next to the running version; clicking it
+(or activating it with the keyboard) opens
+`https://github.com/Zheng-Bote/trimark/releases/latest` in the default browser.
+TriMark never downloads or installs updates automatically, and any failure
+(offline, timeout, HTTP error, rate limit, or invalid answer) fails silently
+without changing anything visible.
+
+- **Privacy & GitHub rate limit:** the unauthenticated HTTPS request carries
+  only what HTTPS itself sends (your IP address) and the `User-Agent:
+  TriMark/<version>` header — no account, no token, no cookies, and no
+  telemetry. GitHub limits unauthenticated REST API calls to 60 requests per
+  hour per IP address, which is irrelevant at once a day (behind a shared IP
+  address, a refused check fails silently and is retried the next day).
+- **How to switch it off:** open **Settings → Preferences → Updates** and untick
+  **Check for updates at start** (on by default). When switched off, no network
+  request is sent and any update notice in the status bar is hidden.
 
 ## Keyboard Shortcuts
 
@@ -332,7 +360,7 @@ src/core/          documents, rendering, outline, layout, settings, theme, colou
 src/extensions/    built-in extensions: GitHub Markdown CSS assets, YAML front matter block
 src/widgets/       Explorer (Files/Contents), Preview and Source panels
 src/ui/            main window, layout, appearance, menus, dialogs and icon provider
-src/app/           composition root (Application, OpenRequest, SingleInstance)
+src/app/           composition root (Application, OpenRequest, SingleInstance, UpdateChecker)
 resources/         preview shell, script and stylesheet, vendored/page CSS, toolbar & app icons, third-party notices
 i18n/              translations (German and English)
 tools/             packaging & generator scripts (macOS DMG packager, application icon renderer)

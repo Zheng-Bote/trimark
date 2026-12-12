@@ -20,9 +20,10 @@ direction: down
 
 app: "app (trimark_app)" {
   class: layer
-  grid-columns: 2
-  Application: "Application\nwires objects, translators,\nsession restore, QFileOpenEvent" {class: internal}
+  grid-columns: 3
+  Application: "Application\nwires objects, translators,\nsession restore, QFileOpenEvent,\nstartUpdateCheck" {class: internal}
   SingleInstance: "SingleInstance, OpenRequest\nper-user local socket (Qt6::Network),\nCLI paths & trimark-open/1" {class: internal}
+  UpdateChecker: "UpdateChecker\nQNetworkAccessManager (Qt6::Network),\noptional HTTPS release check" {class: internal}
 }
 
 ui: "ui (trimark_ui)" {
@@ -55,15 +56,17 @@ core: "core (trimark_core): no Qt Widgets, no Qt WebEngine" {
   Documents: "DocumentManager, TextCodec,\nAutoSaveController" {class: internal}
   Rendering: "RenderScheduler, RenderPipeline,\nMarkdownRenderer, Outline" {class: internal}
   Policies: "PathGuard, ResourcePolicy,\nLinkPolicy, PreviewUrl,\nLocalUrlRewriter, FileCreation,\nFileTrash" {class: internal}
-  State: "SettingsManager, LayoutState,\nThemeManager, ColourScheme,\nBuildInfo" {class: internal}
+  State: "SettingsManager, LayoutState,\nThemeManager, ColourScheme,\nBuildInfo, UpdateInfo" {class: internal}
   Registry: "ExtensionRegistry,\nIMarkdownPreprocessor,\nIHtmlPostprocessor,\nIPreviewAssetProvider, Command" {class: internal}
 }
 
 cmark: "cmark-gfm\n(static, FetchContent)" {class: external}
+github: "GitHub REST API\napi.github.com\n(optional, opt-out)" {class: external}
 
 app -> ui: "creates MainWindow"
 app -> extensions: "registers"
 app -> core: "owns managers"
+app -> github: "optional HTTPS GET <= 1/day\n(UpdateChecker, no auth)" {style: {stroke-dash: 3}}
 ui -> widgets: "hosts panels"
 ui -> core: "opens, saves, lays out, theme"
 widgets -> core: "policies, colours"
