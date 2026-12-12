@@ -15,6 +15,8 @@
 #include <QApplication>
 #include <QCoreApplication>
 #include <QDir>
+#include <QEvent>
+#include <QFileOpenEvent>
 #include <QFileInfo>
 #include <QLibraryInfo>
 #include <QSettings>
@@ -66,9 +68,20 @@ Application::Application(QSettings* settings, QObject* parent)
         && !core::PathGuard::isLexicallyRejected(lastFolder) && QFileInfo(lastFolder).isDir()) {
         mainWindow_->openFolder(lastFolder);
     }
+
+    // macOS delivers "Open with" and documents dropped on the Dock icon as
+    // QFileOpenEvent to the application, at launch and while running.
+    if (QCoreApplication::instance() != nullptr) {
+        QCoreApplication::instance()->installEventFilter(this);
+    }
 }
 
-Application::~Application() = default;
+Application::~Application()
+{
+    if (QCoreApplication::instance() != nullptr) {
+        QCoreApplication::instance()->removeEventFilter(this);
+    }
+}
 
 bool Application::installTranslators(const QLocale& locale)
 {
@@ -146,6 +159,25 @@ void Application::show()
     // Apply the restored layout once the splitter has its real size, so the
     // per-panel sizes keep their proportions.
     mainWindow_->applyLayout(startLayout_);
+}
+
+void Application::openFiles(const QStringList& paths)
+{
+    if (!mainWindow_) {
+        return;
+    }
+    mainWindow_->openExternalFiles(paths);
+    mainWindow_->bringToFront();
+}
+
+bool Application::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched == QCoreApplication::instance() && event->type() == QEvent::FileOpen) {
+        const auto* openEvent = static_cast<QFileOpenEvent*>(event);
+        openFiles({openEvent->file()});
+        return true;
+    }
+    return QObject::eventFilter(watched, event);
 }
 
 } // namespace trimark::app

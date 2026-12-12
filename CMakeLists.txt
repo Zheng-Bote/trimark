@@ -34,6 +34,7 @@ find_package(
              Widgets
              Svg
              Concurrent
+             Network
              WebEngineWidgets
              WebChannel
              LinguistTools)
