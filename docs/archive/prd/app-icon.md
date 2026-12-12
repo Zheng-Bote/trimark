@@ -1,6 +1,6 @@
 ---
 feature: app-icon
-status: active
+status: archived
 archive-after:
 touches:
   - resources/app-icon/**
@@ -11,6 +11,7 @@ touches:
   - CHANGELOG.md
   - docs/arc42.md
   - docs/architecture/**
+release: 0.4.0
 ---
 
 # PRD — Application icon (`app-icon`)

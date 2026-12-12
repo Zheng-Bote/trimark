@@ -1,6 +1,6 @@
 ---
 feature: new-file-access
-status: active
+status: archived
 archive-after:
 touches:
   - src/widgets/**
@@ -10,6 +10,7 @@ touches:
   - tests/**
   - CHANGELOG.md
   - src/CMakeLists.txt
+release: 0.4.0
 ---
 
 # Tech Spec — New Markdown file from the toolbar and the Explorer (`new-file-access`)

@@ -2,7 +2,7 @@
 
 Index of the diagrams of TriMark. The explanations are in the arc42 documentation [`docs/arc42.md`](../arc42.md); this page only lists the diagrams, their sources and how to render them.
 
-Stand: 2026-12-11, release 0.3.0.
+Stand: 2026-12-12, release 0.4.0.
 
 | No. | Diagram | Focus | arc42 section | SVG |
 |---|---|---|---|---|
@@ -22,7 +22,7 @@ Stand: 2026-12-11, release 0.3.0.
 - Rendering and outline: `src/core/RenderScheduler.{hpp,cpp}`, `src/core/RenderPipeline.cpp`, `src/core/MarkdownRenderer.cpp`, `src/core/Outline.{hpp,cpp}`, `src/core/LocalUrlRewriter.cpp`, `src/core/extensions/*.hpp`, `src/extensions/FrontmatterExtension.{hpp,cpp}`
 - Preview and panels: `src/widgets/SidePanelWidget.{hpp,cpp}`, `src/widgets/OutlineWidget.{hpp,cpp}`, `src/widgets/PreviewWidget.cpp`, `src/widgets/PreviewPage.cpp`, `src/widgets/PreviewBridge.hpp`, `src/widgets/PreviewSchemeHandler.cpp`, `src/widgets/SourceEditorWidget.{hpp,cpp}`, `src/core/ColourScheme.{hpp,cpp}`, `src/core/ResourcePolicy.cpp`, `src/core/LinkPolicy.hpp`, `src/extensions/GithubThemeAssets.cpp`, `resources/preview/shell.html`, `resources/preview/preview.{js,css}`, `resources/css/trimark-page-{light,dark}.css`
 - Settings, layout, appearance, icons and preferences: `src/core/SettingsManager.cpp`, `src/core/LayoutState.hpp`, `src/ui/LayoutManager.cpp`, `src/ui/ApplicationAppearance.{hpp,cpp}`, `src/ui/IconProvider.{hpp,cpp}`, `src/ui/PreferencesDialog.{hpp,cpp}`, `resources/app-icon/*`, `tools/render-app-icon.sh`
-- Packaging and CI: `build_appimage.sh`, `trimark.desktop`, `.github/workflows/sdd.yml`
+- Packaging and CI: `build_appimage.sh`, `trimark.desktop`, `tools/package-macos-dmg.sh`, `.github/workflows/sdd.yml`
 - Decisions: `docs/adr/0001-sdd-governance.md`, `docs/adr/0002-tech-stack.md`, `docs/adr/0003-preview-images-and-svg.md`, `docs/adr/0004-macos-dmg-packaging.md`, `docs/notes/mvp-reader-architecture.md`
 
 ## Rendering

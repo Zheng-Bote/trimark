@@ -40,6 +40,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `tests/tools/test_open_with_registration.sh` (`test_open_with_registration`),
   plus new cases in `tst_mainwindow` and `tst_translations`.
 
+## [0.4.0] - 2026-12-12
+
+### Added
+
 - macOS DMG (`macos-dmg`, ADR 0004): `tools/package-macos-dmg.sh` builds
   TriMark in Release from the current checkout (tests off; `--build-dir` and
   `--skip-build` choose or reuse the build tree), stages the bundle in a
@@ -61,7 +65,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   self-containment check, the DMG name, the ignored `dist/` and the
   documentation; the real ad-hoc run is shown in the pull request.
 
-## [ [0.3.0] - 2026-12-11
+### Changed
+
+- Release preparation: the features `app-icon`, `appearance`,
+  `custom-colours`, `file-creation`, `file-deletion`, `macos-dmg` and
+  `new-file-access` are archived under `docs/archive/` (released in 0.3.0 and
+  0.4.0, archived with `release: 0.4.0`).
+- The archived specs of `preview-polish` and `document-outline` now describe
+  the implemented behaviour: a front matter toggle leaves the scroll position
+  to the browser's scroll anchoring, a block-scalar indicator may carry
+  indentation digits (`|2-`), and the outline starts in its "No document open"
+  state on its own. `IMarkdownPreprocessor.hpp` documents the line-preserving
+  contract of pre-processors.
+
+## [0.3.0] - 2026-12-11
 
 ### Added
 

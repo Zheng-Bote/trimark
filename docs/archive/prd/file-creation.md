@@ -1,6 +1,6 @@
 ---
 feature: file-creation
-status: active
+status: archived
 archive-after:
 touches:
   - src/core/**
@@ -14,6 +14,7 @@ touches:
   - docs/architecture/**
   - src/CMakeLists.txt
   - tests/CMakeLists.txt
+release: 0.4.0
 ---
 
 # PRD — New Markdown file and version in the status bar (`file-creation`)

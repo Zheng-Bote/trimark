@@ -1,7 +1,8 @@
 ---
 feature: new-file-access
-status: active
+status: archived
 archive-after:
+release: 0.4.0
 ---
 
 # Plan — New Markdown file from the toolbar and the Explorer (`new-file-access`)

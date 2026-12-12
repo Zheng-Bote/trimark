@@ -1,6 +1,6 @@
 ---
 feature: macos-dmg
-status: active
+status: archived
 archive-after:
 touches:
   - tools/**
@@ -11,6 +11,7 @@ touches:
   - CHANGELOG.md
   - docs/arc42.md
   - docs/architecture/**
+release: 0.4.0
 ---
 
 # PRD — Release DMG for macOS (`macos-dmg`)

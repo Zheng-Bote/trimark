@@ -1,7 +1,8 @@
 ---
 feature: file-deletion
-status: active
+status: archived
 archive-after:
+release: 0.4.0
 ---
 
 # Plan — Move a Markdown file to the trash from the Explorer (`file-deletion`)

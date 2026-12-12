@@ -1,7 +1,8 @@
 ---
 feature: file-creation
-status: active
+status: archived
 archive-after:
+release: 0.4.0
 ---
 
 # Plan — New Markdown file and version in the status bar (`file-creation`)

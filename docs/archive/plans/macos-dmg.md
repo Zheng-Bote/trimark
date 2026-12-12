@@ -1,7 +1,8 @@
 ---
 feature: macos-dmg
-status: active
+status: archived
 archive-after:
+release: 0.4.0
 ---
 
 # Plan — Release DMG for macOS (`macos-dmg`)
