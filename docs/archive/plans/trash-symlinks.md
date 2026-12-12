@@ -1,7 +1,8 @@
 ---
 feature: trash-symlinks
-status: draft
+status: archived
 archive-after:
+release: 0.5.0
 ---
 
 # Plan — Trash judges a symlink by its own location (`trash-symlinks`)

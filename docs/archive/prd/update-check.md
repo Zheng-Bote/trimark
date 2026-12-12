@@ -1,6 +1,6 @@
 ---
 feature: update-check
-status: draft
+status: archived
 archive-after:
 touches:
   - src/core/UpdateInfo.hpp
@@ -23,6 +23,7 @@ touches:
   - CHANGELOG.md
   - docs/arc42.md
   - docs/architecture/**
+release: 0.5.0
 ---
 
 # PRD — Check for a newer release (`update-check`)

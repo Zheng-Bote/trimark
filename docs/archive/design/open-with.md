@@ -1,6 +1,6 @@
 ---
 feature: open-with
-status: draft
+status: archived
 archive-after:
 touches:
   - src/main.cpp
@@ -16,6 +16,7 @@ touches:
   - CHANGELOG.md
   - docs/arc42.md
   - docs/architecture/**
+release: 0.5.0
 ---
 
 # Tech Spec — Open Markdown files with TriMark from the file manager (`open-with`)

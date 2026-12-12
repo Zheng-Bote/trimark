@@ -1,7 +1,8 @@
 ---
 feature: update-check
-status: draft
+status: archived
 archive-after:
+release: 0.5.0
 ---
 
 # Plan — Check for a newer release (`update-check`)
