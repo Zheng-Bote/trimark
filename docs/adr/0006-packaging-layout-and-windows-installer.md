@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-12
 supersedes: []
 references: [docs/adr/0004-macos-dmg-packaging.md, docs/adr/0005-open-with-single-instance.md, docs/prd/windows-installer.md, docs/design/windows-installer.md, constitution.md]
