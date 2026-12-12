@@ -39,11 +39,11 @@ PRD `docs/prd/update-check.md`; ADR 0007 (accepted): GitHub REST API, `QNetworkA
 - `bool isNewerVersion(const QVersionNumber& candidate, const QVersionNumber& running)`.
 - `bool isUpdateCheckDue(const QDateTime& lastAttempt, const QDateTime& now)`.
 
-**core — `SettingsManager`.** `checkForUpdates()` (default `true`), `lastUpdateCheck()` (`QDateTime`, invalid if unset or unparsable; stored as ISO 8601 UTC), `latestKnownVersion()` (`QVersionNumber`, null if unset or not `x.y.z`), with setters.
+**core — `SettingsManager`.** `checkForUpdates()` (default `true`; an unreadable stored value also counts as `true`, the documented default of ADR 0007), `lastUpdateCheck()` (`QDateTime`, invalid if unset or unparsable; stored as ISO 8601 UTC), `latestKnownVersion()` (`QVersionNumber`, null if unset or not `x.y.z`), with setters.
 
-**app — `UpdateChecker` (QObject).** Owns a `QNetworkAccessManager`. `explicit UpdateChecker(QUrl url = kLatestReleaseApiUrl, QObject* parent)` (tests pass a local `http://127.0.0.1` server). `start()`: one GET with the headers of AC-3, `setTransferTimeout(10000)`, `RedirectPolicyAttribute = NoLessSafeRedirectPolicy`; reads in `readyRead` and aborts above the size limit; on `finished` emits `finished(std::optional<QVersionNumber>)` (nullopt for any error, HTTP status other than 200, or a parse failure; info log with the reason). A second `start()` while running does nothing. The destructor aborts a running reply. `Qt6::Network` stays private to `trimark_app`.
+**app — `UpdateChecker` (QObject).** Owns a `QNetworkAccessManager`. `explicit UpdateChecker(const QUrl& url, QObject* parent = nullptr)` (production passes `kLatestReleaseApiUrl`; `setUrl` lets tests point it at a local `http://127.0.0.1` server). `start()`: one GET with the headers of AC-3, `setTransferTimeout(10000)`, `RedirectPolicyAttribute = NoLessSafeRedirectPolicy`; reads in `readyRead` and aborts above the size limit; on `finished` emits `finished(std::optional<QVersionNumber>)` (nullopt for any error, HTTP status other than 200, or a parse failure; info log with the reason). A second `start()` while running does nothing. The destructor aborts a running reply. `Qt6::Network` stays private to `trimark_app`.
 
-**app — `Application`.** `startUpdateCheck(const QDateTime& now = QDateTime::currentDateTimeUtc())`, called at the end of `show()` via `QTimer::singleShot(0, …)`:
+**app — `Application`.** `startUpdateCheck(const QDateTime& now = QDateTime::currentDateTimeUtc())`, called once from `main()` after `show()` via `QTimer::singleShot(0, …)` (never from `show()`, so no test reaches the network):
 1. Preference off → return.
 2. Stored `latestKnownVersion` newer than `core::applicationVersion()` → `mainWindow_->setAvailableUpdate(version)`.
 3. Not due → return. Else store `lastUpdateCheck = now` and `checker_->start()`.
@@ -69,9 +69,9 @@ Settings keys `updates/checkAtStart` (bool), `updates/lastCheck` (ISO 8601 UTC s
 | AC-1 | `tst_updateinfo` (valid tags with and without `v`, malformed, extra parts, leading zeros, draft/prerelease, not an object, size limit, comparison) |
 | AC-2 | `tst_updateinfo` (due logic); `tst_settingsmanager` (round trip, invalid values) |
 | AC-3 | `tst_updatechecker` (local HTTP server: headers, version emitted, second start ignored, destructor during a stalled request) |
-| AC-4 | `tst_mainwindow` (button hidden by default, text, click opens the fixed URL via the injected opener, keyboard focus); `tst_updatechecker` / `tst_application`-style test through `Application::startUpdateCheck` with a stored version |
+| AC-4 | `tst_updatechecker` (button hidden by default, text, click and Space open the fixed URL via the injected opener, `StrongFocus`; stored newer version shown without a request; due check shows and stores a newer one; equal or older version shows nothing) |
 | AC-5 | `tst_updatechecker` (HTTP 403, 404, invalid JSON, oversize body, refused connection → nullopt) |
-| AC-6 | `tst_preferencesdialog` (checkbox default from setter, signal); `tst_mainwindow` (switching off hides the entry) |
+| AC-6 | `tst_preferencesdialog` (checkbox default, silent setter, signal); `tst_updatechecker::preferenceOffSendsNothingAndHidesTheEntry` (off: no request, hidden; on: stored version shown; off again: hidden) |
 | AC-7 | `tst_translations::germanTranslatesUpdateCheckStrings` |
 | AC-8 | `tests/tools/test_update_check_docs.sh` |
 

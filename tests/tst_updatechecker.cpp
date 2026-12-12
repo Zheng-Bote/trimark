@@ -320,13 +320,25 @@ void TestUpdateChecker::dueCheckShowsTheNewerVersionAndStoresIt()
 // update-check AC-4: the running version or an older one shows nothing.
 void TestUpdateChecker::equalOrOlderVersionShowsNothing()
 {
-    const QByteArray running = trimark::core::applicationVersion().toLatin1();
-    server_->respond(200, QByteArrayLiteral(R"({"tag_name":"v)") + running
-                              + QByteArrayLiteral(R"("})"));
-    trimark::app::Application& application = makeApplication();
-    application.startUpdateCheck(fixedNow());
-    QTRY_VERIFY(!application.settingsManager().latestKnownVersion().isNull());
-    QVERIFY(application.mainWindow()->updateButton()->isHidden());
+    const std::optional<QVersionNumber> running =
+        trimark::core::parseReleaseVersion(trimark::core::applicationVersion());
+    if (!running.has_value()) {
+        QSKIP("the build version is not a plain x.y.z release version");
+    }
+    // The running version itself and an older one (0.0.0).
+    for (const QVersionNumber& offered : {*running, QVersionNumber(0, 0, 0)}) {
+        cleanup();
+        init();
+        const QByteArray tag = "v" + offered.toString().toLatin1();
+        server_->respond(200, QByteArrayLiteral("{\"tag_name\":\"") + tag
+                                  + QByteArrayLiteral("\"}"));
+        trimark::app::Application& application = makeApplication();
+        QSignalSpy spy(&application.updateChecker(), &trimark::app::UpdateChecker::finished);
+        application.startUpdateCheck(fixedNow());
+        QVERIFY(spy.wait(5000));
+        QVERIFY(spy.takeFirst().at(0).value<std::optional<QVersionNumber>>().has_value());
+        QVERIFY2(application.mainWindow()->updateButton()->isHidden(), tag.constData());
+    }
 }
 
 // update-check AC-5: a failed check shows nothing, keeps the stored version and
@@ -375,7 +387,8 @@ void TestUpdateChecker::preferenceOffSendsNothingAndHidesTheEntry()
     trimark::core::SettingsManager seed(*settings_);
     seed.setCheckForUpdates(false);
     seed.setLatestKnownVersion(QVersionNumber(99, 0, 0));
-    seed.setLastUpdateCheck(fixedNow());
+    // Switching on below uses the real clock: an attempt "now" keeps it not due.
+    seed.setLastUpdateCheck(QDateTime::currentDateTimeUtc());
     seed.sync();
 
     trimark::app::Application& application = makeApplication();
@@ -390,11 +403,12 @@ void TestUpdateChecker::preferenceOffSendsNothingAndHidesTheEntry()
     QVERIFY(check != nullptr);
     QVERIFY(!check->isChecked());
     // Switching on runs the check flow of this session: the stored version is
-    // shown; a request follows only when one is due (real clock: 2026-12-12 +).
-    server_->stall();
+    // shown at once; no request, because the last attempt is less than a day old.
     check->setChecked(true);
     QVERIFY(application.settingsManager().checkForUpdates());
     QVERIFY(window->updateButton()->isVisible());
+    QTest::qWait(200);
+    QCOMPARE(server_->connections(), 0);
     check->setChecked(false);
     QVERIFY(!application.settingsManager().checkForUpdates());
     QVERIFY(window->updateButton()->isHidden());
