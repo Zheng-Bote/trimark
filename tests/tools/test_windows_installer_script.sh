@@ -106,10 +106,40 @@ test_open_with_registry()
     fi
 }
 
+# windows-installer AC-5: the target exists on Windows only and stages, deploys
+# and compiles in this order; without ISCC it fails with a message naming the
+# script; the output folder dist/ is ignored by git. (The target itself runs on
+# Windows only; the owner builds the installer there.)
+test_installer_target()
+{
+    local cmake_file="${repo_root}/packaging/windows/CMakeLists.txt"
+    local steps
+    if ! grep -q '^if(NOT WIN32)$' "${cmake_file}" ||
+       ! grep -q '^add_custom_target($' "${cmake_file}" ||
+       ! grep -q '^  windows-installer$' "${cmake_file}"; then
+        printf 'the windows-installer target is missing or not Windows-only\n' >&2
+        return 1
+    fi
+    steps=$(grep -nE -- '--install|--release|/Q|not found' "${cmake_file}" | cut -d: -f1 | tr '\n' ' ')
+    if [[ $(wc -w <<< "${steps}") -ne 4 ]]; then
+        printf 'expected install, windeployqt, ISCC and the not-found message: %s\n' "${steps}" >&2
+        return 1
+    fi
+    if ! grep -q 'NAMES ISCC iscc' "${cmake_file}" || ! grep -q 'TRIMARK_ISCC' "${cmake_file}"; then
+        printf 'ISCC.exe lookup or the TRIMARK_ISCC override is missing\n' >&2
+        return 1
+    fi
+    if ! (cd "${repo_root}" && git check-ignore -q dist/TriMark-0.0.0-windows-x64-setup.exe); then
+        printf 'dist/ is not ignored by git\n' >&2
+        return 1
+    fi
+}
+
 run_test test_template_is_generic
 run_test test_generated_values
 run_test test_installer_setup
 run_test test_open_with_registry
+run_test test_installer_target
 
 printf '\n%s test(s) failed\n' "${failures}"
 (( failures == 0 ))
