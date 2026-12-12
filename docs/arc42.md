@@ -1,6 +1,6 @@
 ---
 status: active
-release: "0.3.0"
+release: "0.4.0"
 ---
 <!--
 Gliederung: arc42-Template 9.1, © Dr. Peter Hruschka, Dr. Gernot Starke und Mitwirkende, https://arc42.org
@@ -16,7 +16,7 @@ Gliederung nach dem [arc42](https://arc42.org)-Template 9.1 (© Dr. Peter Hrusch
 
 ## Aufgabenstellung {#_requirements_overview}
 
-TriMark is a cross-platform desktop Markdown reader and editor for documentation folders. It opens a folder, lists its Markdown files in an explorer, renders the selected file as GitHub-Flavored Markdown (GFM) in a live preview and lets the user edit the source. Version 0.1.0 delivered the MVP as four features; version 0.2.0 added preview polish and a document outline; version 0.3.0 adds custom colours per panel, app-wide appearance and editor font size, creating and trashing Markdown files, a dedicated application icon, verified builds on Linux, macOS and Windows 11, and initial binary packaging (Linux AppImage and Windows setup installer):
+TriMark is a cross-platform desktop Markdown reader and editor for documentation folders. It opens a folder, lists its Markdown files in an explorer, renders the selected file as GitHub-Flavored Markdown (GFM) in a live preview and lets the user edit the source. Version 0.1.0 delivered the MVP as four features; version 0.2.0 added preview polish and a document outline; version 0.3.0 added custom colours per panel, app-wide appearance and editor font size, creating and trashing Markdown files, a dedicated application icon, verified builds on Linux, macOS and Windows 11, and initial binary packaging (Linux AppImage and Windows setup installer); version 0.4.0 adds self-contained macOS release DMG packaging (`macos-dmg`, ADR 0004):
 
 | Feature | Release | Scope | PRD |
 |---|---|---|---|
@@ -26,15 +26,15 @@ TriMark is a cross-platform desktop Markdown reader and editor for documentation
 | `mvp-reader-4-persistence` | 0.1.0 | auto save, Save/Save As, file watching and conflicts, drag & drop, German UI | [PRD](archive/prd/mvp-reader-4-persistence.md) |
 | `preview-polish` | 0.2.0 | YAML front matter block, preview typography and font size preference, theme-matched page background | [PRD](archive/prd/preview-polish.md) |
 | `document-outline` | 0.2.0 | Files/Contents tabs in the Explorer panel, live heading tree from the cmark-gfm AST, stable heading anchors and in-page links | [PRD](archive/prd/document-outline.md) |
-| `custom-colours` | 0.3.0 | custom background and text colours per panel (preview and source editor), contrast-checked derived palettes, contrast hint | [PRD](prd/custom-colours.md) |
-| `appearance` | 0.3.0 | app-wide Light/Dark/System colour scheme (with fallback palette), source editor font size preference (8–32 pt) | [PRD](prd/appearance.md) |
-| `file-creation` | 0.3.0 | File → New Markdown File… (Ctrl+N) in the folder selected in the Explorer with name rules and no overwriting, permanent version in the status bar | [PRD](prd/file-creation.md) |
-| `new-file-access` | 0.3.0 | New Markdown File as the first toolbar button and in the Explorer context menu (clicked folder, folder of a clicked file, or the opened root) | [PRD](prd/new-file-access.md) |
-| `file-deletion` | 0.3.0 | "Move to Trash" in the Explorer context menu of a file, confirmation naming the file and its unsaved changes, move to the system trash, closing the open document | [PRD](prd/file-deletion.md) |
-| `app-icon` | 0.3.0 | one SVG master of the application icon plus the generated macOS bundle icon, the Windows executable icon and the window icon sizes | [PRD](prd/app-icon.md) |
-| `macos-dmg` | unreleased | one script builds a self-contained, signed macOS release DMG with `macdeployqt`, ad-hoc signing by default, optional Developer ID and notarization | [PRD](prd/macos-dmg.md) |
+| `custom-colours` | 0.3.0 | custom background and text colours per panel (preview and source editor), contrast-checked derived palettes, contrast hint | [PRD](archive/prd/custom-colours.md) |
+| `appearance` | 0.3.0 | app-wide Light/Dark/System colour scheme (with fallback palette), source editor font size preference (8–32 pt) | [PRD](archive/prd/appearance.md) |
+| `file-creation` | 0.3.0 | File → New Markdown File… (Ctrl+N) in the folder selected in the Explorer with name rules and no overwriting, permanent version in the status bar | [PRD](archive/prd/file-creation.md) |
+| `new-file-access` | 0.3.0 | New Markdown File as the first toolbar button and in the Explorer context menu (clicked folder, folder of a clicked file, or the opened root) | [PRD](archive/prd/new-file-access.md) |
+| `file-deletion` | 0.3.0 | "Move to Trash" in the Explorer context menu of a file, confirmation naming the file and its unsaved changes, move to the system trash, closing the open document | [PRD](archive/prd/file-deletion.md) |
+| `app-icon` | 0.3.0 | one SVG master of the application icon plus the generated macOS bundle icon, the Windows executable icon and the window icon sizes | [PRD](archive/prd/app-icon.md) |
+| `macos-dmg` | 0.4.0 | one script builds a self-contained, ad-hoc signed macOS release DMG with `macdeployqt` (optional Developer ID and notarization options exist but are not pursued) | [PRD](archive/prd/macos-dmg.md) |
 
-The durable rules are in the [constitution](../constitution.md); the shared design of the MVP features is [`notes/mvp-reader-architecture.md`](notes/mvp-reader-architecture.md), extended by the archived Tech Specs for [`preview-polish`](archive/design/preview-polish.md) and [`document-outline`](archive/design/document-outline.md), and the Tech Specs for [`custom-colours`](design/custom-colours.md), [`appearance`](design/appearance.md), [`file-creation`](design/file-creation.md), [`new-file-access`](design/new-file-access.md), [`file-deletion`](design/file-deletion.md) and [`app-icon`](design/app-icon.md).
+The durable rules are in the [constitution](../constitution.md); the shared design of the MVP features is [`notes/mvp-reader-architecture.md`](notes/mvp-reader-architecture.md), extended by the archived Tech Specs for [`preview-polish`](archive/design/preview-polish.md), [`document-outline`](archive/design/document-outline.md), [`custom-colours`](archive/design/custom-colours.md), [`appearance`](archive/design/appearance.md), [`file-creation`](archive/design/file-creation.md), [`new-file-access`](archive/design/new-file-access.md), [`file-deletion`](archive/design/file-deletion.md), [`app-icon`](archive/design/app-icon.md) and [`macos-dmg`](archive/design/macos-dmg.md).
 
 ## Qualitätsziele {#_quality_goals}
 
@@ -140,7 +140,7 @@ The same context as a C4 system context view (Structurizr); it adds the technolo
 
 ## Ebene 3 {#_level_3}
 
-Not needed for 0.3.0; the classes of level 2 are documented in their headers (Doxygen).
+Not needed for 0.4.0; the classes of level 2 are documented in their headers (Doxygen).
 
 # Laufzeitsicht {#section-runtime-view}
 
@@ -197,15 +197,15 @@ Not needed for 0.3.0; the classes of level 2 are documented in their headers (Do
 - The five TriMark libraries and cmark-gfm are linked statically into the executable; Qt is linked dynamically (LGPLv3).
 - Qt comes from the Qt installer or the system; cmark-gfm is fetched by CMake at the pinned tag `0.29.0.gfm.13`.
 - The application icon ships with the programme: on macOS the bundle names `trimark.icns` in `CFBundleIconFile` and CMake copies it into `Contents/Resources`, on Windows the executable embeds `trimark.ico` through `trimark.rc`, on Linux `build_appimage.sh` installs `trimark.desktop` and the hicolor icons (16–512 px and SVG), and the window icon comes from the PNG sizes bundled in `trimark_ui`; all files are generated from `resources/app-icon/trimark.svg` by `tools/render-app-icon.sh`.
-- **Platform packaging and distribution (0.3.0):**
-  - **Linux (`x86_64` AppImage):** `build_appimage.sh` builds `TriMark-<version>-x86_64.AppImage` with `linuxdeploy` and `linuxdeploy-plugin-qt` (Qt from `QT_ROOT`), installs `trimark.desktop` and the hicolor icon sizes, bundles `libqwayland.so` and `wayland-graphics-integration-client/libqt-plugin-wayland-egl.so`, and installs an AppRun hook (`apprun-hooks/trimark-platform.sh`) that starts natively under Wayland when `WAYLAND_DISPLAY` is set and falls back to X11/XWayland with `QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu-compositing` (avoiding the QtWebEngine GBM buffer abort; user-set values take precedence). Published as a GitHub Release asset for v0.3.0.
-  - **Windows 11 (`x64`, MSVC):** built with Visual Studio (`cmake --build --config Release`) and deployed with `windeployqt.exe --release` (including the Qt WebEngine runtime). Published as a setup installer (`TriMark.Markdown.Viewer.and.Editor_x86_amd64_v0.3.0_setup.exe`) in GitHub Release v0.3.0.
-  - **macOS (`Apple Clang`, arm64 on this machine):** `tools/package-macos-dmg.sh` (ADR 0004) builds a Release bundle without tests, stages it and lets `macdeployqt` deploy the Qt frameworks, plug-ins, WebEngine resources and translations and `QtWebEngineProcess.app`; the script rejects every Mach-O reference outside the bundle and the system, signs ad-hoc by default (a Developer ID identity adds the hardened runtime and a secure timestamp) and writes `TriMark-<version>-macos-<arch>.dmg` with the app, a link to `/Applications`, `LICENSE` and `THIRD_PARTY_NOTICES.md`, plus a `.sha256`; notarization and stapling use a `notarytool` keychain profile.
-- **CI:** GitHub Actions runs the `sdd` gate for every pull request (`.github/workflows/sdd.yml`). Cross-platform builds on Linux, macOS and Windows 11 were verified manually for 0.3.0; an automated CI build and test matrix for all three platforms is prepared (PR #16) but not yet active (see risks).
+- **Platform packaging and distribution (0.4.0):**
+  - **Linux (`x86_64` AppImage):** tested and verified by the owner. `build_appimage.sh` builds `TriMark-<version>-x86_64.AppImage` with `linuxdeploy` and `linuxdeploy-plugin-qt` (Qt from `QT_ROOT`), installs `trimark.desktop` and the hicolor icon sizes, bundles `libqwayland.so` and `wayland-graphics-integration-client/libqt-plugin-wayland-egl.so`, and installs an AppRun hook (`apprun-hooks/trimark-platform.sh`) that starts natively under Wayland when `WAYLAND_DISPLAY` is set and falls back to X11/XWayland with `QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu-compositing` (avoiding the QtWebEngine GBM buffer abort; user-set values take precedence). Published as a GitHub Release asset.
+  - **Windows 11 (`x64`, MSVC):** tested and verified by the owner. Built with Visual Studio (`cmake --build --config Release`) and deployed with `windeployqt.exe --release` (including the Qt WebEngine runtime). Published as a setup installer (`TriMark.Markdown.Viewer.and.Editor_x86_amd64_v<version>_setup.exe`) in GitHub Releases.
+  - **macOS (`Apple Clang`, `macos-dmg`, ADR 0004, released in 0.4.0):** `tools/package-macos-dmg.sh` builds a Release bundle without tests into `build-release-macos/`, stages a copy in a temporary folder, and runs Qt's `macdeployqt` to bundle the Qt frameworks, plug-ins, WebEngine resources and translations and `QtWebEngineProcess.app`. Before signing, the script inspects every Mach-O file with `otool -L` and stops if any reference points outside the bundle and the system. Releases are signed ad-hoc (`codesign --force --deep --sign -`) and verified with `codesign --verify --deep --strict`; `hdiutil create` writes the compressed read-only image `dist/TriMark-<version>-macos-<arch>.dmg` containing `TriMark.app`, a link to `/Applications`, `LICENSE` and `THIRD_PARTY_NOTICES.md`, verified with `hdiutil verify`, plus a `.sha256` checksum next to it. Options for Developer ID signing (`--sign`) and Apple notarization (`--notarize` via `notarytool`/`stapler`) exist in the script per ADR 0004, but per owner decision are not pursued or tested (see risks).
+- **CI:** GitHub Actions runs only the `sdd` gate for every pull request (`.github/workflows/sdd.yml`). There is no automated build or test matrix in CI; regression testing on Linux, macOS and Windows 11 is manual (the owner verified Linux and Windows for 0.4.0; see risks).
 
 ## Infrastruktur Ebene 2 {#_infrastructure_level_2}
 
-Not needed for 0.3.0.
+Not needed for 0.4.0.
 
 # Querschnittliche Konzepte {#section-concepts}
 
@@ -293,15 +293,14 @@ The quality goals of section 1 are made checkable by the acceptance criteria of 
 
 # Risiken und technische Schulden {#section-technical-risks}
 
-1. **Automated cross-platform CI not yet active:** In 0.3.0, TriMark has been built and manually verified on macOS (Apple Clang), Linux (`x86_64` AppImage under Wayland and X11/XWayland) and Windows 11 (MSVC). However, the prepared CI build and test matrix (pull request #16) is still on stand-by, so regression testing on Linux and Windows currently relies on manual builds; in addition, two tests (`tst_mainwindow.cpp`, `tst_previewwidget.cpp`) still use the Qt 6.12-only `QDragEnterEvent(QPointF, …)` constructor although Qt 6.10 is the declared minimum.
+1. **No automated cross-platform CI build/test matrix:** GitHub Actions runs only the `sdd` gate; there is no automated build or test matrix, so regression testing on macOS (Apple Clang), Linux (`x86_64` AppImage under Wayland and X11/XWayland) and Windows 11 (MSVC) is manual (the owner verified Linux and Windows for 0.4.0). In addition, two tests (`tst_mainwindow.cpp`, `tst_previewwidget.cpp`) still use the Qt 6.12-only `QDragEnterEvent(QPointF, …)` constructor although Qt 6.10 is the declared minimum.
 2. **Platforms that ignore `QStyleHints::setColorScheme`:** Qt documents `setColorScheme` as advisory; some Linux platform themes and the `offscreen` test platform ignore it. On those platforms `ApplicationAppearance` falls back to an explicit application `QPalette` (tracked via `trimarkFallbackPalette`), which covers widget palettes but cannot theme non-palette platform chrome (such as native window title bars).
 3. **Platform behaviour:** file watching differs per platform (inotify loses the watch on unlink + create; Windows may report locked files). The pre-save hash check protects the data, but external changes may be noticed late. Network drives may not report changes at all.
 4. **Qt WebEngine footprint and Linux GPU compositing:** large binaries (~120–150 MB packaged) and slower start; MSVC is required on Windows (ADR 0002). Under Linux X11/XWayland, QtWebEngine can abort on GBM buffer creation; the AppImage works around this with an AppRun hook setting `--disable-gpu-compositing` when not running natively on Wayland.
-5. **No code signing or notarisation yet:** 0.3.0 ships a Linux AppImage (`build_appimage.sh`) and a Windows 11 setup installer, and macOS releases are built by `tools/package-macos-dmg.sh` (ADR 0004) as an ad-hoc signed DMG, not yet released. No platform signs with a Developer ID or notarizes, so Gatekeeper on another Mac only offers right click → Open; the DMG is built for the architecture of the build machine.
+5. **No Developer ID signing or Apple notarization (accepted decision):** As of 0.4.0, TriMark ships packages for all three platforms: a Linux AppImage (`build_appimage.sh`), a Windows 11 setup installer, and a self-contained, ad-hoc signed macOS DMG (`tools/package-macos-dmg.sh`, ADR 0004). The owner decided **not** to perform Developer ID signing or Apple notarization for the macOS DMG — the `--sign` and `--notarize` options exist in `tools/package-macos-dmg.sh` per ADR 0004, but are untested and not pursued. Gatekeeper on another Mac therefore requires right click → Open (or removing `com.apple.quarantine`); Windows and Linux packages are likewise unsigned. The DMG is built for the build machine's architecture only (no universal binary).
 6. **SDD-025 warnings:** sdd does not recognise Qt Test slots as test declarations; the warnings are accepted and reported upstream (sdd_studio issue #41).
 7. **`MainWindow` size:** orchestration of saves, dialogs, file creation/trash, drops and panel wiring is concentrated in `MainWindow` (~1,900 lines); a dedicated document-session controller is a candidate refactoring before larger features.
-8. **Extension interfaces:** `IPreviewAssetProvider`, `IMarkdownPreprocessor` and `IHtmlPostprocessor` are used by two built-in extensions (`GithubThemeAssets`, `FrontmatterExtension`), while `Command` and external extensions remain untested beyond tests. The line-preserving pre-processor contract is convention-based rather than enforced at runtime.
-9. **Unarchived 0.3.0 SDD artifacts:** the six features released in 0.3.0 (`custom-colours`, `appearance`, `file-creation`, `new-file-access`, `file-deletion`, `app-icon`) still reside under `docs/{prd,design,plans}/` rather than `docs/archive/` until archived via `sdd archive`.
+8. **Extension interfaces:** `IPreviewAssetProvider`, `IMarkdownPreprocessor` and `IHtmlPostprocessor` are used by two built-in extensions (`GithubThemeAssets`, `FrontmatterExtension`), while `Command` and external extensions remain untested beyond tests. The line-preserving pre-processor contract is documented in `IMarkdownPreprocessor.hpp` but convention-based rather than enforced at runtime.
 
 # Glossar {#section-glossary}
 

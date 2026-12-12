@@ -1,6 +1,6 @@
 ---
 feature: file-creation
-status: active
+status: archived
 archive-after:
 touches:
   - src/core/**
@@ -12,6 +12,7 @@ touches:
   - CHANGELOG.md
   - src/CMakeLists.txt
   - tests/CMakeLists.txt
+release: 0.4.0
 ---
 
 # Tech Spec — New Markdown file and version in the status bar (`file-creation`)

@@ -1,7 +1,8 @@
 ---
 feature: appearance
-status: active
+status: archived
 archive-after:
+release: 0.4.0
 ---
 
 # Plan — App-wide theme and editor font size (`appearance`)

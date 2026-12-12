@@ -1,6 +1,6 @@
 ---
 feature: new-file-access
-status: active
+status: archived
 archive-after:
 touches:
   - src/widgets/**
@@ -14,6 +14,7 @@ touches:
   - docs/architecture/**
   - src/CMakeLists.txt
   - tests/CMakeLists.txt
+release: 0.4.0
 ---
 
 # PRD — New Markdown file from the toolbar and the Explorer (`new-file-access`)

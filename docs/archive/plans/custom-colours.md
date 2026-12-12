@@ -1,7 +1,8 @@
 ---
 feature: custom-colours
-status: active
+status: archived
 archive-after:
+release: 0.4.0
 ---
 
 # Plan — Custom colours for preview and editor (`custom-colours`)

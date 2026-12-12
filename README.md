@@ -41,14 +41,14 @@ text with atomic auto-save, and see a live, sandboxed GitHub-Flavored Markdown
 
 ## Downloads
 
-Pre-built binaries for **v0.3.0** are available on the
+Pre-built binaries for **v0.4.0** are available on the
 [GitHub Releases](https://github.com/Zheng-Bote/trimark/releases/latest) page:
 
 | Platform | Artifact | Notes |
 |---|---|---|
-| **Windows 11** (`x64`) | `TriMark.Markdown.Viewer.and.Editor_x86_amd64_v0.3.0_setup.exe` | Self-contained installer; or [build with MSVC](#windows-msvc) |
-| **Linux** (`x86_64`) | `TriMark-0.3.0-x86_64.AppImage` | `chmod +x` and run; native Wayland + X11/XWayland fallback; or [build AppImage](#linux-appimage) |
-| **macOS** | Source build (`TriMark.app`) | [Build from source](#macos) (self-contained release DMG planned) |
+| **Windows 11** (`x64`) | `TriMark.Markdown.Viewer.and.Editor_x86_amd64_v0.4.0_setup.exe` | Self-contained installer; or [build with MSVC](#windows-msvc) |
+| **Linux** (`x86_64`) | `TriMark-0.4.0-x86_64.AppImage` | `chmod +x` and run; native Wayland + X11/XWayland fallback; or [build AppImage](#linux-appimage) |
+| **macOS** (`arm64` / `x86_64`) | `TriMark-0.4.0-macos-<arch>.dmg` (+ `.sha256`) | Self-contained, ad-hoc signed DMG (see [Gatekeeper note](#macos-release-dmg)); or [build DMG](#macos-release-dmg) |
 
 ## Features
 
@@ -187,14 +187,16 @@ to it; `hdiutil verify` checks the image and `dist/` is ignored by git. `--qt
 the run, and `shasum -c TriMark-<version>-macos-<arch>.dmg.sha256` checks a
 copy.
 
-An ad-hoc signed DMG is not trusted by Gatekeeper on another Mac: open the
-image, drag TriMark to Applications and start it with right click → Open, or
+TriMark macOS releases are **ad-hoc signed** (Developer ID signing and Apple
+notarization are not pursued for project releases). Because Gatekeeper does not
+trust an ad-hoc signed app downloaded on another Mac, open the DMG, drag
+`TriMark.app` to `Applications` and launch it with **right-click → Open**, or
 remove the quarantine attribute with
-`xattr -d com.apple.quarantine /Applications/TriMark.app`. A release for other
-users signs with `--sign "Developer ID Application: …"` (nested code with the
-hardened runtime and a secure timestamp) and, with a `notarytool` keychain
-profile, notarizes and staples the image with `--notarize <profile>`.
-Certificates and credentials never enter the repository.
+`xattr -d com.apple.quarantine /Applications/TriMark.app`. The script also
+provides `--sign "Developer ID Application: …"` (nested code with hardened
+runtime and secure timestamp) and `--notarize <profile>` (`notarytool` keychain
+profile) for custom downstream builds (untested in this project); certificates
+and credentials never enter the repository.
 
 ### Linux
 
@@ -303,7 +305,7 @@ src/ui/            main window, layout, appearance, menus, dialogs and icon prov
 src/app/           composition root (Application)
 resources/         preview shell, script and stylesheet, vendored/page CSS, toolbar & app icons, third-party notices
 i18n/              translations (German and English)
-tools/             generator scripts (e.g. application icon renderer)
+tools/             packaging & generator scripts (macOS DMG packager, application icon renderer)
 tests/             Qt Test suites (one executable per tst_*.cpp)
 docs/              arc42, D2/Structurizr diagrams, ADRs, screenshots, PRDs, Tech Specs and plans
 build_appimage.sh  Linux x86_64 AppImage build script (with trimark.desktop)

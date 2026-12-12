@@ -1,6 +1,6 @@
 ---
 feature: appearance
-status: active
+status: archived
 archive-after:
 touches:
   - src/core/**
@@ -14,6 +14,7 @@ touches:
   - CHANGELOG.md
   - src/CMakeLists.txt
   - tests/CMakeLists.txt
+release: 0.4.0
 ---
 
 # Tech Spec — App-wide theme and editor font size (`appearance`)
