@@ -21,6 +21,10 @@ struct RenderInput {
  *
  * Implementations must be stateless and thread-safe: the render pipeline runs
  * them on worker threads and may call them concurrently for different inputs.
+ *
+ * Implementations must keep every line of the input in place: content they
+ * remove is replaced by the same number of empty lines, so source line numbers
+ * (outline entries, editor reveal) stay correct after pre-processing.
  */
 class IMarkdownPreprocessor {
 public:
