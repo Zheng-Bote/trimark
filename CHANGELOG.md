@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- "Move to Trash" judges a symlink by its own location: trashing a link to the
+  open document moves only the link and keeps the document and its unsaved
+  changes; a link to a file outside the opened folder is moved instead of being
+  silently ignored (#57).
+- "New Markdown File" rejects names that Windows treats as a device name before
+  a further dot or trailing spaces, such as `COM1.txt.md` or `CON .md` (#57).
+
 ## [0.4.0] - 2026-12-12
 
 ### Added
