@@ -13,7 +13,9 @@
 #include <QObject>
 #include <QString>
 #include <QThreadPool>
+#include <QTimer>
 
+#include <chrono>
 #include <deque>
 #include <optional>
 
@@ -82,6 +84,14 @@ public:
      * content is not offered again.
      */
     [[nodiscard]] QByteArray observedExternalHash() const;
+
+    /**
+     * @brief Sets the time between a watcher event and reading the file.
+     *
+     * Some programs empty a file before they write it. The delay lets such a
+     * save finish, so it is reported as one external change, not as two.
+     */
+    void setExternalChangeDelay(std::chrono::milliseconds delay);
 
     /** @brief Replaces the in-memory text and marks the document dirty. */
     void setText(const QString& text);
@@ -183,6 +193,8 @@ private:
     void rewatch(const QString& previousPath, const QString& path);
     void rememberWatchPath();
     void handleFileChanged(const QString& path);
+    void checkSettledFile();
+    void watchAgain(const QString& path);
     void enqueueWatch(const QString& path);
     void startNextWatch();
     void processWatchOutcome(const WatchOutcome& outcome);
@@ -193,6 +205,8 @@ private:
     QFutureWatcher<SaveOutcome> saveWatcher_;
     QFutureWatcher<WatchOutcome> watchWatcher_;
     QFileSystemWatcher fileWatcher_;
+    /** @brief Runs from the first watcher event until the file is read. */
+    QTimer settleTimer_;
 
     QString requestedPath_;
     quint64 generation_{0};

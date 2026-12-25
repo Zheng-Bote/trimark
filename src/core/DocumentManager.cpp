@@ -16,9 +16,13 @@
 #include <QTimer>
 #include <QtConcurrent/QtConcurrentRun>
 
+#include <chrono>
 #include <utility>
 
 namespace {
+
+/** @brief Time for another program to finish its save; too short to notice. */
+constexpr std::chrono::milliseconds kExternalChangeDelay{100};
 
 [[nodiscard]] QByteArray sha256(const QByteArray& bytes)
 {
@@ -58,6 +62,9 @@ DocumentManager::DocumentManager(QObject* parent)
             &DocumentManager::handleWatchFinished);
     connect(&fileWatcher_, &QFileSystemWatcher::fileChanged, this,
             &DocumentManager::handleFileChanged);
+    settleTimer_.setSingleShot(true);
+    settleTimer_.setInterval(kExternalChangeDelay);
+    connect(&settleTimer_, &QTimer::timeout, this, &DocumentManager::checkSettledFile);
 }
 
 DocumentManager::~DocumentManager()
@@ -66,6 +73,7 @@ DocumentManager::~DocumentManager()
     saveWatcher_.disconnect(this);
     watchWatcher_.disconnect(this);
     fileWatcher_.disconnect(this);
+    settleTimer_.stop();
     // Release the platform watch before the pools and event loops go away.
     const QStringList watched = fileWatcher_.files();
     if (!watched.isEmpty()) {
@@ -225,6 +233,7 @@ bool DocumentManager::close()
     ++documentGeneration_;
     deferredSave_.reset();
     readRetryPath_.clear();
+    settleTimer_.stop();
     watchQueue_.clear();
     const QStringList watched = fileWatcher_.files();
     if (!watched.isEmpty()) {
@@ -445,12 +454,39 @@ void DocumentManager::handleFileChanged(const QString& path)
     if (path != current_.path) {
         return;
     }
+    watchAgain(path);
+    // Later events do not restart the timer: a file that is written all the
+    // time is still reported.
+    if (!settleTimer_.isActive()) {
+        settleTimer_.start();
+    }
+}
+
+void DocumentManager::checkSettledFile()
+{
+    if (current_.path.isEmpty()) {
+        return;
+    }
+    // open() does not stop the timer: if the load fails, this document stays
+    // current and its change must still be reported. After a successful load the
+    // check compares the new file with its own hash and reports nothing.
+    // The file may have been replaced during the delay, so watch it again.
+    watchAgain(current_.path);
+    enqueueWatch(current_.path);
+}
+
+void DocumentManager::watchAgain(const QString& path)
+{
     // macOS removes a path from the watcher when the inode disappears; add it
     // again if the file still exists so later changes are reported too.
     if (QFileInfo::exists(path) && !fileWatcher_.files().contains(path)) {
         fileWatcher_.addPath(path);
     }
-    enqueueWatch(path);
+}
+
+void DocumentManager::setExternalChangeDelay(std::chrono::milliseconds delay)
+{
+    settleTimer_.setInterval(delay);
 }
 
 void DocumentManager::enqueueWatch(const QString& path)
