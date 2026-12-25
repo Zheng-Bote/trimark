@@ -265,6 +265,14 @@ to it; `hdiutil verify` checks the image and `dist/` is ignored by git. `--qt
 the run, and `shasum -c TriMark-<version>-macos-<arch>.dmg.sha256` checks a
 copy.
 
+The script also writes `TriMark-<version>-macos-<arch>.spdx.json`, a software
+bill of materials in the SPDX 2.3 format. `packaging/sbom/generate_sbom.py`
+(Python 3.9 or newer, part of the Xcode Command Line Tools) lists the bundled Qt
+libraries, their third-party code and the Chromium components from the SPDX
+documents in `<prefix>/sbom` of the Qt installation, and the other components
+from `THIRD_PARTY_NOTICES.md`. It fails when a bundled binary has no entry.
+`--no-sbom` skips it for a Qt installation without these documents.
+
 TriMark macOS releases are **ad-hoc signed** (Developer ID signing and Apple
 notarization are not pursued for project releases). Because Gatekeeper does not
 trust an ad-hoc signed app downloaded on another Mac, open the DMG, drag
@@ -487,6 +495,7 @@ resources/         preview shell, script and stylesheet, vendored/page CSS, tool
 i18n/              translations (German and English)
 packaging/linux/   Linux x86_64 AppImage build script (build_appimage.sh) and desktop entry (trimark.desktop)
 packaging/macos/   macOS release DMG packager (package-macos-dmg.sh)
+packaging/sbom/    generator of the software bill of materials (generate_sbom.py)
 packaging/windows/ Windows Inno Setup 6.3+ installer template (trimark.iss.in), BuildInstaller.cmake and CMake target (windows-installer)
 tools/             developer tools (application icon renderer render-app-icon.sh)
 tests/             Qt Test suites (one executable per tst_*.cpp)
