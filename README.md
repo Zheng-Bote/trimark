@@ -50,9 +50,9 @@ Pre-built binaries for **v0.5.0** are available on the
 | **Linux** (`x86_64`) | `TriMark-0.5.0-Linux-x86_64.AppImage` | `chmod +x` and run; native Wayland + X11/XWayland fallback; or [build AppImage](#linux-appimage) |
 | **macOS** (`arm64`) | `TriMark-0.5.0-macos-arm64.dmg` | Self-contained, ad-hoc signed DMG (see [Gatekeeper note](#macos-release-dmg)); or [build DMG](#macos-release-dmg) |
 
-Version **0.5.1** is a tagged source version without pre-built binaries. It fixes
-the recognition of the open document in another letter case on Windows (see the
-[changelog](CHANGELOG.md)); to use it, build it from the tag `v0.5.1`.
+Versions **0.5.1** and **0.6.0** have no pre-built binaries there. Version 0.6.0
+adds the Explorer switch and the full-width preview (see the
+[changelog](CHANGELOG.md)); to use it, build it from source.
 
 ## Features
 
