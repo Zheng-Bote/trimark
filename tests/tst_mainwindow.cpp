@@ -267,7 +267,6 @@ private:
     std::unique_ptr<ApplicationAppearanceGuard> appearanceGuard_;
     std::unique_ptr<trimark::app::Application> application_;
     QString markdown_;
-    QString lastSaveError_;
 };
 
 void TestMainWindow::init()
@@ -308,15 +307,13 @@ void TestMainWindow::init()
         return false;
     });
     // A dialog that a test does not expect would wait for an answer until the
-    // test times out. Fail at once instead and name the reason.
-    lastSaveError_.clear();
+    // test times out. Fail at once instead. The window handles saveFailed()
+    // first, so the reason follows in the log right after the failure.
     connect(&application_->documentManager(),
             &trimark::core::DocumentManager::saveFailed, this,
-            [this](const QString& message) { lastSaveError_ = message; });
-    application_->mainWindow()->setSaveFailureHandler([this] {
-        QTest::qFail(qPrintable(QStringLiteral("unexpected save failure dialog: ")
-                                + lastSaveError_),
-                     __FILE__, __LINE__);
+            [](const QString& message) { qInfo().noquote() << "saveFailed:" << message; });
+    application_->mainWindow()->setSaveFailureHandler([] {
+        QTest::qFail("unexpected save failure dialog", __FILE__, __LINE__);
         return trimark::ui::MainWindow::SaveFailureChoice::Cancel;
     });
     application_->mainWindow()->setConflictHandler([] {
