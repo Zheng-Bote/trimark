@@ -280,6 +280,7 @@ private Q_SLOTS:
     void scrollsImmediatelyAfterBridgeRecreation();
     void bridgeRecreationDoesNotScroll();
     void repeatedScrollToTheSameAnchorScrollsAgain();
+    void anchorScrollWinsOverAPendingScrollRestore();
     void recreatesBridgeAfterDeletion();
     void destroysPageBeforeProfileWithoutWarning();
     void dropsOnTheFocusProxyAreForwarded();
@@ -709,6 +710,44 @@ void TestPreviewWidget::repeatedScrollToTheSameAnchorScrollsAgain()
                  0);
     widget_->scrollToAnchor(QStringLiteral("user-content-late"));
     QTRY_VERIFY_WITH_TIMEOUT(lateAtTop(), 10000);
+}
+
+// document-outline AC-6: new content restores the scroll position once more in
+// the next frame. A heading activated before that frame stays at the top.
+void TestPreviewWidget::anchorScrollWinsOverAPendingScrollRestore()
+{
+    widget_->setContent(renderResult(QStringLiteral("<p id=\"marker\">first</p>")));
+    widget_->show();
+    QTRY_COMPARE_WITH_TIMEOUT(evalJs(widget_->page(), markerScript()).toString(),
+                              QStringLiteral("first"), kShellTimeout);
+    QVERIFY(waitForAnimationFrame(widget_->page()));
+
+    // Hold back the frame callbacks, so the order does not depend on timing.
+    static_cast<void>(evalJs(
+        widget_->page(),
+        QStringLiteral("window.trimarkTestFrames = [];"
+                       "window.requestAnimationFrame = function (callback) {"
+                       "return window.trimarkTestFrames.push(callback); }; true")));
+    widget_->setContent(renderResult(anchorHtml()));
+    QTRY_VERIFY(evalJs(widget_->page(),
+                       QStringLiteral("!!document.getElementById('user-content-late')"
+                                      " && window.trimarkTestFrames.length > 0"))
+                    .toBool());
+
+    const auto lateAtTop = [this] {
+        const double top =
+            evalJs(widget_->page(), headingTopScript(QStringLiteral("user-content-late")))
+                .toDouble();
+        return std::abs(top) <= 8.0;
+    };
+    widget_->scrollToAnchor(QStringLiteral("user-content-late"));
+    QTRY_VERIFY_WITH_TIMEOUT(lateAtTop(), 10000);
+
+    static_cast<void>(evalJs(
+        widget_->page(),
+        QStringLiteral("window.trimarkTestFrames.splice(0).forEach("
+                       "function (callback) { callback(0); }); true")));
+    QVERIFY(lateAtTop());
 }
 
 // preview-polish AC-2: a destroyed bridge is re-created through the event loop

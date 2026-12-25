@@ -27,6 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - "Two Panel" is now named "Preview+Source" (German "Vorschau+Quelltext").
 
+### Fixed
+
+- Preview: a heading activated right after the content changed stays at the top;
+  previously the preview could jump back to the old scroll position.
+
 ## [0.5.1] - 2026-12-25
 
 Tagged source version without pre-built binaries; the latest binaries are those
