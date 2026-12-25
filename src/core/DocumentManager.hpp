@@ -11,12 +11,14 @@
 #include <QFileSystemWatcher>
 #include <QFutureWatcher>
 #include <QObject>
+#include <QSaveFile>
 #include <QString>
 #include <QThreadPool>
 #include <QTimer>
 
 #include <chrono>
 #include <deque>
+#include <functional>
 #include <optional>
 
 namespace trimark::core {
@@ -43,6 +45,14 @@ class DocumentManager : public QObject {
     Q_OBJECT
 
 public:
+    /**
+     * @brief Replaces the target with the written file; false when it failed.
+     *
+     * Runs on the worker thread. The default calls QSaveFile::commit(); tests
+     * inject a function to simulate a file that another program has open.
+     */
+    using ReplaceFunction = std::function<bool(QSaveFile& file)>;
+
     explicit DocumentManager(QObject* parent = nullptr);
     ~DocumentManager() override;
 
@@ -92,6 +102,9 @@ public:
      * save finish, so it is reported as one external change, not as two.
      */
     void setExternalChangeDelay(std::chrono::milliseconds delay);
+
+    /** @brief Sets how later saves replace the target file. */
+    void setReplaceFunction(ReplaceFunction function);
 
     /** @brief Replaces the in-memory text and marks the document dirty. */
     void setText(const QString& text);
@@ -189,6 +202,10 @@ private:
 
     void enqueueSave(const SaveRequest& request);
     void startSave(const SaveRequest& request);
+    /** @brief Checks the hash on disk and writes once; runs on the worker thread. */
+    [[nodiscard]] static SaveOutcome attemptSave(const SaveSnapshot& snapshot,
+                                                 const SaveRequest& request,
+                                                 const ReplaceFunction& replace);
     void applySaveSuccess(const SaveOutcome& outcome);
     void rewatch(const QString& previousPath, const QString& path);
     void rememberWatchPath();
@@ -200,6 +217,7 @@ private:
     void processWatchOutcome(const WatchOutcome& outcome);
     void scheduleReadRetry(const QString& path);
 
+    ReplaceFunction replaceFunction_{[](QSaveFile& file) { return file.commit(); }};
     QThreadPool pool_;
     QFutureWatcher<LoadOutcome> watcher_;
     QFutureWatcher<SaveOutcome> saveWatcher_;

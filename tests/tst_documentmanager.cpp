@@ -14,11 +14,13 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
+#include <QSaveFile>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
 
+#include <atomic>
 #include <chrono>
 
 using trimark::core::Document;
@@ -75,6 +77,9 @@ private Q_SLOTS:
     void lateWatcherNotificationIsCaughtByPreSaveCheck();
     void keepMineIsAuthorisedOnlyForObservedHash();
     void ownSaveIsNotReportedAsExternalChange();
+    void saveRetriesWhenTheFileCannotBeReplaced();
+    void saveRetryKeepsAnExternalChange();
+    void saveFailsAfterTheLastRetry();
     void externalChangeMarksLocalChanges();
     void emptyingAFileBeforeWritingItIsOneExternalChange();
     void deletionIsReportedAsFileRemoved();
@@ -517,6 +522,91 @@ void TestDocumentManager::ownSaveIsNotReportedAsExternalChange()
     QTRY_COMPARE(saved.count(), 1);
     drainEvents(400);
     QCOMPARE(changed.count(), 0);
+}
+
+// mvp-reader-4-persistence AC-1: a file that cannot be replaced for a moment is
+// saved by a later attempt, without an error.
+void TestDocumentManager::saveRetriesWhenTheFileCannotBeReplaced()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("note.md"));
+    QVERIFY(trimark::test::writeFile(path, QByteArrayLiteral("original\n")));
+
+    std::atomic_int attempts = 0; // outlives the manager that uses it
+    DocumentManager manager;
+    manager.setReplaceFunction(
+        [&attempts](QSaveFile& file) { return ++attempts > 2 && file.commit(); });
+    openPath(manager, path);
+    manager.setText(QStringLiteral("mine\n"));
+
+    QSignalSpy savedSpy(&manager, &DocumentManager::saved);
+    QSignalSpy failed(&manager, &DocumentManager::saveFailed);
+    manager.save(SaveMode::Auto);
+    QTRY_COMPARE(savedSpy.count(), 1);
+    QCOMPARE(failed.count(), 0);
+    QCOMPARE(attempts.load(), 3);
+    QVERIFY(!manager.isDirty());
+    QCOMPARE(readBytes(path), QByteArrayLiteral("mine\n"));
+}
+
+// mvp-reader-4-persistence AC-2: a change by another program between two
+// attempts is a conflict and is not overwritten.
+void TestDocumentManager::saveRetryKeepsAnExternalChange()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("note.md"));
+    QVERIFY(trimark::test::writeFile(path, QByteArrayLiteral("original\n")));
+
+    std::atomic_int attempts = 0; // outlives the manager that uses it
+    DocumentManager manager;
+    manager.setReplaceFunction([&attempts, path](QSaveFile& file) {
+        if (++attempts == 1) {
+            return !trimark::test::writeFile(path, QByteArrayLiteral("external\n"));
+        }
+        return file.commit();
+    });
+    openPath(manager, path);
+    manager.setText(QStringLiteral("mine\n"));
+
+    QSignalSpy savedSpy(&manager, &DocumentManager::saved);
+    QSignalSpy conflict(&manager, &DocumentManager::saveConflict);
+    manager.save(SaveMode::Explicit);
+    QTRY_COMPARE(conflict.count(), 1);
+    QCOMPARE(savedSpy.count(), 0);
+    QCOMPARE(attempts.load(), 1);
+    QVERIFY(manager.isDirty());
+    QCOMPARE(readBytes(path), QByteArrayLiteral("external\n"));
+}
+
+// mvp-reader-4-persistence AC-1: a file that stays blocked is reported once and
+// keeps its old content; the edits stay in memory.
+void TestDocumentManager::saveFailsAfterTheLastRetry()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("note.md"));
+    QVERIFY(trimark::test::writeFile(path, QByteArrayLiteral("original\n")));
+
+    std::atomic_int attempts = 0; // outlives the manager that uses it
+    DocumentManager manager;
+    manager.setReplaceFunction([&attempts](QSaveFile&) {
+        ++attempts;
+        return false;
+    });
+    openPath(manager, path);
+    manager.setText(QStringLiteral("mine\n"));
+
+    QSignalSpy savedSpy(&manager, &DocumentManager::saved);
+    QSignalSpy failed(&manager, &DocumentManager::saveFailed);
+    manager.save(SaveMode::Explicit);
+    QTRY_COMPARE(failed.count(), 1);
+    QCOMPARE(savedSpy.count(), 0);
+    QCOMPARE(attempts.load(), 4);
+    QVERIFY(manager.isDirty());
+    QCOMPARE(manager.current().text, QStringLiteral("mine\n"));
+    QCOMPARE(readBytes(path), QByteArrayLiteral("original\n"));
 }
 
 // mvp-reader-4-persistence AC-2: a program that empties the file before it
