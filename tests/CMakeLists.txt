@@ -178,6 +178,11 @@ if(TRIMARK_BASH AND NOT WIN32)
                    "${PROJECT_BINARY_DIR}/packaging/trimark.iss" "${PROJECT_VERSION}")
   set_tests_properties(test_packaging_layout test_windows_installer_script
                        PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+  # The macOS script looks for Qt in the default installer path unless told
+  # where the Qt of this build is.
+  get_filename_component(TRIMARK_QT_PREFIX "${Qt6_DIR}/../../.." ABSOLUTE)
+  set_tests_properties(test_packaging_layout
+                       PROPERTIES ENVIRONMENT "QT_PREFIX=${TRIMARK_QT_PREFIX}")
 endif()
 
 # Documentation of the release check (feature update-check, ADR 0007).
