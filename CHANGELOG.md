@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-25
+
+Tagged source version without pre-built binaries; the latest binaries are those
+of 0.5.0.
+
 ### Added
 
 - CI build and test matrix (ADR 0008): every pull request is built and tested on
