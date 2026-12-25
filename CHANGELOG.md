@@ -33,6 +33,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   previously the preview could jump back to the old scroll position.
 - A program that empties a file before it writes it no longer causes two
   conflict dialogs: TriMark reads a changed file 100 ms after the first event.
+- Saving tries up to three more times, 100 ms apart, when the file cannot be
+  replaced because another program, such as a virus scanner on Windows, has it
+  open for a moment. Every attempt checks first whether the file was changed.
 
 ## [0.5.1] - 2026-12-25
 

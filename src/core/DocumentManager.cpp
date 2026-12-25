@@ -13,6 +13,7 @@
 #include <QFileInfo>
 #include <QMetaType>
 #include <QSaveFile>
+#include <QThread>
 #include <QTimer>
 #include <QtConcurrent/QtConcurrentRun>
 
@@ -23,6 +24,10 @@ namespace {
 
 /** @brief Time for another program to finish its save; too short to notice. */
 constexpr std::chrono::milliseconds kExternalChangeDelay{100};
+
+/** @brief Further attempts after the written file could not replace the old one. */
+constexpr int kReplaceRetries = 3;
+constexpr std::chrono::milliseconds kReplaceRetryDelay{100};
 
 [[nodiscard]] QByteArray sha256(const QByteArray& bytes)
 {
@@ -278,75 +283,95 @@ void DocumentManager::startSave(const SaveRequest& request)
                                 current_.readOnly,
                                 current_.diskHash,
                                 observedExternalHash_};
-    const SaveMode mode = request.mode;
-    const QString target = request.targetPath;
-    const bool checkDiskHash = !request.isSaveAs;
 
     saveWatcher_.setFuture(QtConcurrent::run(
         &pool_,
-        [snapshot, mode, target, checkDiskHash, isSaveAs = request.isSaveAs, generation,
-         documentGeneration]() -> SaveOutcome {
-            SaveOutcome outcome;
+        [snapshot, request, generation, documentGeneration,
+         replace = replaceFunction_]() -> SaveOutcome {
+            SaveOutcome outcome = attemptSave(snapshot, request, replace);
+            // Windows refuses to replace a file while another program, such as a
+            // virus scanner, has it open. That usually ends quickly. Every
+            // attempt checks the hash on disk again before it writes.
+            for (int retry = 0;
+                 retry < kReplaceRetries && outcome.failure == SaveOutcome::Failure::CommitFailed;
+                 ++retry) {
+                QThread::sleep(kReplaceRetryDelay);
+                outcome = attemptSave(snapshot, request, replace);
+            }
             outcome.generation = generation;
             outcome.documentGeneration = documentGeneration;
-            outcome.path = target;
-            outcome.revision = snapshot.revision;
-            outcome.isSaveAs = isSaveAs;
-
-            if (snapshot.readOnly) {
-                outcome.failure = SaveOutcome::Failure::ReadOnly;
-                return outcome;
-            }
-
-            // Rule 6: Save As to a different file neither reads nor hashes the
-            // target; only a save of the current document checks the disk hash.
-            if (checkDiskHash) {
-                const QFileInfo info(target);
-                if (info.exists()) {
-                    QByteArray onDisk;
-                    QString detail;
-                    if (!readAllBytes(target, onDisk, detail)) {
-                        outcome.failure = SaveOutcome::Failure::ReadFailed;
-                        outcome.detail = detail;
-                        return outcome;
-                    }
-                    const QByteArray onDiskHash = sha256(onDisk);
-                    const bool keepMineAuthorised =
-                        mode == SaveMode::KeepMine && !snapshot.observedExternalHash.isEmpty()
-                        && onDiskHash == snapshot.observedExternalHash;
-                    if (onDiskHash != snapshot.diskHash && !keepMineAuthorised) {
-                        outcome.conflict = true;
-                        outcome.observedHash = onDiskHash;
-                        return outcome;
-                    }
-                } else if (mode == SaveMode::Auto) {
-                    outcome.removed = true;
-                    return outcome;
-                }
-            }
-
-            const QByteArray encoded = TextCodec::encode(snapshot.text, snapshot.format);
-            QSaveFile file(target);
-            if (!file.open(QIODevice::WriteOnly)) {
-                outcome.failure = SaveOutcome::Failure::OpenFailed;
-                outcome.detail = file.errorString();
-                return outcome;
-            }
-            if (file.write(encoded) != encoded.size()) {
-                outcome.failure = SaveOutcome::Failure::WriteFailed;
-                outcome.detail = file.errorString();
-                file.cancelWriting();
-                return outcome;
-            }
-            if (!file.commit()) {
-                outcome.failure = SaveOutcome::Failure::CommitFailed;
-                outcome.detail = file.errorString();
-                return outcome;
-            }
-            outcome.success = true;
-            outcome.hash = sha256(encoded);
             return outcome;
         }));
+}
+
+DocumentManager::SaveOutcome DocumentManager::attemptSave(const SaveSnapshot& snapshot,
+                                                          const SaveRequest& request,
+                                                          const ReplaceFunction& replace)
+{
+    SaveOutcome outcome;
+    outcome.path = request.targetPath;
+    outcome.revision = snapshot.revision;
+    outcome.isSaveAs = request.isSaveAs;
+    const bool checkDiskHash = !request.isSaveAs;
+
+    if (snapshot.readOnly) {
+        outcome.failure = SaveOutcome::Failure::ReadOnly;
+        return outcome;
+    }
+
+    // Rule 6: Save As to a different file neither reads nor hashes the target;
+    // only a save of the current document checks the disk hash.
+    if (checkDiskHash) {
+        const QFileInfo info(request.targetPath);
+        if (info.exists()) {
+            QByteArray onDisk;
+            QString detail;
+            if (!readAllBytes(request.targetPath, onDisk, detail)) {
+                outcome.failure = SaveOutcome::Failure::ReadFailed;
+                outcome.detail = detail;
+                return outcome;
+            }
+            const QByteArray onDiskHash = sha256(onDisk);
+            const bool keepMineAuthorised =
+                request.mode == SaveMode::KeepMine && !snapshot.observedExternalHash.isEmpty()
+                && onDiskHash == snapshot.observedExternalHash;
+            if (onDiskHash != snapshot.diskHash && !keepMineAuthorised) {
+                outcome.conflict = true;
+                outcome.observedHash = onDiskHash;
+                return outcome;
+            }
+        } else if (request.mode == SaveMode::Auto) {
+            outcome.removed = true;
+            return outcome;
+        }
+    }
+
+    const QByteArray encoded = TextCodec::encode(snapshot.text, snapshot.format);
+    QSaveFile file(request.targetPath);
+    if (!file.open(QIODevice::WriteOnly)) {
+        outcome.failure = SaveOutcome::Failure::OpenFailed;
+        outcome.detail = file.errorString();
+        return outcome;
+    }
+    if (file.write(encoded) != encoded.size()) {
+        outcome.failure = SaveOutcome::Failure::WriteFailed;
+        outcome.detail = file.errorString();
+        file.cancelWriting();
+        return outcome;
+    }
+    if (!replace(file)) {
+        outcome.failure = SaveOutcome::Failure::CommitFailed;
+        outcome.detail = file.errorString();
+        return outcome;
+    }
+    outcome.success = true;
+    outcome.hash = sha256(encoded);
+    return outcome;
+}
+
+void DocumentManager::setReplaceFunction(ReplaceFunction function)
+{
+    replaceFunction_ = std::move(function);
 }
 
 void DocumentManager::handleSaveFinished()
