@@ -4,6 +4,7 @@ status: active
 archive-after:
 touches:
   - packaging/sbom/**
+  - sdd.config.yaml
   - packaging/macos/package-macos-dmg.sh
   - tests/CMakeLists.txt
   - tests/tools/**
