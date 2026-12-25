@@ -10,6 +10,7 @@
 #include "core/ColourScheme.hpp"
 #include "core/DocumentManager.hpp"
 #include "core/FileCreation.hpp"
+#include "core/FileIdentity.hpp"
 #include "core/FileTrash.hpp"
 #include "core/PathGuard.hpp"
 #include "core/UpdateInfo.hpp"
@@ -58,9 +59,7 @@
 #include <QToolButton>
 
 #include <array>
-#include <filesystem>
 #include <optional>
-#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -107,77 +106,6 @@ namespace {
     return path + QStringLiteral(".md");
 }
 
-/** @brief True when the two paths name the same file. */
-[[nodiscard]] bool samePath(const QString& first, const QString& second)
-{
-    if (first.isEmpty() || second.isEmpty()) {
-        return false;
-    }
-    const QFileInfo firstInfo(first);
-    const QFileInfo secondInfo(second);
-    if (firstInfo.absoluteFilePath() == secondInfo.absoluteFilePath()) {
-        return true;
-    }
-    const QString firstCanonical = firstInfo.canonicalFilePath();
-    const QString secondCanonical = secondInfo.canonicalFilePath();
-    if (firstCanonical.isEmpty() || secondCanonical.isEmpty()) {
-        return false;
-    }
-    if (firstCanonical == secondCanonical) {
-        return true;
-    }
-    // On Windows the canonical path keeps the case it was asked with. Paths that
-    // differ only in case are the same file when the file system says so; on a
-    // case-sensitive volume they are two files.
-    if (firstCanonical.compare(secondCanonical, Qt::CaseInsensitive) != 0) {
-        return false;
-    }
-    std::error_code error;
-    return std::filesystem::equivalent(QFileInfo(firstCanonical).filesystemFilePath(),
-                                       QFileInfo(secondCanonical).filesystemFilePath(), error)
-           && !error;
-}
-
-/**
- * @brief The path of the entry itself, with only its folder canonicalised.
- *
- * A symlink keeps its own name: the final component is never resolved to the
- * target, matching core::moveFileToTrash, which moves the link itself.
- */
-[[nodiscard]] QString entryPath(const QString& path)
-{
-    if (path.isEmpty()) {
-        return {};
-    }
-    const QFileInfo info(path);
-    const QString folder = QFileInfo(info.absolutePath()).canonicalFilePath();
-    if (folder.isEmpty()) {
-        return {}; // like core::moveFileToTrash: a vanished folder is refused
-    }
-    return QDir::cleanPath(folder + QLatin1Char('/') + info.fileName());
-}
-
-/**
- * @brief True when the two paths name the same directory entry.
- *
- * A symlink is never resolved: a link and its target are different entries.
- * Two paths without a link at the end are compared like samePath, so a
- * spelling that differs only in case on a case-insensitive volume still names
- * the same file.
- */
-[[nodiscard]] bool sameEntry(const QString& first, const QString& second)
-{
-    const QString firstEntry = entryPath(first);
-    if (firstEntry.isEmpty() || second.isEmpty()) {
-        return false;
-    }
-    if (firstEntry == entryPath(second)) {
-        return true;
-    }
-    return !QFileInfo(first).isSymLink() && !QFileInfo(second).isSymLink()
-           && samePath(first, second);
-}
-
 /** @brief True when the entry @p path itself (not a link target) lies inside @p root. */
 [[nodiscard]] bool entryInsideRoot(const QString& root, const QString& path)
 {
@@ -187,7 +115,7 @@ namespace {
     const QString rootCanonical = QFileInfo(root).canonicalFilePath();
     const QDir directory(rootCanonical.isEmpty() ? QFileInfo(root).absoluteFilePath()
                                                  : rootCanonical);
-    const QString relative = directory.relativeFilePath(entryPath(path));
+    const QString relative = directory.relativeFilePath(core::entryPath(path));
     return !relative.isEmpty() && QDir::isRelativePath(relative)
            && relative != QStringLiteral("..") && !relative.startsWith(QStringLiteral("../"));
 }
@@ -874,7 +802,7 @@ MainWindow::ConflictChoice MainWindow::askConflict()
         return ConflictChoice::Cancel;
     }
     modalDialogActive_ = false;
-    if (!path.isEmpty() && !samePath(path, documentManager_.currentPath())) {
+    if (!path.isEmpty() && !core::samePath(path, documentManager_.currentPath())) {
         // The dialog was about another document; its answer must not act here.
         return ConflictChoice::Cancel;
     }
@@ -1012,7 +940,7 @@ void MainWindow::reloadCurrentDocument()
     if (self.isNull()) {
         return;
     }
-    if (!samePath(path, documentManager_.currentPath())) {
+    if (!core::samePath(path, documentManager_.currentPath())) {
         return; // the document changed while the confirmation was open
     }
     // Rule 3: a reload drops queued saves and stops the auto-save timer.
@@ -1246,7 +1174,7 @@ void MainWindow::moveFileToTrash(const QString& path)
     };
 
     const QString dialogRoot = rootPath_;
-    const bool isOpen = sameEntry(path, documentManager_.currentPath());
+    const bool isOpen = core::sameEntry(path, documentManager_.currentPath());
     if (isOpen
         && (documentManager_.isSaveInFlight() || documentManager_.isLoadInFlight())) {
         reportBusy();
@@ -1265,7 +1193,7 @@ void MainWindow::moveFileToTrash(const QString& path)
     // the dialog was open.
     if (rootPath_ != dialogRoot || !entryInsideRoot(rootPath_, path)
         || (isOpen
-            && (!sameEntry(path, documentManager_.currentPath())
+            && (!core::sameEntry(path, documentManager_.currentPath())
                 || documentManager_.isSaveInFlight() || documentManager_.isLoadInFlight()))) {
         reportBusy();
         return;
@@ -1393,7 +1321,7 @@ void MainWindow::requestOpenFile(const QString& path, bool switchRootIfOutside)
 
     // Reopening the current document would discard unsaved edits; reloading is
     // an explicit action, never a side effect of selecting the open file again.
-    if (samePath(absolute, documentManager_.currentPath())) {
+    if (core::samePath(absolute, documentManager_.currentPath())) {
         return;
     }
 
@@ -1485,7 +1413,7 @@ void MainWindow::saveCurrentDocumentAs()
     if (self.isNull() || path.isEmpty()) {
         return;
     }
-    if (!samePath(dialogPath, documentManager_.currentPath())) {
+    if (!core::samePath(dialogPath, documentManager_.currentPath())) {
         return; // the dialog was about a document that is no longer current
     }
     documentManager_.saveAs(path);
@@ -1557,7 +1485,7 @@ void MainWindow::showSaveFailureDialog()
         return;
     }
     modalDialogActive_ = false;
-    if (!dialogPath.isEmpty() && !samePath(dialogPath, documentManager_.currentPath())) {
+    if (!dialogPath.isEmpty() && !core::samePath(dialogPath, documentManager_.currentPath())) {
         // A different document is current now; the answer must not act on it.
         pendingAction_ = PendingAction::None;
         pendingOpenPath_.clear();
@@ -1674,7 +1602,7 @@ void MainWindow::showConflictDialog()
     if (self.isNull()) {
         return;
     }
-    if (!samePath(dialogPath, documentManager_.currentPath())) {
+    if (!core::samePath(dialogPath, documentManager_.currentPath())) {
         // Rule 5: the current document changed while the dialog was open.
         finishModalDialogs();
         return;
@@ -1734,7 +1662,7 @@ void MainWindow::finishModalDialogs()
     const QString deferredPath = deferredExternalChangePath_;
     deferredExternalChange_ = false;
     deferredExternalChangePath_.clear();
-    if (deferredPath.isEmpty() || !samePath(deferredPath, documentManager_.currentPath())
+    if (deferredPath.isEmpty() || !core::samePath(deferredPath, documentManager_.currentPath())
         || documentManager_.isLoadInFlight()) {
         return;
     }
@@ -1854,7 +1782,7 @@ void MainWindow::handleRendered(const core::RenderResult& result)
     // A render belongs to one document. A result that arrives after a file
     // switch or after the document was closed never repopulates the preview or
     // the outline (AC-4: a trashed document stays closed).
-    if (!samePath(result.documentPath, documentManager_.currentPath())) {
+    if (!core::samePath(result.documentPath, documentManager_.currentPath())) {
         return;
     }
     previewWidget_->setContent(result);

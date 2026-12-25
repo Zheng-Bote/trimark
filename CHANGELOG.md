@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Windows: TriMark now recognises the open document even when a path differs
   only in letter case; previously moving it to the trash skipped the warning
   about unsaved changes.
+- "Save As" to the open document in another spelling now checks for external
+  changes instead of overwriting them silently on Windows. An open symlink is
+  recognised in another spelling when it is moved to the trash (#67).
 
 ## [0.5.0] - 2026-12-12
 

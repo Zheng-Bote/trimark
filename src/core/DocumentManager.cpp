@@ -5,6 +5,7 @@
  */
 #include "core/DocumentManager.hpp"
 
+#include "core/FileIdentity.hpp"
 #include "core/TextCodec.hpp"
 
 #include <QCryptographicHash>
@@ -202,12 +203,9 @@ void DocumentManager::saveAs(const QString& path)
         return;
     }
     const QString target = QFileInfo(path).absoluteFilePath();
-    const QString targetCanonical = QFileInfo(target).canonicalFilePath();
-    const QString currentCanonical = QFileInfo(current_.path).canonicalFilePath();
-    // Rule 9: an empty canonical path never names the same file.
-    const bool sameFile =
-        target == current_.path
-        || (!targetCanonical.isEmpty() && targetCanonical == currentCanonical);
+    // Rule 9: another path to the open file, also in another spelling, is a save
+    // of the open file, so a change on disk is found before the write.
+    const bool sameFile = samePath(target, current_.path);
     enqueueSave(SaveRequest{SaveMode::Explicit, target, !sameFile});
 }
 
