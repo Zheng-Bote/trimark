@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-25
 supersedes: []
 references: [docs/adr/0002-tech-stack.md, constitution.md, CMakeLists.txt, .github/workflows/build.yml]

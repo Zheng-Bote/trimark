@@ -7,6 +7,7 @@
     "docs/adr/0004-macos-dmg-packaging.md": "442aa323369972af4c1dbf01d32b8c8964a06b2371ccdc2f78c81a6ce9d04a80",
     "docs/adr/0005-open-with-single-instance.md": "e3b76aff577b11f52dca2424e0dfc1601b388270394943c1acf6db071d8f2a54",
     "docs/adr/0006-packaging-layout-and-windows-installer.md": "1d1e1a9b39e24109d1a03d2a8ee7449494576d844c866178e106bc57d9d622d6",
-    "docs/adr/0007-update-check.md": "18439735ea93fa43066641c31a9db6230c4341fb4d55168428c0e03c25db4aee"
+    "docs/adr/0007-update-check.md": "18439735ea93fa43066641c31a9db6230c4341fb4d55168428c0e03c25db4aee",
+    "docs/adr/0008-qt-6-12-and-ci-matrix.md": "dc951ab153941128c571ca0d46d1efe35e4cc8e55b946f1d9daf25c0e55ccc23"
   }
 }
