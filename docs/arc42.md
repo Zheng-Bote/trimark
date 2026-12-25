@@ -1,6 +1,6 @@
 ---
 status: active
-release: "0.5.1"
+release: "0.6.0"
 ---
 <!--
 Gliederung: arc42-Template 9.1, © Dr. Peter Hruschka, Dr. Gernot Starke und Mitwirkende, https://arc42.org
@@ -16,7 +16,7 @@ Gliederung nach dem [arc42](https://arc42.org)-Template 9.1 (© Dr. Peter Hrusch
 
 ## Aufgabenstellung {#_requirements_overview}
 
-TriMark is a cross-platform desktop Markdown reader and editor for documentation folders. It opens a folder, lists its Markdown files in an explorer, renders the selected file as GitHub-Flavored Markdown (GFM) in a live preview and lets the user edit the source. Version 0.1.0 delivered the MVP as four features; version 0.2.0 added preview polish and a document outline; version 0.3.0 added custom colours per panel, app-wide appearance and editor font size, creating and trashing Markdown files, a dedicated application icon, verified builds on Linux, macOS and Windows 11, and initial binary packaging (Linux AppImage and Windows setup installer); version 0.4.0 added self-contained macOS release DMG packaging (`macos-dmg`, ADR 0004); version 0.5.0 adds "Open with TriMark" and single-instance forwarding (`open-with`, ADR 0005), unified `packaging/<platform>/` layout and a CMake-generated Windows Inno Setup installer (`windows-installer`, ADR 0006), an optional daily GitHub update check (`update-check`, ADR 0007), and symlink-safe trashing / stricter Windows filename checks (`trash-symlinks`); version 0.5.1 (tag only, no binaries) raises the minimum Qt version to 6.12, adds the CI build matrix (ADR 0008) and recognises one file in two spellings on Windows ([PRD](archive/prd/windows-path-case.md)):
+TriMark is a cross-platform desktop Markdown reader and editor for documentation folders. It opens a folder, lists its Markdown files in an explorer, renders the selected file as GitHub-Flavored Markdown (GFM) in a live preview and lets the user edit the source. Version 0.1.0 delivered the MVP as four features; version 0.2.0 added preview polish and a document outline; version 0.3.0 added custom colours per panel, app-wide appearance and editor font size, creating and trashing Markdown files, a dedicated application icon, verified builds on Linux, macOS and Windows 11, and initial binary packaging (Linux AppImage and Windows setup installer); version 0.4.0 added self-contained macOS release DMG packaging (`macos-dmg`, ADR 0004); version 0.5.0 adds "Open with TriMark" and single-instance forwarding (`open-with`, ADR 0005), unified `packaging/<platform>/` layout and a CMake-generated Windows Inno Setup installer (`windows-installer`, ADR 0006), an optional daily GitHub update check (`update-check`, ADR 0007), and symlink-safe trashing / stricter Windows filename checks (`trash-symlinks`); version 0.5.1 (tag only, no binaries) raises the minimum Qt version to 6.12, adds the CI build matrix (ADR 0008) and recognises one file in two spellings on Windows ([PRD](archive/prd/windows-path-case.md)); version 0.6.0 adds the Explorer switch and the full-width preview (`view-options`), waits 100 ms before it reads an externally changed file and tries again when a saved file cannot be replaced:
 
 | Feature | Release | Scope | PRD |
 |---|---|---|---|
@@ -153,7 +153,7 @@ The same context as a C4 system context view (Structurizr); it adds the technolo
 
 ## Ebene 3 {#_level_3}
 
-Not needed for 0.5.1; the classes of level 2 are documented in their headers (Doxygen).
+Not needed for 0.6.0; the classes of level 2 are documented in their headers (Doxygen).
 
 # Laufzeitsicht {#section-runtime-view}
 
@@ -241,7 +241,7 @@ Not needed for 0.5.1; the classes of level 2 are documented in their headers (Do
 
 ## Infrastruktur Ebene 2 {#_infrastructure_level_2}
 
-Not needed for 0.5.1.
+Not needed for 0.6.0.
 
 # Querschnittliche Konzepte {#section-concepts}
 
