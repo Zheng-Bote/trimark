@@ -30,4 +30,20 @@ inline bool writeFile(const QString& path, const QByteArray& data)
     return file.write(data) == data.size();
 }
 
+/**
+ * @brief Overwrites the existing file at @p path in one step, as one change.
+ *
+ * writeFile() truncates first, so a file watcher can read the empty file in
+ * between and report two changes. This function writes over the old content
+ * instead. @p data must not be shorter than it; otherwise nothing is written.
+ */
+inline bool overwriteFile(const QString& path, const QByteArray& data)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadWrite | QIODevice::ExistingOnly) || data.size() < file.size()) {
+        return false;
+    }
+    return file.write(data) == data.size();
+}
+
 } // namespace trimark::test

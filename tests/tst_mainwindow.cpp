@@ -2442,7 +2442,7 @@ void TestMainWindow::onlyOneConflictDialogAtATime()
         maxActive = std::max(maxActive, active);
         ++conflictCalls;
         if (conflictCalls == 1) {
-            trimark::test::writeFile(markdown_, QByteArray("second\n"));
+            (void)trimark::test::overwriteFile(markdown_, QByteArray("change 2 on disk\n"));
             // Wait inside the dialog until the manager has reported the second
             // change; the guard must swallow it instead of nesting a dialog.
             QEventLoop loop;
@@ -2461,7 +2461,7 @@ void TestMainWindow::onlyOneConflictDialogAtATime()
         return trimark::ui::MainWindow::ConflictChoice::Cancel;
     });
 
-    QVERIFY(trimark::test::writeFile(markdown_, QByteArray("first\n")));
+    QVERIFY(trimark::test::overwriteFile(markdown_, QByteArray("change 1 on disk\n")));
     // Rule 5: the second, newer content is not offered inside the first dialog
     // but right after it closed.
     QTRY_COMPARE_WITH_TIMEOUT(conflictCalls, 2, 10000);
@@ -2640,7 +2640,7 @@ void TestMainWindow::conflictCancelKeepsContentPausesAndReoffers()
         ++conflictCalls;
         return trimark::ui::MainWindow::ConflictChoice::Cancel;
     });
-    QVERIFY(trimark::test::writeFile(markdown_, QByteArray("external\n")));
+    QVERIFY(trimark::test::overwriteFile(markdown_, QByteArray("change 1 on disk\n")));
     QTRY_COMPARE_WITH_TIMEOUT(conflictCalls, 1, 10000);
 
     QCOMPARE(window->sourceEditor()->text(), edited);
@@ -2658,7 +2658,7 @@ void TestMainWindow::conflictCancelKeepsContentPausesAndReoffers()
     QVERIFY(save->isEnabled());
     save->trigger();
     QTRY_COMPARE(conflictCalls, 2);
-    QCOMPARE(readBytes(markdown_), QByteArray("external\n"));
+    QCOMPARE(readBytes(markdown_), QByteArray("change 1 on disk\n"));
     QCOMPARE(window->sourceEditor()->text(), edited);
 }
 
@@ -2900,7 +2900,7 @@ void TestMainWindow::failedSaveBeforeSwitchCanSaveAs()
 
     makeDirty(QStringLiteral("rescue"));
     const QString edited = window->sourceEditor()->text();
-    QVERIFY(trimark::test::writeFile(markdown_, QByteArray("external\n")));
+    QVERIFY(trimark::test::overwriteFile(markdown_, QByteArray("change 1 on disk\n")));
     QTRY_COMPARE_WITH_TIMEOUT(conflictCalls, 1, 10000);
 
     int failureCalls = 0;
@@ -2919,8 +2919,8 @@ void TestMainWindow::failedSaveBeforeSwitchCanSaveAs()
 
     // A cancelled Save As keeps the current document and clears the switch.
     makeDirty(QStringLiteral("cancel save as"));
-    QVERIFY(trimark::test::writeFile(dir_->path() + QStringLiteral("/a.md"),
-                                     QByteArray("external a\n")));
+    QVERIFY(trimark::test::overwriteFile(dir_->path() + QStringLiteral("/a.md"),
+                                         QByteArray("external a\n")));
     QTRY_COMPARE_WITH_TIMEOUT(conflictCalls, 2, 10000);
 
     window->setSaveAsHandler([](const QString&) { return QString(); });
@@ -2949,7 +2949,7 @@ void TestMainWindow::externalChangeDuringSaveAsIsOfferedAfterCancel()
     bool wrote = false;
     window->setSaveAsHandler([this, &changed, &saveAsCalls, &wrote](const QString&) {
         ++saveAsCalls;
-        wrote = trimark::test::writeFile(markdown_, QByteArray("external during save as\n"));
+        wrote = trimark::test::overwriteFile(markdown_, QByteArray("external during save as\n"));
         (void)changed.wait(10000);
         return QString();
     });
@@ -2986,7 +2986,7 @@ void TestMainWindow::externalChangeDuringSaveAsReloadsACleanDocument()
     bool wrote = false;
     window->setSaveAsHandler([this, &changed, &saveAsCalls, &wrote](const QString&) {
         ++saveAsCalls;
-        wrote = trimark::test::writeFile(markdown_, QByteArray("external clean\n"));
+        wrote = trimark::test::overwriteFile(markdown_, QByteArray("external clean\n"));
         (void)changed.wait(10000);
         return QString();
     });
@@ -3028,30 +3028,30 @@ void TestMainWindow::cancelledConflictDoesNotReofferTheSameDeferredHash()
         if (conflictCalls == 1) {
             // Produce two more results while the dialog is open and end on the
             // content the dialog was opened for.
-            (void)trimark::test::writeFile(markdown_, QByteArray("second\n"));
+            (void)trimark::test::overwriteFile(markdown_, QByteArray("change 2 on disk\n"));
             (void)changed.wait(10000);
-            (void)trimark::test::writeFile(markdown_, QByteArray("external\n"));
+            (void)trimark::test::overwriteFile(markdown_, QByteArray("change 1 on disk\n"));
             (void)changed.wait(10000);
         } else if (conflictCalls == 2) {
             // A newer hash while the second dialog is open is offered after it.
-            (void)trimark::test::writeFile(markdown_, QByteArray("third\n"));
+            (void)trimark::test::overwriteFile(markdown_, QByteArray("change 4 on disk\n"));
             (void)changed.wait(10000);
         }
         return trimark::ui::MainWindow::ConflictChoice::Cancel;
     });
 
-    QVERIFY(trimark::test::writeFile(markdown_, QByteArray("external\n")));
+    QVERIFY(trimark::test::overwriteFile(markdown_, QByteArray("change 1 on disk\n")));
     QTRY_COMPARE_WITH_TIMEOUT(conflictCalls, 1, 10000);
     QCOMPARE(changed.count(), 3); // first result plus the two inside the dialog
 
-    QVERIFY(trimark::test::writeFile(markdown_, QByteArray("newer\n")));
+    QVERIFY(trimark::test::overwriteFile(markdown_, QByteArray("change 3 on disk\n")));
     QTRY_COMPARE_WITH_TIMEOUT(conflictCalls, 3, 10000);
     QElapsedTimer waited;
     waited.start();
     QTRY_VERIFY_WITH_TIMEOUT(waited.elapsed() >= 400, 2000);
     QCOMPARE(conflictCalls, 3);
     QCOMPARE(window->sourceEditor()->text(), edited);
-    QCOMPARE(readBytes(markdown_), QByteArray("third\n"));
+    QCOMPARE(readBytes(markdown_), QByteArray("change 4 on disk\n"));
 }
 
 // mvp-reader-4-persistence AC-2: a failed save drops a queued plain save, so a
