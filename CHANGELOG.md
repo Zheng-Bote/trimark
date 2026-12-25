@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- CI build and test matrix (ADR 0008): every pull request is built and tested on
+  Linux (GCC), macOS (Apple Clang) and Windows (MSVC 2022) with warnings as
+  errors.
+
+### Changed
+
+- Minimum Qt version raised to 6.12 (ADR 0008).
+
 ## [0.5.0] - 2026-12-12
 
 ### Added
