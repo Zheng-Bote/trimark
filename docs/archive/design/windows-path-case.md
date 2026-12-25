@@ -1,6 +1,6 @@
 ---
 feature: windows-path-case
-status: active
+status: archived
 archive-after:
 touches:
   - src/core/FileIdentity.cpp
@@ -12,6 +12,7 @@ touches:
   - tests/**
   - docs/arc42.md
   - CHANGELOG.md
+release: 0.5.1
 ---
 
 # Tech Spec — One file in two spellings (`windows-path-case`)

@@ -47,8 +47,12 @@ Pre-built binaries for **v0.5.0** are available on the
 | Platform | Artifact | Notes |
 |---|---|---|
 | **Windows 11** (`x64`) | `TriMark-0.5.0-windows-x64-setup.exe` | Self-contained Inno Setup installer (`windows-installer` target, ADR 0006); or [build with MSVC](#windows-msvc) |
-| **Linux** (`x86_64`) | `TriMark-0.5.0-x86_64.AppImage` | `chmod +x` and run; native Wayland + X11/XWayland fallback; or [build AppImage](#linux-appimage) |
-| **macOS** (`arm64` / `x86_64`) | `TriMark-0.5.0-macos-<arch>.dmg` (+ `.sha256`) | Self-contained, ad-hoc signed DMG (see [Gatekeeper note](#macos-release-dmg)); or [build DMG](#macos-release-dmg) |
+| **Linux** (`x86_64`) | `TriMark-0.5.0-Linux-x86_64.AppImage` | `chmod +x` and run; native Wayland + X11/XWayland fallback; or [build AppImage](#linux-appimage) |
+| **macOS** (`arm64`) | `TriMark-0.5.0-macos-arm64.dmg` | Self-contained, ad-hoc signed DMG (see [Gatekeeper note](#macos-release-dmg)); or [build DMG](#macos-release-dmg) |
+
+Version **0.5.1** is a tagged source version without pre-built binaries. It fixes
+the recognition of the open document in another letter case on Windows (see the
+[changelog](CHANGELOG.md)); to use it, build it from the tag `v0.5.1`.
 
 ## Features
 
