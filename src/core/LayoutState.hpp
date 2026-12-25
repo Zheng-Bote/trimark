@@ -35,7 +35,8 @@ enum class LayoutMode {
 /**
  * @brief Data description of the panel layout (constitution, rule 5).
  *
- * The visible panels follow from @ref mode; they are arranged in @ref order.
+ * The visible panels follow from @ref mode and, in the Preview and Source views,
+ * from the Explorer choice of that view; they are arranged in @ref order.
  * Sizes are stored per panel, not per splitter index, so reordering keeps each
  * panel's width and a hidden panel keeps its last size.
  */
@@ -43,9 +44,13 @@ struct LayoutState {
     LayoutMode mode{LayoutMode::All};
     std::array<PanelId, 3> order{PanelId::Explorer, PanelId::Preview, PanelId::Source};
     std::map<PanelId, int> sizes{{PanelId::Explorer, 20}, {PanelId::Preview, 40}, {PanelId::Source, 40}};
+    /** @brief The Explorer is shown next to the panel in @ref LayoutMode::PreviewOnly. */
+    bool explorerWithPreview{false};
+    /** @brief The Explorer is shown next to the panel in @ref LayoutMode::SourceOnly. */
+    bool explorerWithSource{false};
 };
 
-/** @brief Panels that @ref LayoutMode shows, in the order of @p state. */
+/** @brief Panels that @p state shows, in its order. */
 [[nodiscard]] std::vector<PanelId> visiblePanels(const LayoutState& state);
 
 /**
@@ -60,6 +65,18 @@ struct LayoutState {
 
 /** @brief Returns @p state with @p mode set; order and sizes are kept. */
 [[nodiscard]] LayoutState withMode(LayoutState state, LayoutMode mode);
+
+/** @brief True if @p state shows @p panel. */
+[[nodiscard]] bool isPanelVisible(const LayoutState& state, PanelId panel);
+
+/**
+ * @brief Shows or hides the Explorer without leaving the current view.
+ *
+ * Preview only and Source only each store their own choice. Preview+Source with
+ * the Explorer is @ref LayoutMode::All, so the mode changes between these two.
+ * @ref LayoutMode::ExplorerOnly does not change.
+ */
+[[nodiscard]] LayoutState withExplorer(LayoutState state, bool visible);
 
 /** @brief Default layout: three panels, Explorer, Preview, Source, 20/40/40. */
 [[nodiscard]] LayoutState defaultLayout();

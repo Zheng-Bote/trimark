@@ -163,6 +163,10 @@ public:
     void setLayoutMode(core::LayoutMode mode);
     void swapPanels();
     void resetLayout();
+    /** @brief Shows or hides the Explorer in the current view. */
+    void setExplorerVisible(bool visible);
+    /** @brief Switches the full-width preview and persists the choice. */
+    void setPreviewFullWidth(bool enabled);
     /** @brief Selects the Files or Contents tab and persists the choice. */
     void selectSidePanelTab(core::SidePanelTab tab);
 
@@ -327,6 +331,8 @@ private:
     QAction* twoPanelAction_;
     QAction* threePanelAction_;
     QAction* swapAction_;
+    QAction* toggleExplorerAction_;
+    QAction* fullWidthPreviewAction_;
     QAction* resetLayoutAction_;
     QAction* actionShowFiles_;
     QAction* actionShowContents_;

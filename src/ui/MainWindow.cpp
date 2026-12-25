@@ -154,6 +154,8 @@ MainWindow::MainWindow(core::DocumentManager& documentManager,
     , twoPanelAction_(nullptr)
     , threePanelAction_(nullptr)
     , swapAction_(nullptr)
+    , toggleExplorerAction_(nullptr)
+    , fullWidthPreviewAction_(nullptr)
     , resetLayoutAction_(nullptr)
     , actionShowFiles_(nullptr)
     , actionShowContents_(nullptr)
@@ -192,6 +194,7 @@ MainWindow::MainWindow(core::DocumentManager& documentManager,
     previewWidget_->setFontSize(settingsManager_.previewFontSize());
     previewWidget_->setShowFrontmatter(settingsManager_.frontmatterDisplay()
                                        == core::FrontmatterDisplay::Collapsed);
+    previewWidget_->setFullWidth(settingsManager_.previewFullWidth());
     previewWidget_->setCustomColours(
         settingsManager_.customColours(core::ColourTarget::Preview));
     sourceEditor_->setCustomColours(settingsManager_.customColours(core::ColourTarget::Editor));
@@ -353,7 +356,7 @@ void MainWindow::createActions()
                                        tr("&Source only"), QStringLiteral("actionSourceOnly"),
                                        QKeySequence(QStringLiteral("Ctrl+3")));
     twoPanelAction_ = makeModeAction(core::LayoutMode::PreviewSource, IconId::TwoPanel,
-                                     tr("&Two Panel"), QStringLiteral("actionTwoPanel"),
+                                     tr("&Preview+Source"), QStringLiteral("actionTwoPanel"),
                                      QKeySequence(QStringLiteral("Ctrl+4")));
     threePanelAction_ = makeModeAction(core::LayoutMode::All, IconId::ThreePanel,
                                        tr("T&hree Panel"), QStringLiteral("actionThreePanel"),
@@ -364,6 +367,22 @@ void MainWindow::createActions()
     swapAction_->setObjectName(QStringLiteral("actionSwap"));
     swapAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+6")));
     connect(swapAction_, &QAction::triggered, this, &MainWindow::swapPanels);
+
+    toggleExplorerAction_ =
+        new QAction(IconProvider::icon(IconId::ToggleExplorer), tr("E&xplorer"), this);
+    toggleExplorerAction_->setObjectName(QStringLiteral("actionToggleExplorer"));
+    toggleExplorerAction_->setCheckable(true);
+    toggleExplorerAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+9")));
+    connect(toggleExplorerAction_, &QAction::triggered, this, &MainWindow::setExplorerVisible);
+
+    fullWidthPreviewAction_ =
+        new QAction(IconProvider::icon(IconId::FullWidth), tr("Full-&Width Preview"), this);
+    fullWidthPreviewAction_->setObjectName(QStringLiteral("actionFullWidthPreview"));
+    fullWidthPreviewAction_->setCheckable(true);
+    fullWidthPreviewAction_->setChecked(settingsManager_.previewFullWidth());
+    fullWidthPreviewAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+0")));
+    connect(fullWidthPreviewAction_, &QAction::triggered, this,
+            &MainWindow::setPreviewFullWidth);
 
     resetLayoutAction_ = new QAction(tr("&Reset Layout"), this);
     resetLayoutAction_->setObjectName(QStringLiteral("actionResetLayout"));
@@ -429,6 +448,9 @@ void MainWindow::createMenus()
     viewMenu->addAction(twoPanelAction_);
     viewMenu->addAction(threePanelAction_);
     viewMenu->addSeparator();
+    viewMenu->addAction(toggleExplorerAction_);
+    viewMenu->addAction(fullWidthPreviewAction_);
+    viewMenu->addSeparator();
     viewMenu->addAction(swapAction_);
     viewMenu->addAction(resetLayoutAction_);
     viewMenu->addSeparator();
@@ -460,6 +482,8 @@ void MainWindow::createToolBar()
     toolBar->addAction(twoPanelAction_);
     toolBar->addAction(threePanelAction_);
     toolBar->addAction(swapAction_);
+    toolBar->addAction(toggleExplorerAction_);
+    toolBar->addAction(fullWidthPreviewAction_);
     toolBar->addSeparator();
     toolBar->addAction(reloadAction_);
     toolBar->addSeparator();
@@ -574,12 +598,31 @@ void MainWindow::resetLayout()
 
 void MainWindow::updateLayoutActions()
 {
-    QAction* action = actionForMode(layoutManager_->state().mode);
-    if (action == nullptr) {
+    const core::LayoutState state = layoutManager_->state();
+    QAction* action = actionForMode(state.mode);
+    if (action == nullptr || toggleExplorerAction_ == nullptr
+        || fullWidthPreviewAction_ == nullptr) {
         return;
     }
-    const QSignalBlocker blocker(action);
+    // The slots listen to triggered(), which setChecked() never emits. The
+    // change signals must stay on: the action group and the toolbar buttons
+    // follow them when the mode changes without a click on its own action.
     action->setChecked(true);
+    toggleExplorerAction_->setChecked(core::isPanelVisible(state, core::PanelId::Explorer));
+    toggleExplorerAction_->setEnabled(state.mode != core::LayoutMode::ExplorerOnly);
+    fullWidthPreviewAction_->setEnabled(core::isPanelVisible(state, core::PanelId::Preview));
+}
+
+void MainWindow::setExplorerVisible(bool visible)
+{
+    applyLayout(core::withExplorer(layoutManager_->state(), visible));
+}
+
+void MainWindow::setPreviewFullWidth(bool enabled)
+{
+    settingsManager_.setPreviewFullWidth(enabled);
+    previewWidget_->setFullWidth(enabled);
+    fullWidthPreviewAction_->setChecked(enabled);
 }
 
 void MainWindow::selectSidePanelTab(core::SidePanelTab tab)

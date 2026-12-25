@@ -45,6 +45,9 @@ private Q_SLOTS:
     void defaultLayoutIsThreePanels();
     void visiblePanelsFollowMode();
     void visiblePanelsFollowOrder();
+    void explorerIsChosenPerSingleView();
+    void withExplorerInSplitModes();
+    void isPanelVisibleForAllModes();
     void swapExchangesPreviewAndSourceInSplitModes();
     void swapInSinglePanelModeSwitchesMode();
     void withModeKeepsOrderAndSizes();
@@ -94,6 +97,134 @@ void TestLayoutState::visiblePanelsFollowOrder()
              QStringLiteral("source,explorer,preview"));
     QCOMPARE(names(trimark::core::visiblePanels(trimark::core::withMode(state, LayoutMode::PreviewSource))),
              QStringLiteral("source,preview"));
+}
+
+// view-options AC-1: Preview only and Source only each store their own Explorer
+// choice, visiblePanels includes it in the configured order, withMode keeps
+// both flags and the default is without Explorer.
+void TestLayoutState::explorerIsChosenPerSingleView()
+{
+    const LayoutState base = trimark::core::defaultLayout();
+    QVERIFY(!base.explorerWithPreview);
+    QVERIFY(!base.explorerWithSource);
+
+    const LayoutState previewOnly = trimark::core::withMode(base, LayoutMode::PreviewOnly);
+    QCOMPARE(names(trimark::core::visiblePanels(previewOnly)), QStringLiteral("preview"));
+    const LayoutState sourceOnly = trimark::core::withMode(base, LayoutMode::SourceOnly);
+    QCOMPARE(names(trimark::core::visiblePanels(sourceOnly)), QStringLiteral("source"));
+
+    LayoutState previewWithExplorer = trimark::core::withExplorer(previewOnly, true);
+    QCOMPARE(previewWithExplorer.mode, LayoutMode::PreviewOnly);
+    QVERIFY(previewWithExplorer.explorerWithPreview);
+    QVERIFY(!previewWithExplorer.explorerWithSource);
+    QCOMPARE(names(trimark::core::visiblePanels(previewWithExplorer)),
+             QStringLiteral("explorer,preview"));
+
+    previewWithExplorer.order = {PanelId::Preview, PanelId::Source, PanelId::Explorer};
+    QCOMPARE(names(trimark::core::visiblePanels(previewWithExplorer)),
+             QStringLiteral("preview,explorer"));
+
+    LayoutState sourceWithExplorer =
+        trimark::core::withExplorer(trimark::core::withMode(previewWithExplorer,
+                                                            LayoutMode::SourceOnly),
+                                    true);
+    QCOMPARE(sourceWithExplorer.mode, LayoutMode::SourceOnly);
+    QVERIFY(sourceWithExplorer.explorerWithPreview);
+    QVERIFY(sourceWithExplorer.explorerWithSource);
+    QCOMPARE(names(trimark::core::visiblePanels(sourceWithExplorer)),
+             QStringLiteral("source,explorer"));
+
+    // withMode changes the view back and forth without touching either flag.
+    LayoutState roundTrip = trimark::core::withMode(sourceWithExplorer, LayoutMode::PreviewOnly);
+    roundTrip = trimark::core::withMode(roundTrip, LayoutMode::SourceOnly);
+    roundTrip = trimark::core::withMode(roundTrip, LayoutMode::PreviewOnly);
+    QVERIFY(roundTrip.explorerWithPreview);
+    QVERIFY(roundTrip.explorerWithSource);
+    QCOMPARE(names(trimark::core::visiblePanels(roundTrip)),
+             QStringLiteral("preview,explorer"));
+
+    // Hiding the Explorer in Preview only keeps the Source choice.
+    const LayoutState hiddenInPreview = trimark::core::withExplorer(roundTrip, false);
+    QCOMPARE(hiddenInPreview.mode, LayoutMode::PreviewOnly);
+    QVERIFY(!hiddenInPreview.explorerWithPreview);
+    QVERIFY(hiddenInPreview.explorerWithSource);
+    QCOMPARE(names(trimark::core::visiblePanels(hiddenInPreview)), QStringLiteral("preview"));
+}
+
+// view-options AC-2: Preview+Source with the Explorer on becomes All, All with
+// the Explorer off becomes Preview+Source, and Explorer only does not change.
+void TestLayoutState::withExplorerInSplitModes()
+{
+    const LayoutState base = trimark::core::defaultLayout();
+    const LayoutState twoPanel = trimark::core::withMode(base, LayoutMode::PreviewSource);
+
+    const LayoutState all = trimark::core::withExplorer(twoPanel, true);
+    QCOMPARE(all.mode, LayoutMode::All);
+    QCOMPARE(names(trimark::core::visiblePanels(all)),
+             QStringLiteral("explorer,preview,source"));
+
+    const LayoutState previewSource = trimark::core::withExplorer(all, false);
+    QCOMPARE(previewSource.mode, LayoutMode::PreviewSource);
+    QCOMPARE(names(trimark::core::visiblePanels(previewSource)),
+             QStringLiteral("preview,source"));
+
+    const LayoutState stillPreviewSource = trimark::core::withExplorer(twoPanel, false);
+    QCOMPARE(stillPreviewSource.mode, LayoutMode::PreviewSource);
+
+    LayoutState explorerOnly = trimark::core::withMode(base, LayoutMode::ExplorerOnly);
+    explorerOnly.explorerWithPreview = true;
+    explorerOnly.explorerWithSource = true;
+    const LayoutState unchangedOn = trimark::core::withExplorer(explorerOnly, true);
+    QCOMPARE(unchangedOn.mode, LayoutMode::ExplorerOnly);
+    QVERIFY(unchangedOn.explorerWithPreview);
+    QVERIFY(unchangedOn.explorerWithSource);
+    const LayoutState unchangedOff = trimark::core::withExplorer(explorerOnly, false);
+    QCOMPARE(unchangedOff.mode, LayoutMode::ExplorerOnly);
+    QVERIFY(unchangedOff.explorerWithPreview);
+    QVERIFY(unchangedOff.explorerWithSource);
+}
+
+// view-options AC-2: isPanelVisible reports every panel of every mode with the
+// per-view Explorer choice.
+void TestLayoutState::isPanelVisibleForAllModes()
+{
+    const LayoutState base = trimark::core::defaultLayout();
+    const auto visible = [](const LayoutState& state, PanelId panel) {
+        return trimark::core::isPanelVisible(state, panel);
+    };
+
+    const LayoutState explorerOnly = trimark::core::withMode(base, LayoutMode::ExplorerOnly);
+    QVERIFY(visible(explorerOnly, PanelId::Explorer));
+    QVERIFY(!visible(explorerOnly, PanelId::Preview));
+    QVERIFY(!visible(explorerOnly, PanelId::Source));
+
+    const LayoutState previewOnly = trimark::core::withMode(base, LayoutMode::PreviewOnly);
+    QVERIFY(!visible(previewOnly, PanelId::Explorer));
+    QVERIFY(visible(previewOnly, PanelId::Preview));
+    QVERIFY(!visible(previewOnly, PanelId::Source));
+    const LayoutState previewWithExplorer = trimark::core::withExplorer(previewOnly, true);
+    QVERIFY(visible(previewWithExplorer, PanelId::Explorer));
+    QVERIFY(visible(previewWithExplorer, PanelId::Preview));
+    QVERIFY(!visible(previewWithExplorer, PanelId::Source));
+
+    const LayoutState sourceOnly = trimark::core::withMode(base, LayoutMode::SourceOnly);
+    QVERIFY(!visible(sourceOnly, PanelId::Explorer));
+    QVERIFY(!visible(sourceOnly, PanelId::Preview));
+    QVERIFY(visible(sourceOnly, PanelId::Source));
+    const LayoutState sourceWithExplorer = trimark::core::withExplorer(sourceOnly, true);
+    QVERIFY(visible(sourceWithExplorer, PanelId::Explorer));
+    QVERIFY(!visible(sourceWithExplorer, PanelId::Preview));
+    QVERIFY(visible(sourceWithExplorer, PanelId::Source));
+
+    const LayoutState previewSource = trimark::core::withMode(base, LayoutMode::PreviewSource);
+    QVERIFY(!visible(previewSource, PanelId::Explorer));
+    QVERIFY(visible(previewSource, PanelId::Preview));
+    QVERIFY(visible(previewSource, PanelId::Source));
+
+    const LayoutState all = trimark::core::withMode(base, LayoutMode::All);
+    QVERIFY(visible(all, PanelId::Explorer));
+    QVERIFY(visible(all, PanelId::Preview));
+    QVERIFY(visible(all, PanelId::Source));
 }
 
 // mvp-reader-3-layout AC-2: Swap exchanges the Preview and Source positions in

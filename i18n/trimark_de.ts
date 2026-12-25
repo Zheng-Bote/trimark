@@ -196,8 +196,18 @@ cmark-gfm %3</translation>
     </message>
     <message>
         <location filename="../src/ui/MainWindow.cpp" line="338"/>
-        <source>&amp;Two Panel</source>
-        <translation>&amp;Zwei Bereiche</translation>
+        <source>&amp;Preview+Source</source>
+        <translation>&amp;Vorschau+Quelltext</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/MainWindow.cpp" line="338"/>
+        <source>E&amp;xplorer</source>
+        <translation>E&amp;xplorer</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/MainWindow.cpp" line="338"/>
+        <source>Full-&amp;Width Preview</source>
+        <translation>Vorschau in voller &amp;Breite</translation>
     </message>
     <message>
         <location filename="../src/ui/MainWindow.cpp" line="341"/>

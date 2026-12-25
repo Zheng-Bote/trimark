@@ -14,6 +14,10 @@
   font-size: var(--trimark-font-size, 15px);
 }
 
+#content.markdown-body.trimark-full-width {
+  max-width: none;
+}
+
 @media (max-width: 600px) {
   #content.markdown-body {
     padding: 16px;

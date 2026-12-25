@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- View options (`view-options`): the "Explorer" switch (`Ctrl+9`, View menu and
+  toolbar) adds or removes the Explorer next to Preview only and Source only.
+  Each of the two views keeps its own choice when the view changes; in
+  Preview+Source switching it on changes to Three Panel and in Three Panel
+  switching it off changes back to Preview+Source, while in Explorer only the
+  switch is on and disabled. The choices persist under
+  `layout/explorerWithPreview` and `layout/explorerWithSource` (missing or
+  invalid values mean off) and Reset Layout clears both. The "Full-Width
+  Preview" switch (`Ctrl+0`, View menu and toolbar) lets the preview text use
+  the full width of its panel instead of the 860 px column, applies without
+  re-rendering, keeps the relative scroll position, is disabled in views
+  without a preview and persists under `preview/fullWidth` (default off). Both
+  switches have theme-following icons and German translations.
+
+### Changed
+
+- "Two Panel" is now named "Preview+Source" (German "Vorschau+Quelltext").
+
 ## [0.5.1] - 2026-12-25
 
 Tagged source version without pre-built binaries; the latest binaries are those

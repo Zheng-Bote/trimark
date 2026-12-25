@@ -55,9 +55,11 @@ std::vector<PanelId> visiblePanels(const LayoutState& state)
         break;
     case LayoutMode::PreviewOnly:
         visible[static_cast<std::size_t>(PanelId::Preview)] = true;
+        visible[static_cast<std::size_t>(PanelId::Explorer)] = state.explorerWithPreview;
         break;
     case LayoutMode::SourceOnly:
         visible[static_cast<std::size_t>(PanelId::Source)] = true;
+        visible[static_cast<std::size_t>(PanelId::Explorer)] = state.explorerWithSource;
         break;
     case LayoutMode::PreviewSource:
         visible[static_cast<std::size_t>(PanelId::Preview)] = true;
@@ -107,6 +109,31 @@ LayoutState swapPreviewSource(LayoutState state)
 LayoutState withMode(LayoutState state, LayoutMode mode)
 {
     state.mode = mode;
+    return state;
+}
+
+bool isPanelVisible(const LayoutState& state, PanelId panel)
+{
+    const std::vector<PanelId> visible = visiblePanels(state);
+    return std::find(visible.begin(), visible.end(), panel) != visible.end();
+}
+
+LayoutState withExplorer(LayoutState state, bool visible)
+{
+    switch (state.mode) {
+    case LayoutMode::ExplorerOnly:
+        break;
+    case LayoutMode::PreviewOnly:
+        state.explorerWithPreview = visible;
+        break;
+    case LayoutMode::SourceOnly:
+        state.explorerWithSource = visible;
+        break;
+    case LayoutMode::PreviewSource:
+    case LayoutMode::All:
+        state.mode = visible ? LayoutMode::All : LayoutMode::PreviewSource;
+        break;
+    }
     return state;
 }
 

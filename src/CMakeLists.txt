@@ -131,6 +131,8 @@ qt_add_resources(
         "${PROJECT_SOURCE_DIR}/resources/icons/panel-preview.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/panel-source.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/layout-two.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/toggle-explorer.svg"
+        "${PROJECT_SOURCE_DIR}/resources/icons/full-width.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/layout-three.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/swap.svg"
         "${PROJECT_SOURCE_DIR}/resources/icons/reload.svg"

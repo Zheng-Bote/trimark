@@ -87,6 +87,10 @@ public:
     [[nodiscard]] FrontmatterDisplay frontmatterDisplay() const;
     void setFrontmatterDisplay(FrontmatterDisplay display);
 
+    /** @brief True if the preview text uses the full panel width, default false. */
+    [[nodiscard]] bool previewFullWidth() const;
+    void setPreviewFullWidth(bool enabled);
+
     /** @brief Tab of the Explorer panel, default and fallback Files. */
     [[nodiscard]] SidePanelTab sidePanelTab() const;
     void setSidePanelTab(SidePanelTab tab);

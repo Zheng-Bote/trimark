@@ -58,11 +58,14 @@ the recognition of the open document in another letter case on Windows (see the
 
 ### Workspace & Layout
 - **Flexible three-panel layout:** switch between Explorer, Preview, Source,
-  Preview + Source, or all three panels via the View menu, toolbar, or
-  `Ctrl+1`–`Ctrl+5`; swap Preview and Source (`Ctrl+6`), reorder panels in
+  Preview+Source, or all three panels via the View menu, toolbar, or
+  `Ctrl+1`–`Ctrl+5`; add or hide the Explorer next to Preview only and Source
+  only (`Ctrl+9`, remembered per view; in Preview+Source it switches to Three
+  Panel and back), swap Preview and Source (`Ctrl+6`), reorder panels in
   Preferences, or reset the layout.
-- **Session persistence:** window geometry, maximised state, panel layout,
-  last folder, active Explorer tab and preferences persist via `QSettings`.
+- **Session persistence:** window geometry, maximised state, panel layout
+  (including the per-view Explorer choices), last folder, active Explorer tab
+  and preferences persist via `QSettings`.
 - **Drag & drop:** drop any single local Markdown file onto the window to open
   it (switching the folder root automatically if it lies outside the current
   folder).
@@ -71,7 +74,10 @@ the recognition of the open document in another letter case on Windows (see the
 - **Faithful GFM rendering:** powered by `cmark-gfm` (tables, task lists,
   strikethrough, autolinks, tagfilter) and vendored `github-markdown-css`
   (light & dark) in a centred 860 px column with configurable base font size
-  (12–24 px, default 15 px).
+  (12–24 px, default 15 px). **Full-Width Preview** (`Ctrl+0`) removes the
+  860 px limit so the text uses the whole panel width; the choice persists and
+  keeps the relative scroll position, and the switch is disabled in views
+  without a preview.
 - **YAML front matter:** leading `---` … `---`/`...` blocks are rendered as a
   compact, collapsed, HTML-escaped "Front matter" `<details>` block (or hidden
   in Preferences) without touching the source text or file.
@@ -197,9 +203,11 @@ without changing anything visible.
 | Save / Save As | `Ctrl+S` / `Ctrl+Shift+S` |
 | Reload | `Ctrl+R` / Refresh |
 | Explorer / Preview / Source only | `Ctrl+1` / `Ctrl+2` / `Ctrl+3` |
-| Preview + Source / All three panels | `Ctrl+4` / `Ctrl+5` |
+| Preview+Source / All three panels | `Ctrl+4` / `Ctrl+5` |
 | Swap Preview and Source | `Ctrl+6` |
 | Side panel: Files / Contents tab | `Ctrl+7` / `Ctrl+8` |
+| Show/hide Explorer in Preview only and Source only | `Ctrl+9` |
+| Full-Width Preview | `Ctrl+0` |
 
 ## Requirements
 

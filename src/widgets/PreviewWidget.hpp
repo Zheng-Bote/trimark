@@ -74,6 +74,8 @@ public:
     void setFontSize(int pixels);
     /** @brief Shows or hides front matter blocks, applied without re-rendering. */
     void setShowFrontmatter(bool show);
+    /** @brief Lets the text use the full panel width, applied without re-rendering. */
+    void setFullWidth(bool enabled);
 
     /** @brief Shows @p result in the preview body. */
     void setContent(const core::RenderResult& result);
@@ -136,6 +138,7 @@ private:
     // bridge hands the page the current values again (bridge invariant).
     int fontSize_;
     bool showFrontmatter_;
+    bool fullWidth_;
     core::CustomColours customColours_;
     // Published to the page only as validated #rrggbb strings; empty means the
     // theme colours and removes the custom class in preview.js.

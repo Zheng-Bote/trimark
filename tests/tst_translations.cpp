@@ -140,13 +140,15 @@ void TestTranslations::germanFileIsComplete()
 
 // mvp-reader-4-persistence AC-6: every entry of the German View menu has its
 // own accelerator, so pressing it does not cycle between two entries.
+// view-options AC-6: the renamed and new View entries keep unique accelerators.
 void TestTranslations::germanViewMenuAcceleratorsAreUnique()
 {
     const auto entries = readTranslations(filePath(QStringLiteral("trimark_de.ts")));
     QVERIFY(entries.has_value());
 
     const QStringList viewMenuSources{
-        QStringLiteral("&Single Panel"), QStringLiteral("&Two Panel"),
+        QStringLiteral("&Single Panel"), QStringLiteral("&Preview+Source"),
+        QStringLiteral("E&xplorer"), QStringLiteral("Full-&Width Preview"),
         QStringLiteral("T&hree Panel"), QStringLiteral("&Swap Preview and Source"),
         QStringLiteral("&Reset Layout"), QStringLiteral("&Files"),
         QStringLiteral("&Contents")};
@@ -214,6 +216,9 @@ void TestTranslations::germanQmTranslatesUiStrings()
              QStringLiteral("&Datei"));
     QCOMPARE(translate(QStringLiteral("trimark::ui::MainWindow"), QStringLiteral("&Save")),
              QStringLiteral("&Speichern"));
+    QCOMPARE(translate(QStringLiteral("trimark::ui::MainWindow"),
+                       QStringLiteral("&Preview+Source")),
+             QStringLiteral("&Vorschau+Quelltext"));
     QCOMPARE(translate(QStringLiteral("trimark::core::DocumentManager"),
                        QStringLiteral("No document to save.")),
              QStringLiteral("Kein Dokument zum Speichern."));
