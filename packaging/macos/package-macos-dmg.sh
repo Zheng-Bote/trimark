@@ -6,7 +6,8 @@
 #
 # Builds TriMark in Release from the current checkout, makes the app bundle
 # self-contained with Qt's macdeployqt, signs it (ad-hoc by default) and writes
-#   <output>/TriMark-<version>-macos-<arch>.dmg   and   .sha256
+#   <output>/TriMark-<version>-macos-<arch>.dmg, .dmg.sha256 and .spdx.json
+# (software bill of materials, feature macos-sbom)
 # containing TriMark.app, a link to /Applications, LICENSE and the third-party
 # notices. With --sign and a Developer ID identity the nested code is signed
 # with the hardened runtime; with --notarize and a notarytool keychain profile
@@ -31,6 +32,7 @@ qt_prefix=""
 build_dir="build-release-macos"
 output_dir="dist"
 skip_build=0
+write_sbom=1
 sign_identity="-"
 notarize_profile=""
 dry_run=0
@@ -45,7 +47,7 @@ Usage: packaging/macos/package-macos-dmg.sh [options]
 
 Builds a self-contained, signed release disk image of TriMark for macOS
 (ADR 0004). The result is <output>/TriMark-<version>-macos-<arch>.dmg plus a
-.sha256 file.
+.sha256 file and a software bill of materials (.spdx.json, SPDX 2.3).
 
 Options:
   --qt <prefix>          Qt installation used for the build; macdeployqt is
@@ -59,6 +61,8 @@ Options:
                          code with the hardened runtime and a secure timestamp.
   --notarize <profile>   notarytool keychain profile; requires a Developer ID
                          with --sign. Notarizes and staples the DMG.
+  --no-sbom              Write no bill of materials, for a Qt installation
+                         without SPDX documents in <prefix>/sbom.
   --dry-run              Print every step without changing anything (the
                          platform and tool checks still run).
   --help                 Show this help and exit.
@@ -72,7 +76,8 @@ Examples:
       --notarize trimark-notary
 
 Tools: cmake, macdeployqt (from the Qt installation), codesign, hdiutil,
-shasum, otool, file, lipo, find, mktemp, stat, basename, cat and PlistBuddy;
+shasum, otool, file, lipo, find, mktemp, stat, basename, cat, PlistBuddy and
+python3 (for the bill of materials);
 notarization also needs xcrun with notarytool and stapler.
 EOF
 }
@@ -132,6 +137,10 @@ parse_args()
                 [[ $# -ge 2 ]] || fail "--notarize needs a keychain profile"
                 notarize_profile=$2
                 shift 2
+                ;;
+            --no-sbom)
+                write_sbom=0
+                shift
                 ;;
             --dry-run)
                 dry_run=1
@@ -196,6 +205,9 @@ check_tools()
                 mktemp stat basename cat; do
         require_command "${tool}"
     done
+    if (( write_sbom )); then
+        require_command python3
+    fi
 
     if [[ -n ${notarize_profile} ]]; then
         require_command xcrun
@@ -208,6 +220,20 @@ check_tools()
 dmg_name()
 {
     printf 'TriMark-%s-macos-%s.dmg\n' "$1" "$2"
+}
+
+# Name of the bill of materials next to a disk image (macos-sbom AC-1).
+sbom_name()
+{
+    printf '%s.spdx.json\n' "${1%.dmg}"
+}
+
+# Qt's own bills of materials are the source of the Qt entries. Checked before
+# the build, so a missing folder does not show up at the very end.
+check_qt_sbom()
+{
+    compgen -G "${qt_prefix}/sbom/*.spdx.json" >/dev/null \
+        || fail "no SPDX documents in ${qt_prefix}/sbom; use the Qt installer or pass --no-sbom"
 }
 
 # References of one Mach-O file that are neither inside the bundle
@@ -331,6 +357,11 @@ print_plan()
     fi
     printf '\n9. write the checksum next to the disk image\n'
     printf '   shasum -a 256 %q > %q\n' "$(basename "${dmg}")" "$(basename "${dmg}").sha256"
+    if (( write_sbom )); then
+        printf '\n10. write the bill of materials next to the disk image\n'
+        printf '   python3 packaging/sbom/generate_sbom.py --app %q --artifact %q --qt %q --notices resources/licenses/THIRD_PARTY_NOTICES.md --output %q\n' \
+            "${app}" "${dmg}" "${qt_prefix}" "$(sbom_name "${dmg}")"
+    fi
     printf '\nThe DMG contains TriMark.app, a link to /Applications, LICENSE and THIRD_PARTY_NOTICES.md.\n'
 }
 
@@ -344,6 +375,10 @@ main()
     if (( dry_run )); then
         print_plan
         return 0
+    fi
+
+    if (( write_sbom )); then
+        check_qt_sbom
     fi
 
     if (( ! skip_build )); then
@@ -401,6 +436,8 @@ main()
 
     local dmg="${output_dir}/$(dmg_name "${version}" "${arch}")"
     mkdir -p "${output_dir}"
+    # An older file would not belong to the new disk image.
+    rm -f "$(sbom_name "${dmg}")"
 
     echo "==> creating ${dmg}"
     cp -R "${app}" "${dmg_staging}/TriMark.app"
@@ -423,6 +460,15 @@ main()
     echo "==> writing the checksum"
     ( cd "${output_dir}" && shasum -a 256 "$(basename "${dmg}")" \
         > "$(basename "${dmg}").sha256" )
+
+    if (( write_sbom )); then
+        # Last, because it contains the hash of the finished disk image.
+        echo "==> writing the bill of materials"
+        python3 "${project_root}/packaging/sbom/generate_sbom.py" \
+            --app "${app}" --artifact "${dmg}" --qt "${qt_prefix}" \
+            --notices "${project_root}/resources/licenses/THIRD_PARTY_NOTICES.md" \
+            --output "$(sbom_name "${dmg}")"
+    fi
 
     printf '\ncreated %s\n' "${dmg}"
     printf 'size: %s bytes\n' "$(stat -f '%z' "${dmg}")"

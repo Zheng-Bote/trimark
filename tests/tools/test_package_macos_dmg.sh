@@ -101,7 +101,7 @@ test_help()
         return 1
     fi
     for option in --qt --build-dir --output --skip-build --sign --notarize \
-                  --dry-run --help; do
+                  --no-sbom --dry-run --help; do
         if [[ ${output} != *"${option}"* ]]; then
             printf '%s is not described by --help\n' "${option}" >&2
             return 1
@@ -137,6 +137,42 @@ test_dry_run()
     fi
 }
 
+# macos-sbom AC-1: the plan writes the bill of materials next to the disk image;
+# --no-sbom leaves the step out.
+test_sbom_step()
+{
+    local fake_qt output
+    fake_qt=$(make_fake_qt "${work}/qt-sbom")
+    output=$(/bin/bash "${package_script}" --qt "${fake_qt}" --dry-run 2>&1) || return 1
+    if [[ ${output} != *"generate_sbom.py"*".spdx.json"* ]]; then
+        printf 'the plan has no bill of materials:\n%s\n' "${output}" >&2
+        return 1
+    fi
+    output=$(/bin/bash "${package_script}" --qt "${fake_qt}" --no-sbom --dry-run 2>&1) || return 1
+    if [[ ${output} == *generate_sbom.py* ]]; then
+        printf -- '--no-sbom still writes a bill of materials\n' >&2
+        return 1
+    fi
+    [[ $(sbom_name "dist/TriMark-1.2.3-macos-arm64.dmg") == dist/TriMark-1.2.3-macos-arm64.spdx.json ]]
+}
+
+# macos-sbom AC-4: a Qt installation without SPDX documents stops the run before
+# the build and names the folder.
+test_missing_qt_sbom()
+{
+    local fake_qt output
+    fake_qt=$(make_fake_qt "${work}/qt-no-sbom")
+    if output=$(/bin/bash "${package_script}" --qt "${fake_qt}" \
+        --build-dir "${work}/no-sbom/build" --output "${work}/no-sbom/dist" 2>&1); then
+        printf 'the run succeeded without SPDX documents\n' >&2
+        return 1
+    fi
+    if [[ ${output} != *"/qt-no-sbom/sbom"* || -e ${work}/no-sbom ]]; then
+        printf 'unexpected result:\n%s\n' "${output}" >&2
+        return 1
+    fi
+}
+
 # macos-dmg AC-1: an unknown option exits non-zero with a message.
 test_unknown_option()
 {
@@ -161,7 +197,7 @@ test_missing_tool()
     fake_bin="${work}/bin-without-hdiutil"
     mkdir -p "${fake_bin}"
     for tool in uname dirname mktemp find file otool lipo cmake codesign \
-                shasum stat basename cat; do
+                shasum stat basename cat python3; do
         target=$(command -v "${tool}")
         [[ -n ${target} ]] && ln -s "${target}" "${fake_bin}/${tool}"
     done
@@ -294,6 +330,8 @@ test_documentation()
 
 run_test test_help
 run_test test_dry_run
+run_test test_sbom_step
+run_test test_missing_qt_sbom
 run_test test_unknown_option
 run_test test_missing_tool
 run_test test_signing_defaults

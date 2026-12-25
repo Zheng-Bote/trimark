@@ -31,6 +31,8 @@ tests:
     # Shell-Tests der Release-Werkzeuge (macos-dmg); jeder Test nennt sein
     # Kriterium im Kommentar direkt über der Funktion.
     - "tests/**/test_*.sh"
+    # Python-Tests der Release-Werkzeuge (macos-sbom).
+    - "tests/**/test_*.py"
 
 thresholds:
   # Layer des Projekts als Pfad-Globs, z. B.:

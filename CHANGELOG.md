@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Software bill of materials (`macos-sbom`): `packaging/macos/package-macos-dmg.sh`
+  writes `TriMark-<version>-macos-<arch>.spdx.json` (SPDX 2.3) next to the disk
+  image. It lists the bundled Qt libraries, their third-party code, the Chromium
+  components and the entries of `THIRD_PARTY_NOTICES.md`, and fails when a
+  bundled binary is unknown. `--no-sbom` skips it.
+
 ## [0.6.0] - 2026-12-25
 
 ### Added

@@ -148,6 +148,15 @@ if(APPLE)
                        PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
 endif()
 
+# Bill of materials (feature macos-sbom). The test uses a small made-up bundle,
+# so it runs on every platform with Python.
+find_package(Python3 3.9 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME test_generate_sbom
+           COMMAND Python3::Interpreter
+                   "${PROJECT_SOURCE_DIR}/tests/tools/test_generate_sbom.py")
+endif()
+
 # Registrations of "Open with TriMark" (feature open-with): the desktop entry on
 # Linux and macOS, the Info.plist of the built bundle on macOS.
 find_program(TRIMARK_BASH bash)
