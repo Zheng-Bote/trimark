@@ -96,6 +96,11 @@ jobs:
             ctest --test-dir "$BUILD_DIR" --output-on-failure
           fi
 
+      - name: Show failed test functions
+        if: failure()
+        shell: bash
+        run: grep -A 4 -E '^(FAIL!|XPASS|QFATAL)' "$BUILD_DIR"/Testing/Temporary/qt/*.txt || true
+
       - name: Upload test logs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
