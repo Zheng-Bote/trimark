@@ -31,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Preview: a heading activated right after the content changed stays at the top;
   previously the preview could jump back to the old scroll position.
+- A program that empties a file before it writes it no longer causes two
+  conflict dialogs: TriMark reads a changed file 100 ms after the first event.
 
 ## [0.5.1] - 2026-12-25
 

@@ -18,6 +18,8 @@
 #include <QTest>
 #include <QTimer>
 
+#include <chrono>
+
 using trimark::core::Document;
 using trimark::core::DocumentManager;
 using trimark::core::LineEnding;
@@ -73,6 +75,7 @@ private Q_SLOTS:
     void keepMineIsAuthorisedOnlyForObservedHash();
     void ownSaveIsNotReportedAsExternalChange();
     void externalChangeMarksLocalChanges();
+    void emptyingAFileBeforeWritingItIsOneExternalChange();
     void deletionIsReportedAsFileRemoved();
     void readFailureIsNotReportedAsDeletion();
     void openDropsQueuedSaveAndKeepsNewDocument();
@@ -513,6 +516,34 @@ void TestDocumentManager::ownSaveIsNotReportedAsExternalChange()
     QTRY_COMPARE(saved.count(), 1);
     drainEvents(400);
     QCOMPARE(changed.count(), 0);
+}
+
+// mvp-reader-4-persistence AC-2: a program that empties the file before it
+// writes the new content causes one external change, about the final content.
+void TestDocumentManager::emptyingAFileBeforeWritingItIsOneExternalChange()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("note.md"));
+    QVERIFY(trimark::test::writeFile(path, QByteArrayLiteral("original\n")));
+
+    DocumentManager manager;
+    manager.setExternalChangeDelay(std::chrono::seconds(1));
+    openPath(manager, path);
+    manager.setText(QStringLiteral("mine\n"));
+
+    QSignalSpy changed(&manager, &DocumentManager::externalChange);
+    QVERIFY(trimark::test::writeFile(path, QByteArray()));
+    QTest::qWait(200); // the watcher event for the empty file arrives here
+    QVERIFY(trimark::test::writeFile(path, QByteArrayLiteral("external\n")));
+
+    QTRY_COMPARE_WITH_TIMEOUT(changed.count(), 1, 10000);
+    QCOMPARE(manager.observedExternalHash(),
+             QCryptographicHash::hash(QByteArrayLiteral("external\n"),
+                                      QCryptographicHash::Sha256));
+    // No second report follows.
+    QVERIFY(!changed.wait(1500));
+    QCOMPARE(changed.count(), 1);
 }
 
 // mvp-reader-4-persistence AC-2: an external change reports whether the document
