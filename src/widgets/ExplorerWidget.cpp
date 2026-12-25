@@ -5,6 +5,7 @@
  */
 #include "widgets/ExplorerWidget.hpp"
 
+#include "core/FileIdentity.hpp"
 #include "widgets/MarkdownFileFilterProxy.hpp"
 
 #include <QAbstractItemModel>
@@ -258,7 +259,7 @@ void ExplorerWidget::activateIndex(const QModelIndex& proxyIndex)
         return;
     }
     const QString path = model_->filePath(sourceIndex);
-    if (path.isEmpty() || path == activePath_) {
+    if (path.isEmpty() || path == activePath_ || core::sameEntry(path, activePath_)) {
         return;
     }
     activePath_ = path;

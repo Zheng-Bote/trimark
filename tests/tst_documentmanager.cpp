@@ -79,6 +79,8 @@ private Q_SLOTS:
     void saveIsIgnoredWhileALoadIsPending();
     void saveAsLeavesTheTargetUnread();
     void saveAsToTheSameFileKeepsThePreSaveCheck();
+    void saveAsToTheOtherSpellingKeepsThePreSaveCheck();
+    void saveAsToCaseDifferentFileWritesTheTarget();
     void openStoresTheAbsoluteCleanedPath();
     void savesFiveMegabytesOffTheGuiThread();
     void failedSaveDropsAQueuedPlainSave();
@@ -723,6 +725,60 @@ void TestDocumentManager::saveAsToTheSameFileKeepsThePreSaveCheck()
     manager.saveAs(path);
     QTRY_COMPARE(failed.count(), 1);
     QCOMPARE(readBytes(path), QByteArray("external\n"));
+}
+
+// windows-path-case AC-1: Save As to the open document in another spelling still checks for external changes.
+void TestDocumentManager::saveAsToTheOtherSpellingKeepsThePreSaveCheck()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("note.md"));
+    const QString otherCase = dir.filePath(QStringLiteral("NOTE.md"));
+    QVERIFY(trimark::test::writeFile(path, QByteArrayLiteral("original\n")));
+    if (!QFileInfo::exists(otherCase)) {
+        QSKIP("the temporary folder is on a case-sensitive volume");
+    }
+
+    DocumentManager manager;
+    openPath(manager, path);
+    QVERIFY(trimark::test::writeFile(path, QByteArrayLiteral("external\n")));
+    manager.setText(QStringLiteral("mine\n"));
+
+    QSignalSpy conflict(&manager, &DocumentManager::saveConflict);
+    QSignalSpy saved(&manager, &DocumentManager::saved);
+    manager.saveAs(otherCase);
+    QTRY_COMPARE(conflict.count(), 1);
+    QCOMPARE(saved.count(), 0);
+    QCOMPARE(readBytes(path), QByteArrayLiteral("external\n"));
+    QCOMPARE(readBytes(otherCase), QByteArrayLiteral("external\n"));
+}
+
+// windows-path-case AC-2: Save As from a.md to A.md on a case-sensitive volume writes the target and leaves the source unchanged.
+void TestDocumentManager::saveAsToCaseDifferentFileWritesTheTarget()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString probe = dir.filePath(QStringLiteral("note.md"));
+    QVERIFY(trimark::test::writeFile(probe, QByteArrayLiteral("# Note\n")));
+    if (QFileInfo::exists(dir.filePath(QStringLiteral("NOTE.md")))) {
+        QSKIP("the temporary folder is on a case-insensitive volume");
+    }
+    const QString source = dir.filePath(QStringLiteral("a.md"));
+    const QString target = dir.filePath(QStringLiteral("A.md"));
+    QVERIFY(trimark::test::writeFile(source, QByteArrayLiteral("source\n")));
+    QVERIFY(trimark::test::writeFile(target, QByteArrayLiteral("target\n")));
+
+    DocumentManager manager;
+    openPath(manager, source);
+    manager.setText(QStringLiteral("changed\n"));
+
+    QSignalSpy conflict(&manager, &DocumentManager::saveConflict);
+    QSignalSpy saved(&manager, &DocumentManager::saved);
+    manager.saveAs(target);
+    QTRY_COMPARE(saved.count(), 1);
+    QCOMPARE(conflict.count(), 0);
+    QCOMPARE(readBytes(target), QByteArrayLiteral("changed\n"));
+    QCOMPARE(readBytes(source), QByteArrayLiteral("source\n"));
 }
 
 // mvp-reader-4-persistence AC-2: open() stores the absolute, cleaned path so

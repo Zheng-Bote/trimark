@@ -49,6 +49,7 @@ private Q_SLOTS:
     void contextMenuOffersTrashForFilesOnly();
     void contextMenuTrashEmitsTheFileWithoutActivating();
     void clearActivePathDeselectsWithoutActivating();
+    void activatingActivePathInAnotherSpellingEmitsNoSignal();
 
 private:
     [[nodiscard]] QModelIndex indexOfFile(const QString& fileName) const;
@@ -404,6 +405,44 @@ void TestExplorerWidget::clearActivePathDeselectsWithoutActivating()
     explorer_->clearActivePath();
     QVERIFY(explorer_->selectedPath().isEmpty());
     QCOMPARE(activated.count(), 0);
+}
+
+// windows-path-case AC-4: activating the row whose active path differs only in spelling emits nothing; another file still activates.
+void TestExplorerWidget::activatingActivePathInAnotherSpellingEmitsNoSignal()
+{
+    const QString note = dir_->path() + QStringLiteral("/note.md");
+    QVERIFY(trimark::test::writeFile(note, QByteArrayLiteral("# Note\n")));
+    const QString otherCase = dir_->path() + QStringLiteral("/NOTE.md");
+    if (!QFileInfo::exists(otherCase)) {
+        QSKIP("the temporary folder is on a case-sensitive volume");
+    }
+    explorer_->openFolder(dir_->path());
+    QTRY_VERIFY_WITH_TIMEOUT(indexOfFile(QStringLiteral("note.md")).isValid(), 20000);
+    explorer_->show();
+    QVERIFY(QTest::qWaitForWindowExposed(explorer_.get()));
+    explorer_->view()->setFocus();
+    QTRY_VERIFY(explorer_->view()->hasFocus());
+
+    explorer_->setActivePath(otherCase);
+    QSignalSpy activated(explorer_.get(), &ExplorerWidget::fileActivated);
+
+    const QModelIndex activeRow = indexOfFile(QStringLiteral("note.md"));
+    QVERIFY(activeRow.isValid());
+    const QRect activeRect = explorer_->view()->visualRect(activeRow);
+    QVERIFY(activeRect.isValid());
+    QTest::mouseClick(explorer_->view()->viewport(), Qt::LeftButton, Qt::NoModifier,
+                      activeRect.center());
+    QCOMPARE(activated.count(), 0);
+
+    const QModelIndex otherRow = indexOfFile(QStringLiteral("b.md"));
+    QVERIFY(otherRow.isValid());
+    const QRect otherRect = explorer_->view()->visualRect(otherRow);
+    QVERIFY(otherRect.isValid());
+    QTest::mouseClick(explorer_->view()->viewport(), Qt::LeftButton, Qt::NoModifier,
+                      otherRect.center());
+    QCOMPARE(activated.count(), 1);
+    QCOMPARE(QFileInfo(activated.at(0).at(0).toString()).canonicalFilePath(),
+             QFileInfo(dir_->path() + QStringLiteral("/b.md")).canonicalFilePath());
 }
 
 QTEST_MAIN(TestExplorerWidget)
