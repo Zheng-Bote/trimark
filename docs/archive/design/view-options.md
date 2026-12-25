@@ -1,6 +1,6 @@
 ---
 feature: view-options
-status: active
+status: archived
 archive-after:
 touches:
   - src/core/LayoutState.hpp
@@ -22,6 +22,7 @@ touches:
   - docs/arc42.md
   - README.md
   - CHANGELOG.md
+release: 0.6.0
 ---
 
 # Tech Spec — Explorer switch and full-width preview (`view-options`)

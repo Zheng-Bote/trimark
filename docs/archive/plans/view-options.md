@@ -1,7 +1,8 @@
 ---
 feature: view-options
-status: active
+status: archived
 archive-after:
+release: 0.6.0
 ---
 
 # Plan — Explorer switch and full-width preview (`view-options`)
