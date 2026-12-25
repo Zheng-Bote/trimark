@@ -140,7 +140,7 @@ struct IconEntry {
     const char* name;
 };
 
-constexpr std::array<IconEntry, 10> kIcons{{
+constexpr std::array<IconEntry, 12> kIcons{{
     {IconId::NewFile, "new-file"},
     {IconId::OpenFolder, "open-folder"},
     {IconId::ExplorerOnly, "panel-explorer"},
@@ -149,6 +149,8 @@ constexpr std::array<IconEntry, 10> kIcons{{
     {IconId::TwoPanel, "layout-two"},
     {IconId::ThreePanel, "layout-three"},
     {IconId::Swap, "swap"},
+    {IconId::ToggleExplorer, "toggle-explorer"},
+    {IconId::FullWidth, "full-width"},
     {IconId::Reload, "reload"},
     {IconId::Settings, "settings"},
 }};

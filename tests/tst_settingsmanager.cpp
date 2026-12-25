@@ -32,11 +32,15 @@ private Q_SLOTS:
     void readsDocumentedDefaults();
     void roundTripsWindowAndSessionValues();
     void roundTripsLayoutAndTheme();
+    void roundTripsExplorerChoicesPerView();
+    void missingOrInvalidExplorerChoicesAreFalse();
     void invalidValuesFallBackToDefaults();
     void invalidLayoutSizesFallBackToTheWholeDefaultLayout();
     void settingsVersionIsWrittenForInjectedSettings();
     void settersClampToRanges();
     void roundTripsPreviewTypographyAndFrontmatter();
+    void roundTripsPreviewFullWidth();
+    void missingOrInvalidPreviewFullWidthIsFalse();
     void invalidPreviewValuesFallBackToDefaults();
     void roundTripsEditorFontSize();
     void invalidEditorFontSizeFallsBackToThePlatformDefault();
@@ -139,6 +143,54 @@ void TestSettingsManager::roundTripsLayoutAndTheme()
     QCOMPARE(restored.sizes.at(PanelId::Preview), 540);
     QCOMPARE(restored.sizes.at(PanelId::Source), 280);
     QCOMPARE(manager_->themePreference(), ThemePreference::Dark);
+}
+
+// view-options AC-3: the Explorer choices of Preview only and Source only
+// round-trip under layout/explorerWithPreview and layout/explorerWithSource.
+void TestSettingsManager::roundTripsExplorerChoicesPerView()
+{
+    LayoutState layout = trimark::core::defaultLayout();
+    layout.explorerWithPreview = true;
+    layout.explorerWithSource = false;
+    manager_->setLayout(layout);
+    manager_->sync();
+
+    QCOMPARE(settings_->value(QStringLiteral("layout/explorerWithPreview")).toBool(), true);
+    QCOMPARE(settings_->value(QStringLiteral("layout/explorerWithSource")).toBool(), false);
+
+    QSettings reread(settings_->fileName(), QSettings::IniFormat);
+    SettingsManager other(reread);
+    const LayoutState restored = other.layout();
+    QCOMPARE(restored.explorerWithPreview, true);
+    QCOMPARE(restored.explorerWithSource, false);
+
+    layout.explorerWithPreview = false;
+    layout.explorerWithSource = true;
+    manager_->setLayout(layout);
+    manager_->sync();
+
+    QSettings rereadAgain(settings_->fileName(), QSettings::IniFormat);
+    SettingsManager third(rereadAgain);
+    const LayoutState restoredAgain = third.layout();
+    QCOMPARE(restoredAgain.explorerWithPreview, false);
+    QCOMPARE(restoredAgain.explorerWithSource, true);
+}
+
+// view-options AC-3: missing or invalid Explorer choices count as without
+// Explorer.
+void TestSettingsManager::missingOrInvalidExplorerChoicesAreFalse()
+{
+    const LayoutState defaults = manager_->layout();
+    QCOMPARE(defaults.explorerWithPreview, false);
+    QCOMPARE(defaults.explorerWithSource, false);
+
+    settings_->setValue(QStringLiteral("layout/explorerWithPreview"), QStringLiteral("banana"));
+    settings_->setValue(QStringLiteral("layout/explorerWithSource"), QStringLiteral("banana"));
+    settings_->sync();
+
+    const LayoutState invalid = manager_->layout();
+    QCOMPARE(invalid.explorerWithPreview, false);
+    QCOMPARE(invalid.explorerWithSource, false);
 }
 
 // mvp-reader-3-layout AC-3: an unknown mode, a broken order and out-of-range
@@ -259,6 +311,35 @@ void TestSettingsManager::roundTripsPreviewTypographyAndFrontmatter()
 
     // Only new keys: the settings version stays 1.
     QCOMPARE(settings_->value(QStringLiteral("settings/version")).toInt(), 1);
+}
+
+// view-options AC-5: the full-width preview choice round-trips under
+// preview/fullWidth and is restored by a new manager on the same file.
+void TestSettingsManager::roundTripsPreviewFullWidth()
+{
+    QCOMPARE(manager_->previewFullWidth(), false);
+
+    manager_->setPreviewFullWidth(true);
+    manager_->sync();
+    QCOMPARE(settings_->value(QStringLiteral("preview/fullWidth")).toBool(), true);
+
+    QSettings reread(settings_->fileName(), QSettings::IniFormat);
+    SettingsManager other(reread);
+    QCOMPARE(other.previewFullWidth(), true);
+
+    manager_->setPreviewFullWidth(false);
+    manager_->sync();
+    QCOMPARE(manager_->previewFullWidth(), false);
+}
+
+// view-options AC-5: a missing or invalid stored full-width value means off.
+void TestSettingsManager::missingOrInvalidPreviewFullWidthIsFalse()
+{
+    QCOMPARE(manager_->previewFullWidth(), false);
+
+    settings_->setValue(QStringLiteral("preview/fullWidth"), QStringLiteral("banana"));
+    settings_->sync();
+    QCOMPARE(manager_->previewFullWidth(), false);
 }
 
 // preview-polish AC-5: an out-of-range font size and an unknown front matter

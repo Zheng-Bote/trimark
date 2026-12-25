@@ -22,6 +22,8 @@ enum class IconId {
     TwoPanel,
     ThreePanel,
     Swap,
+    ToggleExplorer,
+    FullWidth,
     Reload,
     Settings,
 };

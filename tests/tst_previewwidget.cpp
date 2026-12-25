@@ -288,6 +288,9 @@ private Q_SLOTS:
     void frontmatterToggleKeepsTheScrollPosition();
     void unchangedFrontmatterLeavesTheScrollPositionAlone();
     void centresTheColumnWithTheConfiguredFontSize();
+    void fullWidthUsesTheWholePanelAndRestoresTheColumn();
+    void fullWidthToggleKeepsTheScrollPosition();
+    void recreatedBridgeKeepsTheFullWidthState();
     void fontSizeChangesKeepTheScrollPositionWithoutRendering();
     void pageBackgroundFollowsTheTheme();
     void customPreviewColoursApplyWithoutRendering();
@@ -1022,6 +1025,113 @@ void TestPreviewWidget::centresTheColumnWithTheConfiguredFontSize()
     QTRY_VERIFY(contentLeft() > 0.0);
 }
 
+// view-options AC-5: with a panel wider than 860 px the content stays in the
+// 860 px column until setFullWidth(true) uses the whole client width, and
+// switching it off restores the column.
+void TestPreviewWidget::fullWidthUsesTheWholePanelAndRestoresTheColumn()
+{
+    widget_->setAssetProviders({std::make_shared<trimark::extensions::GithubThemeAssets>()});
+    widget_->applyTheme(Theme::Light);
+    widget_->setContent(renderResult(QStringLiteral("<h1>Title</h1><p>text</p>")));
+    widget_->resize(1400, 700);
+    widget_->show();
+
+    const QString headingRuleScript =
+        styleScript(QStringLiteral("#content h1"), QStringLiteral("border-bottom-style"));
+    QTRY_COMPARE_WITH_TIMEOUT(evalJs(widget_->page(), headingRuleScript).toString(),
+                              QStringLiteral("solid"), kShellTimeout);
+
+    const QString contentWidthScript =
+        QStringLiteral("document.getElementById('content').getBoundingClientRect().width");
+    const QString clientWidthScript =
+        QStringLiteral("document.documentElement.clientWidth");
+    const auto contentWidth = [this, &contentWidthScript] {
+        return evalJs(widget_->page(), contentWidthScript).toDouble();
+    };
+    const auto clientWidth = [this, &clientWidthScript] {
+        return evalJs(widget_->page(), clientWidthScript).toInt();
+    };
+
+    QTRY_VERIFY_WITH_TIMEOUT(clientWidth() > 860, kShellTimeout);
+    QTRY_VERIFY_WITH_TIMEOUT(contentWidth() <= 860.0 + 0.5, 10000);
+    QVERIFY(contentWidth() > 0.0);
+
+    widget_->setFullWidth(true);
+    QTRY_VERIFY_WITH_TIMEOUT(std::abs(contentWidth() - clientWidth()) <= 1.0, 10000);
+
+    widget_->setFullWidth(false);
+    QTRY_VERIFY_WITH_TIMEOUT(contentWidth() <= 860.0 + 0.5, 10000);
+}
+
+// view-options AC-5: switching the full-width preview reaches the open page
+// without a new contentChanged and keeps the relative scroll position.
+void TestPreviewWidget::fullWidthToggleKeepsTheScrollPosition()
+{
+    widget_->setContent(renderResult(longHtml(QStringLiteral("first"), 300)));
+    widget_->resize(1400, 700);
+    widget_->show();
+    QTRY_COMPARE(evalJs(widget_->page(), markerScript()).toString(), QStringLiteral("first"));
+
+    static_cast<void>(evalJs(
+        widget_->page(),
+        QStringLiteral("window.__settled=0;requestAnimationFrame(function(){"
+                       "requestAnimationFrame(function(){window.__settled=1;});});0")));
+    QTRY_COMPARE(evalJs(widget_->page(), QStringLiteral("String(window.__settled)")).toString(),
+                 QStringLiteral("1"));
+
+    QVERIFY(waitForAnimationFrame(widget_->page()));
+    QTRY_VERIFY(evalJs(widget_->page(),
+                       QStringLiteral("window.scrollTo(0, 600); String(window.scrollY)"))
+                    .toInt() > 0);
+    const double before = evalJs(widget_->page(), scrollRatioScript()).toDouble();
+    QVERIFY(before > 0.0);
+
+    QSignalSpy contentSpy(widget_->bridge(), &PreviewBridge::contentChanged);
+    QSignalSpy fullWidthSpy(widget_->bridge(), &PreviewBridge::fullWidthChanged);
+
+    widget_->setFullWidth(true);
+    const QString fullWidthClassScript =
+        QStringLiteral("document.getElementById('content')"
+                       ".classList.contains('trimark-full-width')");
+    QTRY_VERIFY(evalJs(widget_->page(), fullWidthClassScript).toBool());
+    QCOMPARE(contentSpy.count(), 0);
+    QCOMPARE(fullWidthSpy.count(), 1);
+    QCOMPARE(widget_->bridge()->property("fullWidth").toBool(), true);
+
+    const auto keepsRatio = [this, before]() {
+        const double after = evalJs(widget_->page(), scrollRatioScript()).toDouble();
+        return std::abs(after - before) <= 0.02;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(keepsRatio(), 10000);
+}
+
+// view-options AC-5: a re-created bridge publishes the full-width choice and
+// the page keeps the wide layout for the next document.
+void TestPreviewWidget::recreatedBridgeKeepsTheFullWidthState()
+{
+    widget_->resize(1400, 700);
+    widget_->show();
+    widget_->setFullWidth(true);
+    widget_->setContent(renderResult(QStringLiteral("<p id=\"marker\">first</p>")));
+
+    const QString fullWidthClassScript =
+        QStringLiteral("document.getElementById('content')"
+                       ".classList.contains('trimark-full-width')");
+    QTRY_VERIFY_WITH_TIMEOUT(evalJs(widget_->page(), fullWidthClassScript).toBool(),
+                             kShellTimeout);
+
+    QPointer<PreviewBridge> original = widget_->bridge();
+    QVERIFY(!original.isNull());
+    original->deleteLater();
+    QTRY_VERIFY(original.isNull() && widget_->bridge() != nullptr);
+
+    QCOMPARE(widget_->bridge()->property("fullWidth").toBool(), true);
+
+    widget_->setContent(renderResult(QStringLiteral("<p id=\"marker\">second</p>")));
+    QTRY_COMPARE(evalJs(widget_->page(), markerScript()).toString(), QStringLiteral("second"));
+    QVERIFY(evalJs(widget_->page(), fullWidthClassScript).toBool());
+}
+
 // preview-polish AC-5: a font size change reaches the open page without a new
 // contentChanged and keeps the relative scroll position.
 void TestPreviewWidget::fontSizeChangesKeepTheScrollPositionWithoutRendering()
@@ -1520,8 +1630,8 @@ void TestPreviewWidget::cspStaysIdenticalAndTheNewBridgePropertiesAreReadOnly()
                        "base-uri 'none'; form-action 'none'\"")));
 
     const QMetaObject* meta = widget_->bridge()->metaObject();
-    for (const char* name :
-         {"html", "styles", "scripts", "fontSize", "showFrontmatter", "scrollTarget", "colours"}) {
+    for (const char* name : {"html", "styles", "scripts", "fontSize", "showFrontmatter",
+                             "fullWidth", "scrollTarget", "colours"}) {
         const int index = meta->indexOfProperty(name);
         QVERIFY2(index >= 0, name);
         const QMetaProperty property = meta->property(index);
@@ -1547,6 +1657,13 @@ void TestPreviewWidget::cspStaysIdenticalAndTheNewBridgePropertiesAreReadOnly()
     QCOMPARE(colours.typeName(), QByteArrayLiteral("QVariantMap"));
     QCOMPARE(colours.notifySignal().name(), QByteArrayLiteral("coloursChanged"));
 
+    QVERIFY(meta->indexOfProperty("fullWidth") >= 0);
+    const QMetaProperty fullWidth = meta->property(meta->indexOfProperty("fullWidth"));
+    QCOMPARE(fullWidth.typeName(), QByteArrayLiteral("bool"));
+    QVERIFY(fullWidth.isReadable());
+    QVERIFY(!fullWidth.isWritable());
+    QCOMPARE(fullWidth.notifySignal().name(), QByteArrayLiteral("fullWidthChanged"));
+
     QStringList signals;
     for (int index = meta->methodOffset(); index < meta->methodCount(); ++index) {
         const QMetaMethod method = meta->method(index);
@@ -1559,9 +1676,9 @@ void TestPreviewWidget::cspStaysIdenticalAndTheNewBridgePropertiesAreReadOnly()
     }
     signals.sort();
     QStringList expected{QStringLiteral("coloursChanged"), QStringLiteral("contentChanged"),
-                         QStringLiteral("fontSizeChanged"), QStringLiteral("scrollTargetChanged"),
-                         QStringLiteral("scriptsChanged"), QStringLiteral("showFrontmatterChanged"),
-                         QStringLiteral("stylesChanged")};
+                         QStringLiteral("fontSizeChanged"), QStringLiteral("fullWidthChanged"),
+                         QStringLiteral("scrollTargetChanged"), QStringLiteral("scriptsChanged"),
+                         QStringLiteral("showFrontmatterChanged"), QStringLiteral("stylesChanged")};
     expected.sort();
     QCOMPARE(signals, expected);
 

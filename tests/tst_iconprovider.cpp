@@ -27,10 +27,10 @@ using trimark::ui::IconProvider;
 
 namespace {
 
-constexpr std::array<IconId, 10> kAllIcons{
+constexpr std::array<IconId, 12> kAllIcons{
     IconId::NewFile,     IconId::OpenFolder,  IconId::ExplorerOnly, IconId::PreviewOnly,
     IconId::SourceOnly,  IconId::TwoPanel,    IconId::ThreePanel,   IconId::Swap,
-    IconId::Reload,      IconId::Settings,
+    IconId::ToggleExplorer, IconId::FullWidth, IconId::Reload,     IconId::Settings,
 };
 
 /** @brief Committed PNG sizes of the application icon (feature app-icon). */
@@ -144,6 +144,7 @@ void TestIconProvider::cleanup()
 }
 
 // mvp-reader-3-layout AC-5: every toolbar and menu icon is bundled and renders.
+// view-options AC-6: the Explorer and full-width switches have bundled icons.
 void TestIconProvider::providesEveryIcon()
 {
     for (const IconId id : kAllIcons) {

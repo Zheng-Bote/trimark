@@ -30,6 +30,7 @@ class PreviewBridge final : public QObject {
     Q_PROPERTY(QStringList scripts READ scripts NOTIFY scriptsChanged)
     Q_PROPERTY(int fontSize READ fontSize NOTIFY fontSizeChanged)
     Q_PROPERTY(bool showFrontmatter READ showFrontmatter NOTIFY showFrontmatterChanged)
+    Q_PROPERTY(bool fullWidth READ fullWidth NOTIFY fullWidthChanged)
     Q_PROPERTY(QVariantMap scrollTarget READ scrollTarget NOTIFY scrollTargetChanged)
     Q_PROPERTY(QVariantMap colours READ colours NOTIFY coloursChanged)
 
@@ -42,6 +43,7 @@ public:
     [[nodiscard]] QStringList scripts() const;
     [[nodiscard]] int fontSize() const;
     [[nodiscard]] bool showFrontmatter() const;
+    [[nodiscard]] bool fullWidth() const;
     /** @brief Current scroll target as { "seq": int, "anchor": QString }. */
     [[nodiscard]] QVariantMap scrollTarget() const;
     /** @brief Custom colour map; empty means the theme colours. */
@@ -57,6 +59,8 @@ public:
     void setFontSize(int pixels);
     /** @brief Sets the front matter visibility and emits showFrontmatterChanged if it changed. */
     void setShowFrontmatter(bool show);
+    /** @brief Sets the full-width display and emits fullWidthChanged if it changed. */
+    void setFullWidth(bool enabled);
     /** @brief Replaces the custom colour map and emits coloursChanged if it changed. */
     void setColours(const QVariantMap& colours);
 
@@ -75,6 +79,7 @@ Q_SIGNALS:
     void scriptsChanged(const QStringList& scriptUrls);
     void fontSizeChanged(int pixels);
     void showFrontmatterChanged(bool show);
+    void fullWidthChanged(bool enabled);
     /** @brief The read-only scrollTarget property changed. */
     void scrollTargetChanged(const QVariantMap& target);
     /** @brief The read-only colours property changed. */
@@ -86,6 +91,7 @@ private:
     QStringList scriptUrls_;
     int fontSize_{15};
     bool showFrontmatter_{true};
+    bool fullWidth_{false};
     QVariantMap scrollTarget_;
     QVariantMap colours_;
 };

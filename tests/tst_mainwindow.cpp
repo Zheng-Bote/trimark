@@ -42,6 +42,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFileOpenEvent>
+#include <QHash>
 #include <QIcon>
 #include <QImage>
 #include <QLabel>
@@ -67,6 +68,7 @@
 #include <QTextCursor>
 #include <QTimer>
 #include <QToolBar>
+#include <QToolButton>
 #include <QTreeView>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
@@ -146,6 +148,13 @@ private Q_SLOTS:
     void failedLoadRetriesOnSameFile();
 
     void switchesLayoutModesViaActions();
+    void explorerChoiceIsRememberedPerSingleView();
+    void explorerSwitchDrivesSplitModesAndToolbar();
+    void resetLayoutClearsExplorerChoices();
+    void unsavedTextSurvivesExplorerSwitch();
+    void fullWidthPreviewActionPersists();
+    void fullWidthPreviewEnabledOnlyWherePreviewIsVisible();
+    void viewOptionActionsFollowTheSpecification();
     void swapAndResetRearrangeExistingPanels();
     void menusAndShortcutsFollowTheSpecification();
     void aboutDialogShowsVersionsAndNotices();
@@ -572,6 +581,336 @@ void TestMainWindow::switchesLayoutModesViaActions()
     QVERIFY(window->explorer()->isVisible());
     QCOMPARE(window->layoutState().mode, LayoutMode::All);
     QCOMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+}
+
+// view-options AC-1: Preview only and Source only each remember their own
+// Explorer choice while switching views, and the switch shows the right state.
+void TestMainWindow::explorerChoiceIsRememberedPerSingleView()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    auto* previewOnly = window->findChild<QAction*>(QStringLiteral("actionPreviewOnly"));
+    auto* sourceOnly = window->findChild<QAction*>(QStringLiteral("actionSourceOnly"));
+    auto* toggleExplorer = window->findChild<QAction*>(QStringLiteral("actionToggleExplorer"));
+    QVERIFY(previewOnly != nullptr);
+    QVERIFY(sourceOnly != nullptr);
+    QVERIFY(toggleExplorer != nullptr);
+
+    // Both single views start without the Explorer.
+    previewOnly->trigger();
+    QCOMPARE(window->layoutState().mode, LayoutMode::PreviewOnly);
+    QVERIFY(!window->explorer()->isVisible());
+    QVERIFY(!toggleExplorer->isChecked());
+    sourceOnly->trigger();
+    QCOMPARE(window->layoutState().mode, LayoutMode::SourceOnly);
+    QVERIFY(!window->explorer()->isVisible());
+    QVERIFY(!toggleExplorer->isChecked());
+    QVERIFY(!window->layoutState().explorerWithPreview);
+    QVERIFY(!window->layoutState().explorerWithSource);
+
+    previewOnly->trigger();
+    toggleExplorer->trigger();
+    QCOMPARE(window->layoutState().mode, LayoutMode::PreviewOnly);
+    QVERIFY(window->explorer()->isVisible());
+    QVERIFY(toggleExplorer->isChecked());
+    QVERIFY(window->layoutState().explorerWithPreview);
+    QVERIFY(!window->layoutState().explorerWithSource);
+
+    sourceOnly->trigger();
+    QCOMPARE(window->layoutState().mode, LayoutMode::SourceOnly);
+    QVERIFY(!window->explorer()->isVisible());
+    QVERIFY(!toggleExplorer->isChecked());
+
+    toggleExplorer->trigger();
+    QCOMPARE(window->layoutState().mode, LayoutMode::SourceOnly);
+    QVERIFY(window->explorer()->isVisible());
+    QVERIFY(toggleExplorer->isChecked());
+    QVERIFY(window->layoutState().explorerWithPreview);
+    QVERIFY(window->layoutState().explorerWithSource);
+
+    previewOnly->trigger();
+    QCOMPARE(window->layoutState().mode, LayoutMode::PreviewOnly);
+    QVERIFY(window->explorer()->isVisible());
+    QVERIFY(toggleExplorer->isChecked());
+
+    toggleExplorer->trigger();
+    QVERIFY(!window->explorer()->isVisible());
+    QVERIFY(!toggleExplorer->isChecked());
+    QVERIFY(!window->layoutState().explorerWithPreview);
+    QVERIFY(window->layoutState().explorerWithSource);
+
+    sourceOnly->trigger();
+    QVERIFY(window->explorer()->isVisible());
+    QVERIFY(toggleExplorer->isChecked());
+
+    previewOnly->trigger();
+    QVERIFY(!window->explorer()->isVisible());
+    QVERIFY(!toggleExplorer->isChecked());
+}
+
+// view-options AC-2: switching the Explorer in Preview+Source goes to Three
+// Panel and back, updates both the mode actions and their toolbar buttons,
+// and the switch is checked and disabled in Explorer only.
+void TestMainWindow::explorerSwitchDrivesSplitModesAndToolbar()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    auto* twoPanel = window->findChild<QAction*>(QStringLiteral("actionTwoPanel"));
+    auto* threePanel = window->findChild<QAction*>(QStringLiteral("actionThreePanel"));
+    auto* explorerOnly = window->findChild<QAction*>(QStringLiteral("actionExplorerOnly"));
+    auto* toggleExplorer = window->findChild<QAction*>(QStringLiteral("actionToggleExplorer"));
+    auto* toolBar = window->findChild<QToolBar*>(QStringLiteral("mainToolBar"));
+    QVERIFY(twoPanel != nullptr);
+    QVERIFY(threePanel != nullptr);
+    QVERIFY(explorerOnly != nullptr);
+    QVERIFY(toggleExplorer != nullptr);
+    QVERIFY(toolBar != nullptr);
+
+    auto* twoPanelButton = qobject_cast<QToolButton*>(toolBar->widgetForAction(twoPanel));
+    auto* threePanelButton = qobject_cast<QToolButton*>(toolBar->widgetForAction(threePanel));
+    auto* explorerButton = qobject_cast<QToolButton*>(toolBar->widgetForAction(toggleExplorer));
+    QVERIFY(twoPanelButton != nullptr);
+    QVERIFY(threePanelButton != nullptr);
+    QVERIFY(explorerButton != nullptr);
+
+    twoPanel->trigger();
+    QCOMPARE(window->layoutState().mode, LayoutMode::PreviewSource);
+    QVERIFY(!window->explorer()->isVisible());
+    QVERIFY(!toggleExplorer->isChecked());
+    QVERIFY(toggleExplorer->isEnabled());
+    QVERIFY(twoPanel->isChecked());
+    QVERIFY(!threePanel->isChecked());
+    QVERIFY(twoPanelButton->isChecked());
+    QVERIFY(!threePanelButton->isChecked());
+    QVERIFY(!explorerButton->isChecked());
+
+    toggleExplorer->trigger();
+    QCOMPARE(window->layoutState().mode, LayoutMode::All);
+    QVERIFY(window->explorer()->isVisible());
+    QVERIFY(toggleExplorer->isChecked());
+    QVERIFY(!twoPanel->isChecked());
+    QVERIFY(threePanel->isChecked());
+    QVERIFY(!twoPanelButton->isChecked());
+    QVERIFY(threePanelButton->isChecked());
+    QVERIFY(explorerButton->isChecked());
+
+    toggleExplorer->trigger();
+    QCOMPARE(window->layoutState().mode, LayoutMode::PreviewSource);
+    QVERIFY(!window->explorer()->isVisible());
+    QVERIFY(!toggleExplorer->isChecked());
+    QVERIFY(twoPanel->isChecked());
+    QVERIFY(!threePanel->isChecked());
+    QVERIFY(twoPanelButton->isChecked());
+    QVERIFY(!threePanelButton->isChecked());
+    QVERIFY(!explorerButton->isChecked());
+
+    explorerOnly->trigger();
+    QCOMPARE(window->layoutState().mode, LayoutMode::ExplorerOnly);
+    QVERIFY(window->explorer()->isVisible());
+    QVERIFY(toggleExplorer->isChecked());
+    QVERIFY(!toggleExplorer->isEnabled());
+    QVERIFY(explorerButton->isChecked());
+}
+
+// view-options AC-3: Reset Layout clears both per-view Explorer choices and
+// returns to the default three-panel layout.
+void TestMainWindow::resetLayoutClearsExplorerChoices()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    auto* previewOnly = window->findChild<QAction*>(QStringLiteral("actionPreviewOnly"));
+    auto* sourceOnly = window->findChild<QAction*>(QStringLiteral("actionSourceOnly"));
+    auto* toggleExplorer = window->findChild<QAction*>(QStringLiteral("actionToggleExplorer"));
+    auto* resetLayout = window->findChild<QAction*>(QStringLiteral("actionResetLayout"));
+    QVERIFY(previewOnly != nullptr);
+    QVERIFY(sourceOnly != nullptr);
+    QVERIFY(toggleExplorer != nullptr);
+    QVERIFY(resetLayout != nullptr);
+
+    previewOnly->trigger();
+    toggleExplorer->trigger();
+    sourceOnly->trigger();
+    toggleExplorer->trigger();
+    QVERIFY(window->layoutState().explorerWithPreview);
+    QVERIFY(window->layoutState().explorerWithSource);
+
+    resetLayout->trigger();
+    QCOMPARE(window->layoutState().mode, LayoutMode::All);
+    QVERIFY(!window->layoutState().explorerWithPreview);
+    QVERIFY(!window->layoutState().explorerWithSource);
+    QVERIFY(window->explorer()->isVisible());
+    QVERIFY(toggleExplorer->isChecked());
+    QVERIFY(toggleExplorer->isEnabled());
+}
+
+// view-options AC-4: showing and hiding the Explorer keeps unsaved text in the
+// editor and leaves the document dirty.
+void TestMainWindow::unsavedTextSurvivesExplorerSwitch()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    window->openFolder(dir_->path());
+    window->openFile(markdown_);
+    QTRY_COMPARE(window->sourceEditor()->text(), QStringLiteral("# Hello\n\nWorld\n"));
+    makeDirty(QStringLiteral("unsaved explorer"));
+    const QString edited = window->sourceEditor()->text();
+
+    auto* previewOnly = window->findChild<QAction*>(QStringLiteral("actionPreviewOnly"));
+    auto* sourceOnly = window->findChild<QAction*>(QStringLiteral("actionSourceOnly"));
+    auto* toggleExplorer = window->findChild<QAction*>(QStringLiteral("actionToggleExplorer"));
+    auto* threePanel = window->findChild<QAction*>(QStringLiteral("actionThreePanel"));
+    QVERIFY(previewOnly != nullptr);
+    QVERIFY(sourceOnly != nullptr);
+    QVERIFY(toggleExplorer != nullptr);
+    QVERIFY(threePanel != nullptr);
+
+    previewOnly->trigger();
+    QCOMPARE(window->sourceEditor()->text(), edited);
+    toggleExplorer->trigger();
+    QCOMPARE(window->layoutState().mode, LayoutMode::PreviewOnly);
+    QVERIFY(window->explorer()->isVisible());
+    QCOMPARE(window->sourceEditor()->text(), edited);
+    QVERIFY(application_->documentManager().isDirty());
+
+    toggleExplorer->trigger();
+    QCOMPARE(window->sourceEditor()->text(), edited);
+    QVERIFY(application_->documentManager().isDirty());
+
+    sourceOnly->trigger();
+    toggleExplorer->trigger();
+    QCOMPARE(window->layoutState().mode, LayoutMode::SourceOnly);
+    QCOMPARE(window->sourceEditor()->text(), edited);
+    QVERIFY(application_->documentManager().isDirty());
+
+    threePanel->trigger();
+    QCOMPARE(window->sourceEditor()->text(), edited);
+    QVERIFY(application_->documentManager().isDirty());
+}
+
+// view-options AC-5: the full-width preview action stores its choice in
+// preview/fullWidth, reaches the preview bridge and is restored on next start.
+void TestMainWindow::fullWidthPreviewActionPersists()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    auto* fullWidth = window->findChild<QAction*>(QStringLiteral("actionFullWidthPreview"));
+    QVERIFY(fullWidth != nullptr);
+    QVERIFY(fullWidth->isCheckable());
+    QVERIFY(!fullWidth->isChecked());
+    QCOMPARE(application_->settingsManager().previewFullWidth(), false);
+    QCOMPARE(window->previewWidget()->bridge()->property("fullWidth").toBool(), false);
+
+    fullWidth->trigger();
+    QVERIFY(fullWidth->isChecked());
+    QCOMPARE(settings_->value(QStringLiteral("preview/fullWidth")).toBool(), true);
+    QCOMPARE(window->previewWidget()->bridge()->property("fullWidth").toBool(), true);
+
+    fullWidth->trigger();
+    QVERIFY(!fullWidth->isChecked());
+    QCOMPARE(settings_->value(QStringLiteral("preview/fullWidth")).toBool(), false);
+    QCOMPARE(window->previewWidget()->bridge()->property("fullWidth").toBool(), false);
+
+    fullWidth->trigger();
+    QVERIFY(fullWidth->isChecked());
+    QCOMPARE(settings_->value(QStringLiteral("preview/fullWidth")).toBool(), true);
+
+    window->close();
+    settings_->sync();
+    application_.reset();
+    application_ = std::make_unique<trimark::app::Application>(settings_.get());
+    application_->show();
+    trimark::ui::MainWindow* restored = application_->mainWindow();
+    auto* restoredAction =
+        restored->findChild<QAction*>(QStringLiteral("actionFullWidthPreview"));
+    QVERIFY(restoredAction != nullptr);
+    QVERIFY(restoredAction->isChecked());
+    QCOMPARE(application_->settingsManager().previewFullWidth(), true);
+    QCOMPARE(restored->previewWidget()->bridge()->property("fullWidth").toBool(), true);
+}
+
+// view-options AC-5: the full-width switch is disabled in Source only and
+// Explorer only, and enabled in every view that shows the preview.
+void TestMainWindow::fullWidthPreviewEnabledOnlyWherePreviewIsVisible()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    auto* fullWidth = window->findChild<QAction*>(QStringLiteral("actionFullWidthPreview"));
+    auto* explorerOnly = window->findChild<QAction*>(QStringLiteral("actionExplorerOnly"));
+    auto* previewOnly = window->findChild<QAction*>(QStringLiteral("actionPreviewOnly"));
+    auto* sourceOnly = window->findChild<QAction*>(QStringLiteral("actionSourceOnly"));
+    auto* twoPanel = window->findChild<QAction*>(QStringLiteral("actionTwoPanel"));
+    auto* threePanel = window->findChild<QAction*>(QStringLiteral("actionThreePanel"));
+    QVERIFY(fullWidth != nullptr);
+    QVERIFY(explorerOnly != nullptr);
+    QVERIFY(previewOnly != nullptr);
+    QVERIFY(sourceOnly != nullptr);
+    QVERIFY(twoPanel != nullptr);
+    QVERIFY(threePanel != nullptr);
+
+    QVERIFY(fullWidth->isEnabled());
+    twoPanel->trigger();
+    QVERIFY(fullWidth->isEnabled());
+    explorerOnly->trigger();
+    QVERIFY(!fullWidth->isEnabled());
+    previewOnly->trigger();
+    QVERIFY(fullWidth->isEnabled());
+    sourceOnly->trigger();
+    QVERIFY(!fullWidth->isEnabled());
+    threePanel->trigger();
+    QVERIFY(fullWidth->isEnabled());
+}
+
+// view-options AC-6: the Preview+Source and switch actions carry the specified
+// source texts, shortcuts and icons, appear in the View menu and toolbar, and
+// no shortcut is assigned twice in the window.
+void TestMainWindow::viewOptionActionsFollowTheSpecification()
+{
+    trimark::ui::MainWindow* window = application_->mainWindow();
+    auto* twoPanel = window->findChild<QAction*>(QStringLiteral("actionTwoPanel"));
+    auto* toggleExplorer = window->findChild<QAction*>(QStringLiteral("actionToggleExplorer"));
+    auto* fullWidth = window->findChild<QAction*>(QStringLiteral("actionFullWidthPreview"));
+    auto* viewMenu = window->findChild<QMenu*>(QStringLiteral("menuView"));
+    auto* toolBar = window->findChild<QToolBar*>(QStringLiteral("mainToolBar"));
+    QVERIFY(twoPanel != nullptr);
+    QVERIFY(toggleExplorer != nullptr);
+    QVERIFY(fullWidth != nullptr);
+    QVERIFY(viewMenu != nullptr);
+    QVERIFY(toolBar != nullptr);
+
+    // The application installs the translator of the system locale.
+    const auto translated = [](const char* source) {
+        return QCoreApplication::translate("trimark::ui::MainWindow", source);
+    };
+    QCOMPARE(twoPanel->text(), translated("&Preview+Source"));
+    QCOMPARE(toggleExplorer->text(), translated("E&xplorer"));
+    QCOMPARE(fullWidth->text(), translated("Full-&Width Preview"));
+    QCOMPARE(toggleExplorer->shortcut(), QKeySequence(QStringLiteral("Ctrl+9")));
+    QCOMPARE(fullWidth->shortcut(), QKeySequence(QStringLiteral("Ctrl+0")));
+    QVERIFY(!toggleExplorer->icon().isNull());
+    QVERIFY(!fullWidth->icon().isNull());
+
+    const QList<QAction*> viewActions = viewMenu->actions();
+    QVERIFY(viewActions.contains(toggleExplorer));
+    QVERIFY(viewActions.contains(fullWidth));
+    const QList<QAction*> toolBarActions = toolBar->actions();
+    QVERIFY(toolBarActions.contains(toggleExplorer));
+    QVERIFY(toolBarActions.contains(fullWidth));
+
+    QHash<QString, QString> seen;
+    QStringList duplicates;
+    const QList<QAction*> allActions = window->findChildren<QAction*>();
+    for (QAction* action : allActions) {
+        const QList<QKeySequence> shortcuts = action->shortcuts();
+        for (const QKeySequence& sequence : shortcuts) {
+            if (sequence.isEmpty()) {
+                continue;
+            }
+            const QString key = sequence.toString(QKeySequence::PortableText);
+            if (seen.contains(key)) {
+                duplicates.append(QStringLiteral("%1: %2 and %3")
+                                      .arg(key, seen.value(key), action->objectName()));
+            } else {
+                seen.insert(key, action->objectName());
+            }
+        }
+    }
+    QVERIFY2(duplicates.isEmpty(), qPrintable(duplicates.join(QStringLiteral("; "))));
+    QVERIFY(seen.contains(QStringLiteral("Ctrl+9")));
+    QVERIFY(seen.contains(QStringLiteral("Ctrl+0")));
 }
 
 // mvp-reader-3-layout AC-2: Swap and Reset rearrange the existing panel widgets.

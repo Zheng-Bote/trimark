@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * TriMark preview page script. It reads the document body, styles, scripts,
- * font size, front matter visibility, custom colours and scroll target once
+ * font size, front matter visibility, text width, custom colours and scroll target once
  * from the read-only QWebChannel bridge ("trimark"), then follows their notify
  * signals and keeps the scroll position when the body is replaced or the font
  * size changes.
@@ -23,8 +23,10 @@
   var lastHtml = null;
   var lastFontSize = null;
   var lastFrontmatter = null;
+  var lastFullWidth = false;
   var fontSizeProperty = "--trimark-font-size";
   var hideFrontmatterClass = "trimark-hide-frontmatter";
+  var fullWidthClass = "trimark-full-width";
   var customColoursClass = "trimark-custom-colours";
   var colourProperties = {
     background: "--trimark-c-background",
@@ -111,6 +113,22 @@
     }
     lastFrontmatter = visible;
     element.classList.toggle(hideFrontmatterClass, !visible);
+  }
+
+  // The new width rewraps the text, so the relative position is restored.
+  function applyFullWidth(enabled) {
+    var element = article();
+    if (!element) {
+      return;
+    }
+    var full = enabled === true;
+    if (full === lastFullWidth) {
+      return;
+    }
+    lastFullWidth = full;
+    var ratio = scrollRatio();
+    element.classList.toggle(fullWidthClass, full);
+    restoreScrollRatio(ratio);
   }
 
   function isValidHexColour(value) {
@@ -251,6 +269,7 @@
       applyScripts(bridge.scripts);
       applyFontSize(bridge.fontSize);
       applyFrontmatter(bridge.showFrontmatter);
+      applyFullWidth(bridge.fullWidth);
       applyCustomColours(bridge.colours);
       lastScrollSeq =
         bridge.scrollTarget && typeof bridge.scrollTarget.seq === "number"
@@ -270,6 +289,9 @@
       });
       bridge.showFrontmatterChanged.connect(function (show) {
         applyFrontmatter(show);
+      });
+      bridge.fullWidthChanged.connect(function (enabled) {
+        applyFullWidth(enabled);
       });
       bridge.coloursChanged.connect(function (colours) {
         applyCustomColours(colours);

@@ -73,6 +73,7 @@ PreviewWidget::PreviewWidget(QWidget* parent)
     , bridge_(nullptr)
     , fontSize_(core::SettingsManager::kPreviewFontSizeDefault)
     , showFrontmatter_(true)
+    , fullWidth_(false)
 {
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -172,6 +173,18 @@ void PreviewWidget::setShowFrontmatter(bool show)
     ensureBridge();
     if (bridge_) {
         bridge_->setShowFrontmatter(showFrontmatter_);
+    }
+}
+
+void PreviewWidget::setFullWidth(bool enabled)
+{
+    if (fullWidth_ == enabled) {
+        return;
+    }
+    fullWidth_ = enabled;
+    ensureBridge();
+    if (bridge_) {
+        bridge_->setFullWidth(fullWidth_);
     }
 }
 
@@ -378,6 +391,7 @@ void PreviewWidget::createBridge()
     bridge->setScripts(scriptUrls_);
     bridge->setFontSize(fontSize_);
     bridge->setShowFrontmatter(showFrontmatter_);
+    bridge->setFullWidth(fullWidth_);
     bridge->setColours(colourMap_);
     bridge->setScrollTarget(scrollSeq_, scrollAnchor_);
 

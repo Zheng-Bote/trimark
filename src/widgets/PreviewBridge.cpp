@@ -39,6 +39,11 @@ bool PreviewBridge::showFrontmatter() const
     return showFrontmatter_;
 }
 
+bool PreviewBridge::fullWidth() const
+{
+    return fullWidth_;
+}
+
 QVariantMap PreviewBridge::scrollTarget() const
 {
     return scrollTarget_;
@@ -92,6 +97,15 @@ void PreviewBridge::setShowFrontmatter(bool show)
     }
     showFrontmatter_ = show;
     Q_EMIT showFrontmatterChanged(showFrontmatter_);
+}
+
+void PreviewBridge::setFullWidth(bool enabled)
+{
+    if (fullWidth_ == enabled) {
+        return;
+    }
+    fullWidth_ = enabled;
+    Q_EMIT fullWidthChanged(fullWidth_);
 }
 
 void PreviewBridge::setColours(const QVariantMap& colours)

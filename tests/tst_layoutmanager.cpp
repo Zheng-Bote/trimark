@@ -30,6 +30,7 @@ private Q_SLOTS:
     void appliesDefaultLayoutInOrder();
     void appliesConfiguredOrderAndKeepsEveryWidth();
     void hidesPanelsWithoutRecreatingThem();
+    void explorerToggleInPreviewOnlyKeepsWidgetsAndSizes();
     void hiddenPanelKeepsItsStoredSize();
     void singlePanelRoundTripKeepsEveryWidth();
     void twoPanelRoundTripKeepsEveryWidth();
@@ -168,6 +169,48 @@ void TestLayoutManager::hidesPanelsWithoutRecreatingThem()
     QCOMPARE(panel(PanelId::Explorer), before[0]);
     QCOMPARE(panel(PanelId::Preview), before[1]);
     QCOMPARE(panel(PanelId::Source), before[2]);
+}
+
+// view-options AC-4: toggling the Explorer in Preview only keeps the same
+// panel widgets, shows Preview, hides Source and restores the three sizes.
+void TestLayoutManager::explorerToggleInPreviewOnlyKeepsWidgetsAndSizes()
+{
+    manager_->apply(trimark::core::defaultLayout());
+    QTRY_VERIFY(widthOf(PanelId::Explorer) > 0);
+
+    const std::array<QWidget*, 3> before = panels_;
+    const int explorerWidth = widthOf(PanelId::Explorer);
+    const int previewWidth = widthOf(PanelId::Preview);
+    const int sourceWidth = widthOf(PanelId::Source);
+
+    LayoutState preview = trimark::core::withMode(manager_->state(), LayoutMode::PreviewOnly);
+    preview = trimark::core::withExplorer(preview, true);
+    manager_->apply(preview);
+    QVERIFY(panel(PanelId::Explorer)->isVisible());
+    QVERIFY(panel(PanelId::Preview)->isVisible());
+    QVERIFY(!panel(PanelId::Source)->isVisible());
+    QCOMPARE(panel(PanelId::Explorer), before[0]);
+    QCOMPARE(panel(PanelId::Preview), before[1]);
+    QCOMPARE(panel(PanelId::Source), before[2]);
+
+    manager_->apply(trimark::core::withExplorer(manager_->state(), false));
+    QVERIFY(!panel(PanelId::Explorer)->isVisible());
+    QVERIFY(panel(PanelId::Preview)->isVisible());
+    QVERIFY(!panel(PanelId::Source)->isVisible());
+    QCOMPARE(panel(PanelId::Explorer), before[0]);
+    QCOMPARE(panel(PanelId::Preview), before[1]);
+    QCOMPARE(panel(PanelId::Source), before[2]);
+
+    manager_->apply(trimark::core::withMode(manager_->state(), LayoutMode::All));
+    QVERIFY(panel(PanelId::Explorer)->isVisible());
+    QVERIFY(panel(PanelId::Preview)->isVisible());
+    QVERIFY(panel(PanelId::Source)->isVisible());
+    QCOMPARE(panel(PanelId::Explorer), before[0]);
+    QCOMPARE(panel(PanelId::Preview), before[1]);
+    QCOMPARE(panel(PanelId::Source), before[2]);
+    QVERIFY(qAbs(widthOf(PanelId::Explorer) - explorerWidth) <= 8);
+    QVERIFY(qAbs(widthOf(PanelId::Preview) - previewWidth) <= 8);
+    QVERIFY(qAbs(widthOf(PanelId::Source) - sourceWidth) <= 8);
 }
 
 // mvp-reader-3-layout AC-2: a hidden panel keeps its stored size.

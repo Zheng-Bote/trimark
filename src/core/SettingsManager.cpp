@@ -22,6 +22,8 @@ constexpr auto kWindowMaximizedKey = "window/maximized";
 constexpr auto kLayoutModeKey = "layout/mode";
 constexpr auto kLayoutOrderKey = "layout/order";
 constexpr auto kLayoutSizesPrefix = "layout/sizes/";
+constexpr auto kExplorerWithPreviewKey = "layout/explorerWithPreview";
+constexpr auto kExplorerWithSourceKey = "layout/explorerWithSource";
 constexpr auto kLastFolderKey = "session/lastFolder";
 constexpr auto kThemeKey = "appearance/theme";
 constexpr auto kAutoSaveDelayKey = "editor/autosaveDelayMs";
@@ -29,6 +31,7 @@ constexpr auto kPreviewDebounceKey = "preview/debounceMs";
 constexpr auto kPreviewFontSizeKey = "preview/fontSizePx";
 constexpr auto kEditorFontSizeKey = "editor/fontSizePt";
 constexpr auto kFrontmatterKey = "preview/frontmatter";
+constexpr auto kPreviewFullWidthKey = "preview/fullWidth";
 constexpr auto kSidePanelTabKey = "explorer/tab";
 constexpr auto kPreviewColoursPrefix = "colours/preview";
 constexpr auto kEditorColoursPrefix = "colours/editor";
@@ -217,6 +220,9 @@ LayoutState SettingsManager::layout() const
         state.order = *order;
     }
 
+    state.explorerWithPreview = readBool(*settings_, kExplorerWithPreviewKey, false);
+    state.explorerWithSource = readBool(*settings_, kExplorerWithSourceKey, false);
+
     for (const PanelId panel : {PanelId::Explorer, PanelId::Preview, PanelId::Source}) {
         const QString key =
             QString::fromLatin1(kLayoutSizesPrefix) + panelIdToString(panel);
@@ -237,6 +243,8 @@ void SettingsManager::setLayout(const LayoutState& state)
 {
     settings_->setValue(QString::fromLatin1(kLayoutModeKey), layoutModeToString(state.mode));
     settings_->setValue(QString::fromLatin1(kLayoutOrderKey), orderToStrings(state.order));
+    settings_->setValue(QString::fromLatin1(kExplorerWithPreviewKey), state.explorerWithPreview);
+    settings_->setValue(QString::fromLatin1(kExplorerWithSourceKey), state.explorerWithSource);
     for (const PanelId panel : {PanelId::Explorer, PanelId::Preview, PanelId::Source}) {
         const auto found = state.sizes.find(panel);
         const int size = found == state.sizes.end() ? defaultPanelSize(panel) : found->second;
@@ -328,6 +336,16 @@ FrontmatterDisplay SettingsManager::frontmatterDisplay() const
 void SettingsManager::setFrontmatterDisplay(FrontmatterDisplay display)
 {
     settings_->setValue(QString::fromLatin1(kFrontmatterKey), frontmatterDisplayToString(display));
+}
+
+bool SettingsManager::previewFullWidth() const
+{
+    return readBool(*settings_, kPreviewFullWidthKey, false);
+}
+
+void SettingsManager::setPreviewFullWidth(bool enabled)
+{
+    settings_->setValue(QString::fromLatin1(kPreviewFullWidthKey), enabled);
 }
 
 SidePanelTab SettingsManager::sidePanelTab() const
