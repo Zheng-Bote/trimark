@@ -13,6 +13,7 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
+#include <QFileSystemWatcher>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -528,13 +529,16 @@ void TestDocumentManager::emptyingAFileBeforeWritingItIsOneExternalChange()
     QVERIFY(trimark::test::writeFile(path, QByteArrayLiteral("original\n")));
 
     DocumentManager manager;
-    manager.setExternalChangeDelay(std::chrono::seconds(1));
+    manager.setExternalChangeDelay(std::chrono::seconds(3));
     openPath(manager, path);
     manager.setText(QStringLiteral("mine\n"));
 
     QSignalSpy changed(&manager, &DocumentManager::externalChange);
+    // A second watcher shows when the system has reported the empty file.
+    QFileSystemWatcher watcher({path});
+    QSignalSpy emptied(&watcher, &QFileSystemWatcher::fileChanged);
     QVERIFY(trimark::test::writeFile(path, QByteArray()));
-    QTest::qWait(200); // the watcher event for the empty file arrives here
+    QTRY_VERIFY(!emptied.isEmpty());
     QVERIFY(trimark::test::writeFile(path, QByteArrayLiteral("external\n")));
 
     QTRY_COMPARE_WITH_TIMEOUT(changed.count(), 1, 10000);

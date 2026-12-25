@@ -467,7 +467,10 @@ void DocumentManager::checkSettledFile()
     if (current_.path.isEmpty()) {
         return;
     }
-    // The file may have been replaced during the delay.
+    // open() does not stop the timer: if the load fails, this document stays
+    // current and its change must still be reported. After a successful load the
+    // check compares the new file with its own hash and reports nothing.
+    // The file may have been replaced during the delay, so watch it again.
     watchAgain(current_.path);
     enqueueWatch(current_.path);
 }
