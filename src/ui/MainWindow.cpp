@@ -58,7 +58,9 @@
 #include <QToolButton>
 
 #include <array>
+#include <filesystem>
 #include <optional>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -118,7 +120,22 @@ namespace {
     }
     const QString firstCanonical = firstInfo.canonicalFilePath();
     const QString secondCanonical = secondInfo.canonicalFilePath();
-    return !firstCanonical.isEmpty() && firstCanonical == secondCanonical;
+    if (firstCanonical.isEmpty() || secondCanonical.isEmpty()) {
+        return false;
+    }
+    if (firstCanonical == secondCanonical) {
+        return true;
+    }
+    // On Windows the canonical path keeps the case it was asked with. Paths that
+    // differ only in case are the same file when the file system says so; on a
+    // case-sensitive volume they are two files.
+    if (firstCanonical.compare(secondCanonical, Qt::CaseInsensitive) != 0) {
+        return false;
+    }
+    std::error_code error;
+    return std::filesystem::equivalent(QFileInfo(firstCanonical).filesystemFilePath(),
+                                       QFileInfo(secondCanonical).filesystemFilePath(), error)
+           && !error;
 }
 
 /**

@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Minimum Qt version raised to 6.12 (ADR 0008).
 
+### Fixed
+
+- Windows: TriMark now recognises the open document even when a path differs
+  only in letter case; previously moving it to the trash skipped the warning
+  about unsaved changes.
+
 ## [0.5.0] - 2026-12-12
 
 ### Added
