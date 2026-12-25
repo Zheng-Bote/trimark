@@ -17,8 +17,11 @@
 #include <QString>
 #include <QStringList>
 #include <QTest>
+#include <QThread>
 #include <QUuid>
 
+#include <atomic>
+#include <memory>
 #include <utility>
 
 using trimark::app::SingleInstance;
@@ -46,6 +49,30 @@ void sendRaw(const QString& serverName, const QByteArray& bytes)
     socket.disconnectFromServer();
     // The server closes an oversized client itself.
     QTRY_COMPARE(socket.state(), QLocalSocket::UnconnectedState);
+}
+
+/**
+ * @brief Forwards paths from a worker thread while the main event loop runs.
+ *
+ * On Windows a write to the named pipe only finishes once the server in the
+ * main thread reads it, which cannot happen while forwardToRunning() blocks
+ * that same thread. A separate thread mirrors the real two-process setup.
+ */
+[[nodiscard]] bool forwardFromAnotherThread(const QString& serverName,
+                                            const QStringList& paths)
+{
+    std::atomic_bool forwarded{false};
+    const std::unique_ptr<QThread> thread(
+        QThread::create([serverName, paths, &forwarded] {
+            const SingleInstance client(serverName);
+            forwarded.store(client.forwardToRunning(paths), std::memory_order_release);
+        }));
+    thread->start();
+    if (!QTest::qWaitFor([&thread] { return thread->isFinished(); }, 10000)) {
+        qWarning("the forwarding thread did not finish in time");
+    }
+    thread->wait();
+    return forwarded.load(std::memory_order_acquire);
 }
 
 /** @brief Restores an environment variable when the test ends, also on failure. */
@@ -130,8 +157,7 @@ void TestSingleInstance::forwardReachesTheRunningInstance()
     QSignalSpy spy(&running, &SingleInstance::openRequested);
 
     const QStringList paths{QStringLiteral("/tmp/first.md"), QStringLiteral("/tmp/zweite Datei.md")};
-    const SingleInstance second(name);
-    QVERIFY(second.forwardToRunning(paths));
+    QVERIFY(forwardFromAnotherThread(name, paths));
 
     QTRY_COMPARE(spy.count(), 1);
     QCOMPARE(spy.at(0).at(0).toStringList(), paths);
@@ -145,7 +171,7 @@ void TestSingleInstance::forwardWithoutFilesOnlyActivates()
     QVERIFY(running.listen());
     QSignalSpy spy(&running, &SingleInstance::openRequested);
 
-    QVERIFY(SingleInstance(name).forwardToRunning({}));
+    QVERIFY(forwardFromAnotherThread(name, {}));
     QTRY_COMPARE(spy.count(), 1);
     QVERIFY(spy.at(0).at(0).toStringList().isEmpty());
 }
@@ -169,7 +195,7 @@ void TestSingleInstance::invalidClientsAreIgnored()
 
     // The invalid clients connected first, so they are handled before the
     // valid one: the only signal must carry the valid message.
-    QVERIFY(SingleInstance(name).forwardToRunning({QStringLiteral("/tmp/ok.md")}));
+    QVERIFY(forwardFromAnotherThread(name, {QStringLiteral("/tmp/ok.md")}));
     QTRY_COMPARE(spy.count(), 1);
     QCOMPARE(spy.at(0).at(0).toStringList(), QStringList{QStringLiteral("/tmp/ok.md")});
     QCoreApplication::processEvents();
@@ -200,7 +226,7 @@ void TestSingleInstance::staleSocketDoesNotBlockListening()
     QVERIFY(!next.forwardToRunning({}, 200));
     QVERIFY(next.listen());
     QSignalSpy spy(&next, &SingleInstance::openRequested);
-    QVERIFY(SingleInstance(name).forwardToRunning({QStringLiteral("/tmp/a.md")}));
+    QVERIFY(forwardFromAnotherThread(name, {QStringLiteral("/tmp/a.md")}));
     QTRY_COMPARE(spy.count(), 1);
 #endif
 }
@@ -220,7 +246,7 @@ void TestSingleInstance::liveInstanceKeepsItsSocket()
     QVERIFY(!second.listen());
     QVERIFY(first.isListening());
 
-    QVERIFY(SingleInstance(name).forwardToRunning({QStringLiteral("/tmp/a.md")}));
+    QVERIFY(forwardFromAnotherThread(name, {QStringLiteral("/tmp/a.md")}));
     QTRY_COMPARE(spy.count(), 1);
     QCOMPARE(spy.at(0).at(0).toStringList(), QStringList{QStringLiteral("/tmp/a.md")});
 }
@@ -242,7 +268,7 @@ void TestSingleInstance::stalledClientIsDroppedAfterTheTimeout()
     QTRY_COMPARE_WITH_TIMEOUT(stalled.state(), QLocalSocket::UnconnectedState, 3500);
     QCOMPARE(spy.count(), 0);
 
-    QVERIFY(SingleInstance(name).forwardToRunning({QStringLiteral("/tmp/ok.md")}));
+    QVERIFY(forwardFromAnotherThread(name, {QStringLiteral("/tmp/ok.md")}));
     QTRY_COMPARE(spy.count(), 1);
     QCOMPARE(spy.at(0).at(0).toStringList(), QStringList{QStringLiteral("/tmp/ok.md")});
 }

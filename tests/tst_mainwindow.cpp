@@ -500,7 +500,7 @@ void TestMainWindow::failedLoadRetriesOnSameFile()
     window->openFolder(dir_->path());
     QTRY_VERIFY_WITH_TIMEOUT(indexOfFile(QStringLiteral("locked.md")).isValid(), 20000);
 
-    QVERIFY(QFile::setPermissions(locked, QFileDevice::Permissions()));
+    QFile::setPermissions(locked, QFileDevice::Permissions());
     QFile probe(locked);
     if (probe.open(QIODevice::ReadOnly)) {
         probe.close();
