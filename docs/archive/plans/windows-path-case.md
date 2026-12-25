@@ -1,7 +1,8 @@
 ---
 feature: windows-path-case
-status: active
+status: archived
 archive-after:
+release: 0.5.1
 ---
 
 # Plan — One file in two spellings (`windows-path-case`)
