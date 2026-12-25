@@ -17,6 +17,9 @@
   // read on connect and only its sequence is recorded, so loading the page or
   // re-creating the bridge never scrolls on its own.
   var lastScrollSeq = 0;
+  // Number of the latest scroll request. A restore that waits for the next
+  // frame runs only if nothing scrolled the page on purpose in the meantime.
+  var scrollRequest = 0;
   // State the page already shows. Re-publishing the same state (a re-created
   // bridge sends it again) must not touch the DOM: replacing the body or the
   // stylesheets would drop the scroll position.
@@ -58,8 +61,14 @@
       var height = Math.max(document.documentElement.scrollHeight, 0);
       window.scrollTo(0, Math.round(ratio * height));
     };
+    scrollRequest += 1;
+    var request = scrollRequest;
     restore();
-    window.requestAnimationFrame(restore);
+    window.requestAnimationFrame(function () {
+      if (request === scrollRequest) {
+        restore();
+      }
+    });
   }
 
   function applyContent(html) {
@@ -184,6 +193,7 @@
       element = document.getElementById(id.toLowerCase());
     }
     if (element) {
+      scrollRequest += 1;
       element.scrollIntoView({ block: "start" });
     }
   }
