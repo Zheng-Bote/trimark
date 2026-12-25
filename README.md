@@ -35,6 +35,10 @@ text with atomic auto-save, and see a live, sandboxed GitHub-Flavored Markdown
 | :---: | :---: |
 | ![TriMark on Linux in dark mode](docs/img/Linux_dark-mode.png) | ![TriMark on Windows 11 in light mode](docs/img/win_01.png) |
 
+| macOS (view) | macOS (settings) |
+| :---: | :---: |
+| ![TriMark on macOS](docs/img/macos_0.png) | ![TriMark on macOS](docs/img/macos_settings.png) |
+
 | Document Outline & Preferences Dialog | Swapped Panels & Custom Editor Colours |
 | :---: | :---: |
 | ![Document outline and Preferences dialog on Windows 11](docs/img/win_03.png) | ![Swapped panels and custom source editor colours on Windows 11](docs/img/win_05.png) |
