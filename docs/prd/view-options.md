@@ -15,6 +15,7 @@ touches:
   - src/ui/IconProvider.cpp
   - src/ui/MainWindow.hpp
   - src/ui/MainWindow.cpp
+  - src/CMakeLists.txt
   - resources/**
   - i18n/**
   - tests/**
