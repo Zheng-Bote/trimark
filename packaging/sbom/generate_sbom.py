@@ -217,12 +217,14 @@ def creation_time():
 def build_document(app, artifact, qt_prefix, notices):
     """The complete SPDX document as a dictionary."""
     with open(pathlib.Path(app, "Contents", "Info.plist"), "rb") as stream:
-        version = plistlib.load(stream)["CFBundleShortVersionString"]
+        info = plistlib.load(stream)
+    version = info["CFBundleShortVersionString"]
+    program = "Contents/MacOS/" + info["CFBundleExecutable"]
     qt = QtDocuments(qt_prefix)
 
     roots, unknown = set(), []
     for path in macho_files(app):
-        if path.startswith("Contents/MacOS/"):
+        if path == program:
             continue  # TriMark itself
         name = path.rsplit("/", 1)[-1]
         # Qt describes QtWebEngineProcess as a package without a file.

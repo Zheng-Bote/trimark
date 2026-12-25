@@ -22,7 +22,7 @@ PRD `docs/prd/macos-sbom.md`, packager from ADR 0004. The Qt installer puts an S
 
 `packaging/sbom/generate_sbom.py` uses the Python standard library only and works with Python 3.9, which the Xcode Command Line Tools contain. It is a release tool like the packager and no dependency of TriMark, so it needs no ADR.
 
-1. Walk the bundle and collect every Mach-O file. The executables in `Contents/MacOS` are TriMark itself.
+1. Walk the bundle and collect every Mach-O file. The main program named in `Info.plist` is TriMark itself.
 2. Find the Qt package that contains a file of the same name. No match is an error.
 3. Follow `DEPENDS_ON` from there, across documents. Stop at system libraries, at Qt modules with a shared library that is not bundled, and at modules that only hold build settings. Static libraries are followed, because their code is inside the bundled library.
 4. Add all packages of the Chromium document when `WebEngineCore` is bundled.

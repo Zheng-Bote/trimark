@@ -138,7 +138,9 @@ class GenerateSbomTest(unittest.TestCase):
         self.app = self.work / "TriMark.app"
         self.write(self.app / "Contents/MacOS/TriMark", MACHO)
         self.add_binary("Frameworks/QtCore.framework/Versions/A/QtCore")
-        info = plistlib.dumps({"CFBundleShortVersionString": "1.2.3"})
+        info = plistlib.dumps(
+            {"CFBundleShortVersionString": "1.2.3", "CFBundleExecutable": "TriMark"}
+        )
         self.write(self.app / "Contents/Info.plist", info)
         self.image = self.work / "TriMark-1.2.3-macos-arm64.dmg"
         self.write(self.image, b"image")
@@ -238,6 +240,11 @@ class GenerateSbomTest(unittest.TestCase):
     def test_unknown_binary_fails(self):
         self.add_binary("Frameworks/libunknown.dylib")
         self.assert_fails("libunknown.dylib")
+
+    # macos-sbom AC-4: a second program next to TriMark is not taken for TriMark.
+    def test_unknown_helper_program_fails(self):
+        self.add_binary("MacOS/helper")
+        self.assert_fails("Contents/MacOS/helper")
 
     # macos-sbom AC-4: see above.
     def test_missing_qt_documents_fail(self):
