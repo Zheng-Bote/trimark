@@ -138,6 +138,24 @@ public:
     return state->value;
 }
 
+/**
+ * @brief Waits until the page has run the frame callbacks queued so far.
+ *
+ * The page restores the scroll position once more in the next animation frame
+ * after a body change. A test that scrolls before that frame is scrolled back.
+ */
+[[nodiscard]] bool waitForAnimationFrame(QWebEnginePage* page)
+{
+    (void)evalJs(page, QStringLiteral("window.trimarkTestFrame = false;"
+                                      "window.requestAnimationFrame(function () {"
+                                      "window.trimarkTestFrame = true; }); true"));
+    return QTest::qWaitFor(
+        [page] {
+            return evalJs(page, QStringLiteral("window.trimarkTestFrame === true")).toBool();
+        },
+        10000);
+}
+
 [[nodiscard]] QString markerScript()
 {
     return QStringLiteral("document.getElementById('marker') ? "
@@ -382,6 +400,7 @@ void TestPreviewWidget::keepsScrollPositionAcrossUpdates()
     QTRY_COMPARE(evalJs(widget_->page(), markerScript()).toString(),
                  QStringLiteral("first"));
 
+    QVERIFY(waitForAnimationFrame(widget_->page()));
     QTRY_VERIFY(evalJs(widget_->page(),
                        QStringLiteral("window.scrollTo(0, 600); String(window.scrollY)"))
                     .toInt()
@@ -923,6 +942,7 @@ void TestPreviewWidget::unchangedFrontmatterLeavesTheScrollPositionAlone()
     QTRY_COMPARE(evalJs(widget_->page(), QStringLiteral("String(window.__settled)")).toString(),
                  QStringLiteral("1"));
 
+    QVERIFY(waitForAnimationFrame(widget_->page()));
     QTRY_VERIFY(evalJs(widget_->page(),
                        QStringLiteral("window.scrollTo(0, 600); String(window.scrollY)"))
                     .toInt()
@@ -1022,6 +1042,7 @@ void TestPreviewWidget::fontSizeChangesKeepTheScrollPositionWithoutRendering()
     QTRY_COMPARE(evalJs(widget_->page(), QStringLiteral("String(window.__settled)")).toString(),
                  QStringLiteral("1"));
 
+    QVERIFY(waitForAnimationFrame(widget_->page()));
     QTRY_VERIFY(evalJs(widget_->page(),
                        QStringLiteral("window.scrollTo(0, 600); String(window.scrollY)"))
                     .toInt()
@@ -1139,6 +1160,7 @@ void TestPreviewWidget::customPreviewColoursApplyWithoutRendering()
                        "requestAnimationFrame(function(){window.__settled=1;});});0")));
     QTRY_COMPARE(evalJs(widget_->page(), QStringLiteral("String(window.__settled)")).toString(),
                  QStringLiteral("1"));
+    QVERIFY(waitForAnimationFrame(widget_->page()));
     QTRY_VERIFY(evalJs(widget_->page(),
                        QStringLiteral("window.scrollTo(0, 600); String(window.scrollY)"))
                     .toInt()

@@ -26,9 +26,9 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(TRIMARK_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 include(CTest) # provides BUILD_TESTING (default ON)
 
-# --- Qt (never via Conan, ADR 0002) ---
+# --- Qt (never via Conan, ADR 0002; minimum version: ADR 0008) ---
 find_package(
-  Qt6 6.10 REQUIRED
+  Qt6 6.12 REQUIRED
   COMPONENTS Core
              Gui
              Widgets
@@ -38,7 +38,7 @@ find_package(
              WebEngineWidgets
              WebChannel
              LinguistTools)
-qt_standard_project_setup(REQUIRES 6.10 I18N_TRANSLATED_LANGUAGES de en)
+qt_standard_project_setup(REQUIRES 6.12 I18N_TRANSLATED_LANGUAGES de en)
 set(CMAKE_AUTORCC ON)
 
 # --- Third-party: Conan first, FetchContent fallback (constitution, rule 6) ---

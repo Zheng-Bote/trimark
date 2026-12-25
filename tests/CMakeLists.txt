@@ -5,12 +5,22 @@
 #   // <feature-slug> AC-<n>: <what the test checks>
 find_package(Qt6 REQUIRED COMPONENTS Test)
 
+# Every suite reports to the console and to a file: on the Windows CI runner the
+# console output of Qt Test does not reach CTest. CI prints and uploads the files.
+set(TRIMARK_TEST_LOG_DIR "${PROJECT_BINARY_DIR}/Testing/Temporary/qt")
+file(MAKE_DIRECTORY "${TRIMARK_TEST_LOG_DIR}")
+
+function(trimark_register_qt_test test_name)
+  add_test(NAME ${test_name}
+           COMMAND ${test_name} -o "${TRIMARK_TEST_LOG_DIR}/${test_name}.txt,txt" -o "-,txt")
+endfunction()
+
 function(trimark_add_test test_name)
   qt_add_executable(${test_name} ${test_name}.cpp)
   target_link_libraries(${test_name} PRIVATE trimark_core Qt6::Test)
   trimark_set_warnings(${test_name})
   set_target_properties(${test_name} PROPERTIES MACOSX_BUNDLE OFF)
-  add_test(NAME ${test_name} COMMAND ${test_name})
+  trimark_register_qt_test(${test_name})
   set_tests_properties(${test_name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endfunction()
 
@@ -19,7 +29,7 @@ function(trimark_add_extension_test test_name)
   target_link_libraries(${test_name} PRIVATE trimark_extensions Qt6::Test)
   trimark_set_warnings(${test_name})
   set_target_properties(${test_name} PROPERTIES MACOSX_BUNDLE OFF)
-  add_test(NAME ${test_name} COMMAND ${test_name})
+  trimark_register_qt_test(${test_name})
   set_tests_properties(${test_name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endfunction()
 
@@ -28,7 +38,7 @@ function(trimark_add_widget_test test_name)
   target_link_libraries(${test_name} PRIVATE trimark_widgets Qt6::Test Qt6::Widgets)
   trimark_set_warnings(${test_name})
   set_target_properties(${test_name} PROPERTIES MACOSX_BUNDLE OFF)
-  add_test(NAME ${test_name} COMMAND ${test_name})
+  trimark_register_qt_test(${test_name})
   set_tests_properties(${test_name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endfunction()
 
@@ -37,7 +47,7 @@ function(trimark_add_ui_test test_name)
   target_link_libraries(${test_name} PRIVATE trimark_ui Qt6::Test Qt6::Widgets)
   trimark_set_warnings(${test_name})
   set_target_properties(${test_name} PROPERTIES MACOSX_BUNDLE OFF)
-  add_test(NAME ${test_name} COMMAND ${test_name})
+  trimark_register_qt_test(${test_name})
   set_tests_properties(${test_name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endfunction()
 
@@ -48,7 +58,7 @@ function(trimark_add_webengine_test test_name)
                                             Qt6::Test Qt6::Widgets Qt6::WebEngineWidgets)
   trimark_set_warnings(${test_name})
   set_target_properties(${test_name} PROPERTIES MACOSX_BUNDLE OFF)
-  add_test(NAME ${test_name} COMMAND ${test_name})
+  trimark_register_qt_test(${test_name})
   set_tests_properties(
     ${test_name}
     PROPERTIES ENVIRONMENT
@@ -62,7 +72,7 @@ function(trimark_add_app_test test_name)
   target_link_libraries(${test_name} PRIVATE trimark_app Qt6::Test Qt6::Widgets)
   trimark_set_warnings(${test_name})
   set_target_properties(${test_name} PROPERTIES MACOSX_BUNDLE OFF)
-  add_test(NAME ${test_name} COMMAND ${test_name})
+  trimark_register_qt_test(${test_name})
   set_tests_properties(
     ${test_name}
     PROPERTIES ENVIRONMENT
@@ -168,6 +178,11 @@ if(TRIMARK_BASH AND NOT WIN32)
                    "${PROJECT_BINARY_DIR}/packaging/trimark.iss" "${PROJECT_VERSION}")
   set_tests_properties(test_packaging_layout test_windows_installer_script
                        PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+  # The macOS script looks for Qt in the default installer path unless told
+  # where the Qt of this build is.
+  get_filename_component(TRIMARK_QT_PREFIX "${Qt6_DIR}/../../.." ABSOLUTE)
+  set_tests_properties(test_packaging_layout
+                       PROPERTIES ENVIRONMENT "QT_PREFIX=${TRIMARK_QT_PREFIX}")
 endif()
 
 # Documentation of the release check (feature update-check, ADR 0007).

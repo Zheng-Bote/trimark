@@ -23,7 +23,7 @@ dev: "Build (CMake ≥ 3.28, C++23)" {
   direction: down
   src: "Sources + resources\n(app & UI icons, CSS, preview shell,\ntranslations .qm, Info.plist.in)" {class: internal}
   fetch: "cmark-gfm 0.29.0.gfm.13\nvia FetchContent" {class: external}
-  qtsdk: "Qt 6 (≥ 6.10, dev 6.12)\n(installer / system)" {class: external}
+  qtsdk: "Qt 6 (≥ 6.12)\n(installer / system)" {class: external}
 }
 
 pkg: "Packaging (packaging/<platform>/)" {
@@ -46,11 +46,11 @@ machine: "User machine: Linux, macOS or Windows 11" {
   exe -> cfg: "persists settings"
 }
 
-ci: "GitHub Actions\nsdd gate (pre-merge)" {class: optional}
+ci: "GitHub Actions\nsdd gate (pre-merge)\nbuild & test matrix (Linux, macOS, Windows)" {class: optional}
 
 dev.src -> pkg: "builds & bundles"
 dev.fetch -> pkg: "linked statically"
 dev.qtsdk -> pkg: "deploys / links Qt"
 pkg -> machine.exe: "installs / runs"
 pkg -> machine.qtlibs: "ships or uses system"
-ci -> dev.src: "checks every pull request"
+ci -> dev.src: "checks and builds every pull request"

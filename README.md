@@ -14,7 +14,7 @@
     <img src="https://img.shields.io/badge/macOS-Apple_Clang-000000?logo=apple&logoColor=white" alt="macOS">
   </a>
   <img src="https://img.shields.io/badge/C%2B%2B-23-00599C?logo=cplusplus&logoColor=white" alt="C++23">
-  <img src="https://img.shields.io/badge/Qt-6.10%2B-41CD52?logo=qt&logoColor=white" alt="Qt 6.10+">
+  <img src="https://img.shields.io/badge/Qt-6.12%2B-41CD52?logo=qt&logoColor=white" alt="Qt 6.12+">
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="License: Apache-2.0">
   </a>
@@ -203,7 +203,7 @@ without changing anything visible.
   Windows)
 - **C++23 compiler:** Apple Clang, Clang, GCC, or MSVC (MinGW is excluded
   because Qt WebEngine requires MSVC on Windows)
-- **Qt 6.10 or newer** (developed with Qt 6.12.1), installed via the Qt online
+- **Qt 6.12 or newer** (developed and released with Qt 6.12.1, ADR 0008), installed via the Qt online
   installer or system packages, including **Widgets**, **WebEngineWidgets**,
   **WebChannel**, **Positioning** (WebEngine dependency), **Svg**,
   **Concurrent**, **Network**, **LinguistTools**, and **Test** (Qt is never
@@ -434,6 +434,11 @@ suites):
 ```sh
 ctest --test-dir build --output-on-failure
 ```
+
+Every pull request is built and tested by GitHub Actions
+(`.github/workflows/build.yml`) on Linux (GCC), macOS (Apple Clang) and Windows
+(MSVC 2022) with compiler warnings treated as errors (ADR 0008). The workflow
+uses Qt 6.12.1 from Qt's public online repository.
 
 ## Platform Notes for File Watching
 
